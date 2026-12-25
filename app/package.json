@@ -1,0 +1,11 @@
+{
+  "name": "lbry-node-app",
+  "version": "0.7.3",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

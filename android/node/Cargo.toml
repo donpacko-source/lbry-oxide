@@ -1,0 +1,22 @@
+[package]
+name = "lbry-droid"
+version = "0.1.0"
+edition = "2021"
+description = "LBRY Oxide as a library for the Android app (no web view shell)"
+license = "MIT"
+
+[lib]
+name = "lbrydroid"
+crate-type = ["cdylib"]
+
+[dependencies]
+lbry-oxide = { path = "../.." }
+jni = "0.21"
+ndk-context = "0.1"
+libc = "0.2"
+
+[profile.release]
+strip = true
+opt-level = 3
+
+[workspace]

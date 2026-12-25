@@ -1,0 +1,1 @@
+/*I18N-START*/window.i18nStart&&window.i18nStart()

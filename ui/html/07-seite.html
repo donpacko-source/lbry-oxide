@@ -1,0 +1,957 @@
+<main>
+<div class="top"><div class="logo" id="logo" role="button" tabindex="0" title="LBC-Preis (lang drücken: Menü)" aria-label="LBC-Preis anzeigen, lang drücken oder nach rechts wischen für das Menü"><img src="/logo.png" alt="" width="40" height="40"></div><h1 class="hi"><span class="gr" id="hello">Guten Tag,</span><span class="who" id="who" role="button" tabindex="0" aria-label="Kanal wechseln"><b id="whoami">{{APP}}</b><i class="swc" id="swc" hidden>▾</i></span><span class="strow ownonly"><small class="stl ownonly" id="stl" role="button" tabindex="0" aria-expanded="false"><i class="dot" id="stdot"></i>LBRY Oxide<span id="stt" hidden></span></small><button type="button" id="top_sw" class="tsw" role="switch" aria-checked="true" data-arm="Aus?" title="Node an/aus" aria-label="Node an/aus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M7 6.8a7.5 7.5 0 1010 0"/></svg></button><button type="button" id="bell" class="tsw tbell" aria-label="Benachrichtigungen" title="Benachrichtigungen" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 1112 0v5l1.5 2h-15z"/><path d="M10 21a2 2 0 004 0"/></svg><i class="bb" hidden>0</i></button><button type="button" id="top_lg" class="tlg" hidden>Abmelden</button></span></h1><canvas id="ringw" class="ownonly" role="button" tabindex="0" aria-label="Netz-Ansicht öffnen" title="So sieht dein Node das Netz"></canvas></div>
+
+<div class="lights" id="lights" hidden>
+ <div class="light"><i class="dot" id="d1"></i><div><b id="l1">DHT</b><span id="s1">…</span><div class="ld" id="ld1"></div></div></div>
+ <div class="light" id="lt2"><i class="dot" id="d2"></i><div><b id="l2">Von außen auffindbar</b><span id="s2">…</span><div class="ld" id="ld2"></div></div></div>
+ <div class="light noph"><i class="dot" id="d3"></i><div><b id="l3">Abrufe von außen</b><span id="s3">…</span><div class="ld" id="ld3"></div></div></div>
+ <div class="light" id="lt4"><i class="dot" id="d4"></i><div><b id="l4">Nodes im Netz</b><span id="s4">…</span></div></div>
+</div>
+<div class="band ownonly" id="band" hidden aria-label="Kennzahlen"><div class="btrk" id="btrk"></div></div>
+<div class="player card" id="playbox" style="display:none"><div class="phead"><div class="pmt"><b id="playtitle"></b><small id="pmsub"></small></div><div class="pacts"><button class="alt" id="pkeep" type="button" style="display:none;padding:6px 10px;font-size:13px" title="Das Video wird nach dem Abspielen gelöscht. Tippen, damit es auf deinem Node bleibt.">Behalten</button><button class="ib" id="pshare" style="display:none" title="Teilen" aria-label="Teilen"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8"/></svg></button><button class="ib" id="ptip" style="display:none" title="Tip / Unterstützen" aria-label="Tip"><span class="lbci" style="width:22px;height:22px;margin:0"></span></button><button class="ib" id="pmore" style="display:none" title="Mehr: Listen, Repost" aria-label="Mehr"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button><button class="ib" id="pmin" title="Minimieren" aria-label="Minimieren"><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg></button><button class="ib" id="pexp" title="Öffnen" aria-label="Öffnen"><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></svg></button><button class="ib" id="playclose" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><canvas id="pmap" hidden aria-hidden="true"></canvas><div class="sm mut" id="pmapt" hidden></div><div class="sm mut" id="psrc" hidden></div><video id="player" controls playsinline preload="auto"></video><div id="pmbar"><div class="pmprog" id="pmprog"><i id="pmprogi"></i></div><div class="pmrow"><span class="pmtm" id="pmtm"></span><span class="pmsp"></span><button type="button" class="ib pmsk" id="pmb10" title="10 Sekunden zurück" aria-label="10 Sekunden zurück">−10</button><button type="button" class="ib pmpp" id="pmpp" title="Abspielen oder Pause" aria-label="Abspielen oder Pause"><svg viewBox="0 0 24 24"><path id="pmppi" d="M9 6l9 6-9 6z"/></svg></button><button type="button" class="ib pmsk" id="pmf10" title="10 Sekunden vor" aria-label="10 Sekunden vor">+10</button><button type="button" class="ib" id="pmnx" title="Nächstes Video" aria-label="Nächstes Video" hidden><svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM17 6v12"/></svg></button></div><div class="pmfoot"><span id="pmst"></span><span id="pmrem"></span></div></div><div id="pchan" class="pchan" hidden></div><div class="ptabs" id="ptabs" hidden><button class="fc on" data-s="c" type="button">💬 Kommentare <small id="ptc"></small></button><button class="fc" data-s="n" type="button">Nächste</button><button class="fc" data-s="i" type="button">Info</button></div><div id="pdesc" class="pdesc" style="display:none"></div><div id="pnext" class="pnext" style="display:none"></div><div id="cmbox" style="display:none;margin-top:12px"><div class="inl" style="margin:0"><b>Kommentare</b><span class="mut sm" id="cmcount" style="align-self:center"></span></div>
+<div id="cmform" style="margin-top:8px"><select id="cmch" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></select>
+<div id="cmreply" class="sm mut" style="display:none;margin-top:6px"></div>
+<textarea id="cmtext" rows="2" maxlength="2000" placeholder="Kommentar schreiben …" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></textarea>
+<input type="password" id="cmpw" placeholder="Wallet-Passwort" autocomplete="current-password" hidden style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-bottom:8px"><div class="inl"><button id="cmsend">Kommentieren</button><span class="mut sm" id="cmmsg" style="align-self:center"></span></div></div>
+<div id="cmtools" class="cmtools"></div><div id="cmlist" style="margin-top:8px"></div><div class="inl"><button class="alt" id="cmmore" style="display:none">Mehr laden</button></div>
+<div class="sm mut ownonly" style="margin-top:6px">Kommentare liegen auf einem Kommentar-Server (nicht in der Blockchain). Dein Node fragt ihn für dich, dort erscheint nur die Adresse deines Servers. Zum Schreiben muss das Wallet entsperrt sein, es wird kein Geld bewegt.</div></div></div>
+<div id="sideov"></div>
+<div id="ptoast" role="status" aria-live="polite"></div>
+<div id="brdlg" role="dialog" aria-modal="true" aria-labelledby="brdlg_t"><div class="bx">
+<h3 id="brdlg_t">Bevor du eine Brücke betreibst</h3>
+<h4>Das bedeutet für dich</h4>
+<ul>
+<li>Über deine Brücke laufen Inhalte anderer Seeder. LBRY-Apps sehen dabei deine IP-Adresse, nicht die des Seeders.</li>
+<li>Du bist als Betreiber verantwortlich für das, was darüber läuft. Mit „Nur Eingeladene“ und der Sperrliste kannst du steuern, wer sich verbindet und was durchläuft.</li>
+<li>Dein Node speichert von jedem verbundenen Seeder Zeit, IP-Adresse, Seeder-ID und Datenmenge, standardmäßig 12 Monate, und löscht danach automatisch. Die Dauer stellst du ein.</li>
+</ul>
+<h4>Diesen Hinweis bekommt jeder Seeder, bevor er sich mit dir verbindet</h4>
+<div class="qt">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Blobs du hast und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div>
+<div class="qn">Seeder sehen diesen Hinweis im Reiter Netzwerk, wenn sie eine Brücke eintragen. Du sagst ihn mit deiner Brücke zu.</div>
+<h4>Wer darf deine Brücke benutzen?</h4>
+<label class="ck"><input type="radio" name="bra0" value="invited" checked><span><b>Nur Eingeladene (empfohlen)</b><br>Zum Beispiel dein eigener Node zuhause. Seine ID trägst du danach unter „Brücke“ ein.</span></label>
+<label class="ck"><input type="radio" name="bra0" value="open"><span><b>Offen für alle</b><br>Nur für Mutige: Jeder kann Inhalte über deine IP-Adresse verteilen. Du siehst vorher nicht, welche.</span></label>
+<label class="ck"><input type="checkbox" id="br_chk"><span>Ich habe beides gelesen und verstanden</span></label>
+<div class="bb"><button type="button" class="alt" id="br_no">Abbrechen</button><button type="button" id="br_ok" disabled>Brücke einschalten</button></div>
+</div></div>
+<aside id="side" aria-hidden="true"><div class="sh"><div class="brand"><img alt="" src="/logo.png"><div><b>LBRY Oxide</b><small>Menü</small></div></div><button class="ib" id="sidepin" title="Offen halten" aria-label="Offen halten"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6z"/><path d="M12 13v7"/></svg></button><button class="ib" id="sideclose" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<nav class="sl">
+<div class="sg sg0">Ansehen</div>
+<button data-go="abos"><span class="ic"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></span>Start</button>
+<button data-go="shorts"><span class="ic"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/></svg></span>Shorts</button>
+<button data-go="feed"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg></span>Feed</button>
+<button data-go="subs"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>Abos</button>
+<button data-go="lists" class="noguest ownonly"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h7"/><path d="M18 11v8M14.5 15.5l3.5 3.5 3.5-3.5" transform="translate(-0.5 -4)"/></svg></span>Listen</button>
+<button data-go="mitmachen" class="noguest"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.6 3-5.5 6-5.5s5.2 1.9 6 5.5"/><path d="M17 5.5a3 3 0 010 5.6M18.5 14.8c1.6.8 2.6 2.4 3 5.2"/></svg></span>Mitmachen</button>
+<div class="sg">Meins</div>
+<button data-go="kanal"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>Mein Kanal</button>
+<button data-go="upload"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg></span>Creator</button>
+<button data-go="videos"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 14.5V18a2 2 0 002 2h12a2 2 0 002-2v-3.5"/><path d="M12 4v10"/><path d="M8 10.5l4 4 4-4"/></svg></span>Bibliothek</button>
+<button data-go="wallet"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1.2"/></svg></span>Wallet</button>
+<div class="sg">System</div>
+<button data-go="node"><span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></span>Node</button>
+<button data-go="netz" class="ownonly"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7l-5 9M13 7l5 9M7.2 18h9.6"/></svg></span>Netzwerk</button>
+<button data-go="settings"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.8"/><path d="M10.2 5.5L10.4 2.8L13.6 2.8L13.8 5.5L15.3 6.2L17.4 4.4L19.6 6.6L17.8 8.7L18.5 10.2L21.2 10.4L21.2 13.6L18.5 13.8L17.8 15.3L19.6 17.4L17.4 19.6L15.3 17.8L13.8 18.5L13.6 21.2L10.4 21.2L10.2 18.5L8.7 17.8L6.6 19.6L4.4 17.4L6.2 15.3L5.5 13.8L2.8 13.6L2.8 10.4L5.5 10.2L6.2 8.7L4.4 6.6L6.6 4.4L8.7 6.2z"/></svg></span>Einstellungen</button>
+</nav><div class="sf"><i class="dot" id="sdot" style="margin:0"></i><span id="stxt">{{APP}}</span><button id="thtog" type="button" aria-label="Hell oder dunkel umschalten"></button></div></aside><div id="sedge" aria-hidden="true"></div>
+<div id="ringdlg"><div class="box"><canvas id="ringbig"></canvas><div class="rt" id="ringt">Das Netz</div><div class="rs" id="rings"></div><div class="rs" id="ringsel" style="min-height:1.2em"></div><div class="rs" id="ringreg"></div><button type="button" class="alt" id="ringx">Schließen</button></div></div>
+<div id="askdlg"><div class="box"><b id="adt">Video laden?</b><div class="sm mut" id="adinfo" style="margin-top:6px;line-height:1.5"></div>
+<label class="sm" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="adnever"> Nicht mehr fragen</label>
+<div class="inl" style="margin-top:12px"><button id="adyes">Laden</button><button id="adno" class="alt">Abbrechen</button></div></div></div>
+<div id="sharedlg"><div class="box"><b>Teilen</b><div class="sm mut" id="shwho" style="margin-top:4px;word-break:break-word"></div>
+<div id="shoff" style="display:none"><div class="sm" style="margin-top:10px;line-height:1.5">Der Gast-Zugang ist aus. Mit ihm bekommt jemand einen Link und kann in deiner Oberfläche stöbern und Videos ansehen. Wallet, Einstellungen und Node-Verwaltung bleiben für ihn unsichtbar und gesperrt.</div>
+<div class="inl"><button id="shon">Gast-Zugang einschalten</button></div></div>
+<div id="shon-box" style="display:none"><div class="sm mut" style="margin-top:12px">Wohin soll es? Antippen öffnet die App</div><div id="shapps" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><button type="button" class="shb" data-sh="tg" style="background:#2aabee;color:#fff;border:0;padding:13px 8px;font-weight:700">Telegram</button><button type="button" class="shb" data-sh="mail" style="background:#777;color:#fff;border:0;padding:13px 8px;font-weight:700">E-Mail</button><button type="button" class="shb" data-sh="native" style="background:#2f7df6;color:#fff;border:0;padding:13px 8px;font-weight:700">Teilen …</button></div>
+<input type="text" id="shlink" style="margin-top:12px" readonly autocomplete="off" spellcheck="false">
+<div class="inl"><button id="shcopy">Link kopieren</button><button id="shlbry" class="alt" style="display:none">lbry://-Adresse kopieren</button></div>
+<div class="sm mut" id="shnote" style="margin-top:8px;line-height:1.5"></div></div>
+<div class="inl" style="margin-top:12px"><button id="shclose" class="alt">Schließen</button><span class="mut sm" id="shmsg" style="align-self:center"></span></div></div></div>
+<div id="tipdlg"><div class="box"><b id="tdtitle">Tip senden</b><div class="sm mut" id="tdwho" style="margin-top:4px;word-break:break-word"></div>
+<div id="tdmodes"><div class="inl" style="margin-top:10px"><label class="sm"><input type="radio" name="tdmode" value="tip" checked> Tip (Betrag geht an den Kanal)</label></div>
+<div class="inl" style="margin-top:2px"><label class="sm"><input type="radio" name="tdmode" value="support"> Unterstützen (Betrag bleibt deins, gebunden, hebt den Beitrag im Ranking)</label></div>
+<div class="tdq" id="tdq"><button type="button" class="alt" data-a="1">1 LBC</button><button type="button" class="alt" data-a="5">5 LBC</button><button type="button" class="alt" data-a="10">10 LBC</button></div>
+<input type="text" id="tdamt" value="0.01" inputmode="decimal" autocomplete="off" placeholder="Betrag in LBC"></div>
+<div class="inl"><button id="tdprev">Prüfen</button><button id="tdclose" class="alt">Abbrechen</button><span class="mut sm" id="tdmsg" style="align-self:center"></span></div>
+<div id="tdbox" style="display:none;margin-top:10px"><div id="tdsum" class="sm" style="line-height:1.6;word-break:break-all"></div>
+<input type="password" id="tdpw" placeholder="Passwort zur Bestätigung" autocomplete="current-password">
+<div class="inl"><button id="tdsend">Jetzt senden</button></div></div>
+<div id="tddone" class="sm" style="margin-top:10px;word-break:break-all"></div>
+<div class="sm mut" style="margin-top:8px">Ein Tip lässt sich nicht zurückholen. Ein Support lässt sich später wieder lösen, solange du den Schlüssel hast. Pro Zahlung gilt die Wallet-Grenze (Standard 50 LBC).</div></div></div>
+<div id="pcdlg" class="fdlg" hidden><div class="fbox pcbox" role="dialog" aria-label="Datei"><div class="fh"><b id="pctitle">Datei</b><button class="ghost" id="pcclose" type="button">Schließen</button></div><div id="pcbody"></div></div></div>
+<div id="lsdlg" class="fdlg" hidden><div class="fbox rdbox" role="dialog" aria-label="Listen"><div class="fh"><b id="lstitle" style="min-width:0;overflow:hidden;text-overflow:ellipsis">Listen</b><button class="ghost" id="lsclose" type="button">Schließen</button></div><div id="lsbody"></div></div></div>
+<div id="rddlg" class="fdlg" hidden><div class="fbox rdbox" role="dialog" aria-label="Artikel"><div class="fh"><b id="rdtitle" style="min-width:0;overflow:hidden;text-overflow:ellipsis"></b><button class="ghost" id="rdclose" type="button">Schließen</button></div><div id="rdmeta"></div><div id="rdbody" class="rdbody"></div></div></div>
+<div id="lbdlg" hidden><div id="lbtop"><span id="lbcnt"></span><b id="lbtt"></b><button id="lbtip" class="noguest" type="button">Tip</button><button id="lbx" type="button" aria-label="Schließen">✕</button></div><div id="lbstage"><div id="lbwait" class="sm">lädt …</div><img id="lbimg" alt=""></div><button id="lbprev" class="lbn" type="button" aria-label="Zurück">‹</button><button id="lbnext" class="lbn" type="button" aria-label="Weiter">›</button><div id="lbbot"></div></div>
+<div id="bkdlg" class="fdlg" hidden><div class="fbox rdbox" role="dialog" aria-label="Lesen"><div class="fh"><b id="bktitle" style="min-width:0;overflow:hidden;text-overflow:ellipsis"></b><button class="ghost" id="bkclose" type="button">Schließen</button></div><div id="bktool"></div><div id="bkbody" class="rdbody"></div></div></div>
+<nav id="tabs" class="tabs"><button data-t="abos"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>Start</button><button data-t="shorts"><svg viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 9.5v5l4-2.5z"/></svg>Shorts</button><button data-t="videos"><svg viewBox="0 0 24 24"><path d="M4 14.5V18a2 2 0 002 2h12a2 2 0 002-2v-3.5"/><path d="M12 4v10"/><path d="M8 10.5l4 4 4-4"/></svg>LBRY</button><button data-t="kanal" class="gtab"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Kanal</button><button data-t="medien"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/></svg>Medien</button><button data-t="feed"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9h8M8 12h5"/></svg>Feed</button></nav>
+
+
+<section data-tab="medien" hidden>
+<h2 style="margin:6px 0 0">Medien</h2><div class="sm mut">Artikel, Bücher, Fotos, Musik, Comics, Software, KI-Modelle und andere Dateien aus dem Netz.</div>
+<div class="fchips allk" id="ak_md" style="margin:10px 0 0"><button class="fc" type="button" data-k="article">Artikel</button><button class="fc" type="button" data-k="book">Bücher</button><button class="fc" type="button" data-k="photo">Fotos</button><button class="fc" type="button" data-k="audio">Musik &amp; Audio</button><button class="fc" type="button" data-k="comic">Comics</button><button class="fc" type="button" data-k="software">Software</button><button class="fc" type="button" data-k="ai">KI</button><button class="fc" type="button" data-k="other">Dateien</button></div>
+<div class="fchips" id="mdmode" style="margin:10px 0 0"><button class="fc" data-m="disc">Entdecken</button><button class="fc noguest" data-m="lib">Meine Medien <span id="mdlibn"></span></button></div>
+<div id="mddisc">
+<div class="pckinds" id="mdkinds"><button data-k="article"><b>Artikel</b><span>Texte und Beiträge</span></button><button data-k="book"><b>Bücher</b><span>PDF, EPUB</span></button><button data-k="photo"><b>Fotos</b><span>Bilder, Vollbild</span></button><button data-k="audio"><b>Musik &amp; Audio</b><span>Songs, Hörbücher</span></button><button data-k="comic"><b>Comics</b><span>CBZ mit Seitenleser</span></button></div>
+<div id="mdnote" class="sm mut" style="margin:0 0 8px"></div>
+<div class="fchips" id="mdord" style="margin:0 0 8px"><button class="fc" data-o="new">Neu</button><button class="fc" data-o="trend">Trends</button><button class="fc" data-o="top">Beliebt</button></div>
+<div class="sw"><div class="sbar"><svg viewBox="0 0 24 24" class="sico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><div class="sin"><input id="mdtags" autocomplete="off" autocapitalize="none" aria-label="Tag suchen" placeholder="Tag suchen, z. B. natur oder krimi"></div><button id="mdgo" class="sgo" aria-label="Suchen"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div></div>
+<div id="mdmsg" class="sm mut"></div>
+<div id="mdgrid"></div>
+<div style="text-align:center;margin:14px 0"><button class="alt" id="mdmore" style="display:none">Mehr laden</button></div>
+<div class="card noguest" style="margin-top:14px"><b>Selbst etwas veröffentlichen?</b><div class="sm mut" style="margin:4px 0 8px">Fotos, Bücher, Musik und Texte lädst du unter Hochladen hoch. Das findest du auch in der Seitenleiste.</div><button class="alt" id="mdup">Zu Hochladen</button></div>
+</div>
+<div id="mdlib" hidden>
+<div id="mdsum" class="sm mut" style="margin:10px 0 6px"></div>
+<div id="mdvis" class="sm" style="display:none;margin:0 0 8px;padding:8px 10px;border-radius:10px;background:rgba(255,170,60,.1)">Deine Sichtbarkeit ist aus. Dein Node bietet derzeit nichts im Netz an. Du kannst sie in den Einstellungen einschalten.</div>
+<div id="mdlist"></div>
+<div class="sm mut" style="margin-top:10px">„Anbieten“ heißt: Dein Node kündigt die Datei im Netz an, damit andere sie von dir laden können. „Nicht anbieten“ behält sie nur für dich. Die Änderung gilt ab der nächsten Ankündigung.</div>
+</div>
+</section>
+<section data-tab="pc" hidden>
+<h2 style="margin:6px 0 0">Medien</h2><div class="sm mut">Artikel, Bücher, Fotos, Musik, Comics, Software, KI-Modelle und andere Dateien aus dem Netz.</div>
+<div class="fchips allk" id="ak_pc" style="margin:10px 0 0"><button class="fc" type="button" data-k="article">Artikel</button><button class="fc" type="button" data-k="book">Bücher</button><button class="fc" type="button" data-k="photo">Fotos</button><button class="fc" type="button" data-k="audio">Musik &amp; Audio</button><button class="fc" type="button" data-k="comic">Comics</button><button class="fc" type="button" data-k="software">Software</button><button class="fc" type="button" data-k="ai">KI</button><button class="fc" type="button" data-k="other">Dateien</button></div>
+<div class="fchips" id="pcmode" style="margin:10px 0 0"><button class="fc" data-m="disc">Entdecken</button><button class="fc" data-m="lib">Meine Dateien <span id="pclibn"></span></button><button class="fc" data-m="col">Sammlungen <span id="pccoln"></span></button><button class="fc noguest" data-m="pro">Projekte <span id="pcpron"></span></button></div>
+<div id="pcdisc">
+<div class="pckinds" id="pckinds"><button data-k="software"><b>Software</b><span>Programme und Apps</span></button><button data-k="ai"><b>KI</b><span>Modelle und Datensätze</span></button><button data-k="other"><b>Dateien</b><span>Dokumente, Archive, Daten</span></button></div>
+<div id="pcnote" class="sm mut" style="margin:0 0 8px"></div>
+<div class="fchips" id="pcflt"></div>
+<div class="fchips" id="pcord" style="margin:0 0 8px"><button class="fc" data-o="new">Neu</button><button class="fc" data-o="trend">Trends</button><button class="fc" data-o="top">Beliebt</button><select id="pcsize" aria-label="Größe"><option value="">Größe: alle</option><option value="s">bis 100 MB</option><option value="m">100 MB bis 2 GB</option><option value="l">über 2 GB</option></select></div>
+<div class="sw"><div class="sbar"><svg viewBox="0 0 24 24" class="sico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><div class="sin"><input id="pctags" autocomplete="off" autocapitalize="none" aria-label="Tag suchen" placeholder="Tag suchen, z. B. linux oder obs"></div><button id="pcgo" class="sgo" aria-label="Suchen"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div></div>
+<div id="pcmsg" class="sm mut"></div>
+<div id="pcwnote" class="sm mut" style="display:none;margin:6px 0"></div>
+<div id="pcgrid"></div>
+<div style="text-align:center;margin:14px 0"><button class="alt" id="pcmore" style="display:none">Mehr laden</button></div>
+<div class="card noguest" style="margin-top:14px"><b>Selbst etwas anbieten?</b><div class="sm mut" style="margin:4px 0 8px">Unter Hochladen veröffentlichst du eine Datei mit Kategorie. Gefundene Dateien kannst du im Dialog „für andere bereithalten“.</div><button class="alt" id="pcup">Zu Hochladen</button></div>
+</div>
+<div id="pccol" hidden></div>
+<div id="pcpro" hidden></div>
+<div id="pclib" hidden>
+<div id="pcsum" class="sm mut" style="margin:10px 0 6px"></div>
+<div id="pcvis" class="sm" style="display:none;margin:0 0 8px;padding:8px 10px;border-radius:10px;background:rgba(255,170,60,.1)">Deine Sichtbarkeit ist aus. Dein Node bietet derzeit nichts im Netz an. Du kannst sie in den Einstellungen einschalten.</div>
+<div id="pclist"></div>
+<div class="sm mut" style="margin-top:10px">„Anbieten“ heißt: Dein Node kündigt die Datei im Netz an, damit andere sie von dir laden können. „Nicht anbieten“ behält die Datei nur für dich. Die Änderung gilt ab der nächsten Ankündigung (wenige Minuten). Schon verteilte Hinweise im Netz laufen nach einigen Stunden ab.</div>
+</div>
+</section>
+<section data-tab="shorts" id="shorts" hidden>
+<div id="shtop"><button data-m="abos">Abos</button><button data-m="disc" class="on">Entdecken</button></div>
+<div id="shfeed"></div><div id="shmsg"></div>
+<div id="shsheet"><div class="shsh"><span>Kommentare</span><button class="alt" id="shsclose" style="padding:4px 12px">Schließen</button></div><div class="shsb" id="shsbody"></div></div>
+</section>
+<section data-tab="feed" id="fdsec" hidden>
+<div class="fdtop"><b class="fdh">Feed</b><span id="fd_live" class="fdlive"></span><button id="fd_info" class="alt fdinfo" type="button" aria-label="Wie funktioniert der Feed?" title="Wie funktioniert der Feed?">i</button><button id="fd_modbtn" class="alt" type="button" style="padding:6px 10px" title="Sperren und Melden">🛡</button><button id="fd_golive" class="alt" type="button" style="padding:6px 10px"><span style="color:#e5484d">●</span> Live</button><button id="fd_sb" class="alt" type="button" aria-label="Suchen" style="padding:6px 10px"><svg viewBox="0 0 24 24" style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg></button></div>
+<div id="fd_sbar" class="fdsbar" hidden><input id="fd_q" type="search" maxlength="60" placeholder="Suchen: #Hashtag, @Kanal oder Text"><button id="fd_qx" class="alt" type="button">Beenden</button></div>
+<div class="fdmode" id="fd_mode"><button data-m="follow" class="on">Folge ich</button><button data-m="all">Entdecken</button><button data-m="trade">Handel</button><button data-m="welt">Welt</button><button data-m="saved">Gespeichert</button></div>
+<div id="fd_strip" class="fdstrip" hidden></div><div id="fd_tags" class="fdtags" hidden></div><div id="fd_off" class="card" hidden><b>Der Feed ist ausgeschaltet</b><div class="sm mut" style="margin:6px 0 10px">Kurze Beiträge von Kanälen, von Node zu Node, ohne zentralen Server. Zum Verbindungsaufbau nutzt iroh standardmäßig Hilfsserver von n0 (Relay und Adressverzeichnis). Sie können den Inhalt nicht lesen, sehen aber deine IP-Adresse. Nachbarn, mit denen dein Node direkt verbunden ist, sehen sie ebenfalls. Der Feed nutzt die iroh-Verbindung deines Nodes (bei Brücke oder Seeder dieselbe ID). Dein Kanal signiert jeden Beitrag.</div><button id="fd_on" type="button">Feed einschalten</button><span id="fd_onm" class="sm mut" style="margin-left:8px"></span></div>
+<div id="fd_lvl"></div>
+<button id="fd_new" class="fdpill" type="button" hidden></button>
+<div id="fd_trade" hidden></div><div id="fd_list"></div><div id="fd_welt" class="fdwelt" hidden></div>
+<div id="fd_detail" hidden></div>
+<div id="fd_empty" class="sm mut" style="padding:18px 4px" hidden>Noch keine Beiträge. Folge Kanälen im Tab Abos oder schreibe den ersten Beitrag.</div>
+<button id="fd_more" class="alt" type="button" style="margin:10px auto;display:block" hidden>Ältere laden</button>
+<button id="fd_plus" type="button" aria-label="Neuer Beitrag"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+<div id="fd_sheet" hidden><div class="fdsh"><div class="fdsht"><b id="fd_st">Neuer Beitrag</b><button class="alt" id="fd_sx" type="button" style="padding:4px 12px">Schließen</button></div>
+<div id="fd_ctx" class="fdctx" hidden></div>
+<div class="fdas"><span class="sm mut">Als</span><select id="fd_as"></select></div>
+<textarea id="fd_ta" rows="5" maxlength="1000" placeholder="Was gibt es Neues?"></textarea>
+<div class="fdimgrow"><input id="fd_file" type="file" accept="image/*" hidden><button id="fd_img" class="alt" type="button">Bild</button><span id="fd_prev" class="fdprev" hidden><img id="fd_pi" alt=""><button id="fd_px" class="alt" type="button" aria-label="Bild entfernen">×</button></span></div>
+<input id="fd_pw" type="password" placeholder="Wallet-Passwort zum Entsperren" hidden>
+<div class="fdrow"><span id="fd_cnt" class="sm mut">0 / 1000</span><span id="fd_msg" class="sm mut"></span><button id="fd_go" type="button">Posten</button></div></div></div>
+<div id="fd_lvs" hidden><div class="fdsh"><div class="fdsht"><b id="fd_lvst">Live gehen</b><button class="alt" id="fd_lvx" type="button" style="padding:4px 12px">Schließen</button></div>
+<div id="fd_lvset"><div class="fdas"><span class="sm mut">Als</span><select id="fd_lvas"></select></div>
+<input id="fd_lvt" type="text" maxlength="80" placeholder="Titel des Streams">
+<select id="fd_lvk"><option value="cam">Kamera</option><option value="back">Rückkamera (Handy)</option><option value="screen">Bildschirm</option><option value="both">Bildschirm mit Kamera in der Ecke</option></select>
+<label class="sm" style="display:block"><input type="checkbox" id="fd_lvmic" checked> Mikrofon</label>
+<label class="sm">Qualität: <select id="fd_lvbr"><option value="500000">Sparsam (0,5 Mbit/s, trägt die meisten Zuschauer)</option><option value="900000" selected>Normal (1 Mbit/s)</option><option value="2000000">Hoch (2 Mbit/s, weniger Zuschauer)</option></select></label>
+<div class="sm" id="fd_lvcap"></div>
+<label class="sm">Direkte Zuschauer (1 bis 100): <input id="fd_lvdc" type="number" min="1" max="100" style="width:80px"></label>
+<div class="sm mut">Wie viele Zuschauer sich direkt bei dir bedienen. Jeder weitere kommt über andere Zuschauer. Wähle nach deiner Leitung; die Zahl gilt auch in „Sperren und Melden“. Ist dort die Automatik an, bestimmt stattdessen die Messung die Zahl.</div>
+<input id="fd_lvpw" type="password" placeholder="Wallet-Passwort zum Entsperren" hidden>
+<div class="sm mut">Zuschauer holen den Stream direkt von deinem Node und sehen deine IP-Adresse. Direkte Zuschauer brauchen je etwa 1 Mbit/s von deinem Upload (bei Mobilfunk an dein Datenvolumen denken). Zuschauer mit eingeschalteter Weitergabe geben den Stream an weitere weiter, so kommen mehr Zuschauer zusammen, als du direkt bedienst. Die Verzögerung beträgt etwa 5 bis 10 Sekunden. Ohne Aufzeichnung wird nichts gespeichert. Senden geht nur auf diesem Gerät über localhost (Handy mit Termux oder PC), nicht über die Adresse eines Servers.</div>
+<label class="sm" style="display:block"><input type="checkbox" id="fd_lvmt"> Nur für Erwachsene (ab 18 markieren)</label>
+<label class="sm" style="display:block"><input type="checkbox" id="fd_lvrc"> Aufzeichnen (zum späteren Veröffentlichen)</label>
+<div class="sm mut">Die Aufnahme wird auf diesem Gerät gespeichert, etwa 450 MB pro Stunde. Zuschauer merken nichts davon.</div>
+<button id="fd_lvgo" type="button">Live gehen</button></div>
+<div id="fd_lvrec" hidden><div class="sm" id="fd_lvrect"></div><div class="inl"><button id="fd_lvpub" type="button">Jetzt veröffentlichen</button><button id="fd_lvdis" type="button" class="alt">Verwerfen</button></div></div>
+<div id="fd_lvon" hidden><video id="fd_lvpv" muted autoplay playsinline></video><div class="sm" id="fd_lvinfo"></div><div id="fd_lvcs"></div><button id="fd_lvend" type="button">Stream beenden</button></div>
+<div id="fd_lvmsg" class="sm mut"></div></div></div>
+<div id="fd_mod" hidden><div class="fdsh"><div class="fdsht"><b>Melden und Sperren</b><button class="alt" id="fd_modx" type="button" style="padding:4px 12px">Schließen</button></div><div id="fd_modb"></div></div></div>
+<div id="fd_modm" hidden><div class="fdsh"><div class="fdsht"><b>Sperren und Melden</b><button class="alt" id="fd_modmx" type="button" style="padding:4px 12px">Schließen</button></div><div id="fd_modmb"></div></div></div>
+<div id="fd_lvp" hidden><div class="fdsh"><div class="fdsht"><b id="fd_lvpt"></b><button class="alt" id="fd_lvpx" type="button" style="padding:4px 12px">Schließen</button></div>
+<video id="fd_lvv" controls autoplay playsinline></video><label class="sm" style="display:block"><input type="checkbox" id="fd_lvlow"> Niedrige Verzögerung (kann bei schlechtem Netz ruckeln)</label><div class="sm mut" id="fd_lvps"></div><div class="sm mut" id="fd_lvsrc"></div><div id="fd_lvcv"></div><button class="alt" id="fd_lvpm" type="button">Melden / Sperren</button>
+<div class="sm mut">Du holst den Stream vom Sender oder von einem anderen Zuschauer. Wer dir die Stücke gibt, sieht deine IP-Adresse; dein Node kann sie an andere weitergeben (Einstellung im Moderations-Fenster).</div></div></div>
+</section>
+<section data-tab="suchen">
+<div class="card"><div class="inl" id="chtop" style="align-items:center;gap:10px"><button class="alt" id="cback" style="padding:7px 14px;font-size:13px">← Start</button><h2 style="margin:0;flex:1" id="chead">Ergebnisse</h2></div>
+<div class="sw" style="margin:10px 0 0"><div class="sbar"><svg viewBox="0 0 24 24" class="sico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg><div class="sin"><input id="rq" autocomplete="off" autocapitalize="none" aria-label="Suchen" placeholder="Videos und Kanäle suchen"></div><button id="rgo" class="sgo" aria-label="Suchen"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div></div>
+<div class="fchips" id="cmode" style="padding:10px 0 4px"><button class="fc" data-m="stream">Videos</button><button class="fc" data-m="channel">Kanäle</button><button class="fc" data-m="resolve">Link öffnen</button></div>
+<div class="inl" id="chsortrow" style="margin:4px 0"><span class="sm mut" style="align-self:center">Sortierung:</span><select id="csort" style="padding:6px 10px;border-radius:99px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font-size:13px"><option value="">Relevanz</option><option value="effective_amount">höchster Einsatz (mit Support)</option><option value="support_amount">meister Support</option><option value="release_time">neueste zuerst</option></select><span class="mut sm" id="cmsg" style="align-self:center"></span></div></div>
+<div id="fol" hidden><div class="sm mut" style="margin:8px 0 2px">Kanäle, denen du folgst</div><div id="chips2" class="chips"></div></div><div id="cres-list" class="vgrid"></div>
+<div class="sm mut" id="chnote" style="margin-top:6px">Fragt einen Wallet-Server und prüft jede Antwort gegen die Transaktion. Der Server sieht, wonach du suchst.</div></div>
+
+</section>
+
+<section data-tab="abos">
+<div class="card" id="wiz" style="display:none"><div class="inl" style="margin:0 0 10px;align-items:center"><h2 style="margin:0;flex:1">Erste Schritte</h2><button class="alt" id="wizx" style="padding:5px 10px;font-size:12px">Ausblenden</button></div><div class="steps" id="wizsteps"></div></div>
+<div id="chips" class="chips"></div>
+<div id="feedmode" class="fchips" style="margin:2px 0 10px"><button class="fc" data-m="abos">Meine Abos</button><button class="fc" data-m="disc">Entdecken</button><button class="fc" data-m="resume">Weiterschauen</button></div>
+<div id="feedabos">
+<div class="inl" style="margin:0 0 4px;align-items:center"><h2 style="margin:0;flex:1">Neu von deinen Abos</h2><button class="alt" id="feedreload" style="padding:6px 12px;font-size:13px">Aktualisieren</button></div>
+<div id="feedmsg" class="sm mut"></div>
+<div id="feed" class="vgrid"></div>
+</div>
+<div id="feeddisc" style="display:none">
+<div class="fchips" id="discord" style="margin:0 0 8px"><button class="fc" data-o="trend">Trends</button><button class="fc" data-o="new">Neu</button><button class="fc" data-o="top">Beliebt</button><button class="fc" data-o="mix" title="Zufällige Auswahl, bei jedem Tippen neu">Zufall</button></div>
+<div class="sw"><div class="sbar" id="sbar"><svg viewBox="0 0 24 24" class="sico"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg>
+<div class="sin"><input id="disctags" autocomplete="off" aria-label="Themen suchen" placeholder="Videos und Kanäle suchen"></div>
+<button class="fc" id="fbtn" type="button" aria-haspopup="dialog" aria-label="Filter" title="Filter">⚙<span id="fcnt"></span></button><button id="discgo" class="sgo" aria-label="Suchen"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div><div class="sdrop" id="sdrop" hidden></div></div>
+<div class="trk" id="trk" role="group" aria-label="Themen"></div>
+<div id="fdlg" class="fdlg" hidden><div class="fbox" role="dialog" aria-label="Filter"><div class="fh"><b>Filter</b><button class="ghost" id="fclose" type="button">Schließen</button></div>
+<div class="sm mut fl">Länge</div><div class="fwrap" id="flen"><button class="fc" data-l="">Alle</button><button class="fc" data-l="s">bis 5 Min</button><button class="fc" data-l="m">5–20 Min</button><button class="fc" data-l="l">20–60 Min</button><button class="fc" data-l="xl">über 1 Std</button></div>
+<div id="fdaysw"><div class="sm mut fl">Zeitraum</div><select id="discdays" style="padding:6px 10px;border-radius:99px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font-size:13px"><option value="7">diese Woche</option><option value="30">dieser Monat</option><option value="365">dieses Jahr</option><option value="0">alle Zeit</option></select></div>
+<div class="sm mut fl">Sprache der Videos</div><div class="fwrap"><select id="disclp" aria-label="Sprache der Videos" style="padding:6px 10px;border-radius:99px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font-size:13px"><option value="auto">Automatisch (Sprache deines Geräts)</option><option value="">Alle Sprachen</option><option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option><option value="it">Italiano</option><option value="ru">Русский</option><option value="tr">Türkçe</option><option value="pl">Polski</option><option value="nl">Nederlands</option></select><label class="fc" id="disclangl"><input type="checkbox" id="disclang" hidden>nur diese Sprache</label></div>
+<div class="sm mut" id="disclpn" style="margin:4px 0 0"></div>
+<div class="sm mut fl">Schon bekannt</div><div class="fwrap"><label class="fc" id="discseenl"><input type="checkbox" id="discseen" hidden>Gesehenes und Geladenes ausblenden</label></div>
+<div class="ff"><button class="alt" id="freset" type="button">Zurücksetzen</button><button id="fok" type="button">Anzeigen</button></div></div></div>
+<div id="discmsg" class="sm mut"></div>
+<div id="discgrid" class="vgrid"></div>
+<div style="text-align:center;margin:14px 0"><button class="alt" id="discmore" style="display:none">Mehr laden</button></div>
+<div class="sm mut">Fragt deinen Wallet-Server, der sieht dabei die gewählten Filter. Jede Antwort wird gegen die Transaktion geprüft.</div>
+</div>
+<div id="feedresume" style="display:none"><div class="inl" style="margin:0 0 4px;align-items:center"><h2 style="margin:0;flex:1">Weiterschauen</h2></div><div id="resmsg" class="sm mut"></div><div id="resgrid" class="resgrid"></div></div>
+</section>
+
+<section data-tab="videos">
+<div class="libhd card" id="libhd"><div class="libmos" id="libmos" aria-hidden="true"></div><div class="libin"><div><h2>Meine Bibliothek</h2><div class="sm mut" id="libsub"></div></div><div class="libst" id="libst"></div></div></div>
+<div class="lhead"><input type="text" id="q" placeholder="In der Bibliothek suchen" autocomplete="off" spellcheck="false"><button class="ghost" id="selmode">Auswählen</button><button class="ghost" id="libmore" aria-label="Mehr" title="Mehr">⋯</button></div>
+<div class="libtabs" id="libtabs" role="tablist"></div>
+<div id="libov"><div id="lresume" style="display:none"></div><div id="libshelves"></div></div>
+<div id="libch" hidden></div>
+<div id="libdl" hidden></div>
+<div id="libal">
+<div class="fchips" id="fchips"></div>
+<div class="fchips" id="fstat"></div>
+<div class="fchips" id="fchan"></div>
+<div class="lsortrow"><label class="sm mut" for="lsort">Sortieren</label><select id="lsort"><option value="new">Neueste zuerst</option><option value="seen">Zuletzt gesehen</option><option value="az">Titel A–Z</option><option value="chan">Kanal A–Z</option><option value="big">Größte zuerst</option><option value="small">Kleinste zuerst</option></select></div>
+<div class="lmeta"><span class="sm mut" id="scount"></span><button id="delsel" class="ghost danger" style="display:none" disabled>Löschen (0)</button></div>
+<div id="jobs" class="sm mut"></div>
+<div id="streams" class="vgrid lib mut">…</div>
+<details class="more"><summary>Stream per Hash laden</summary>
+<div class="card" style="margin-top:6px"><input type="text" id="hash" placeholder="SD-Hash (96 Zeichen) einfügen" autocomplete="off" spellcheck="false">
+<div class="inl"><button id="go">Laden</button><span class="mut sm" id="gomsg" style="align-self:center"></span></div></div></details>
+</div>
+<div class="libfoot"><span class="lbci" style="width:30px;height:30px;margin:0;flex:none"></span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg><span>Daten zu teilen ist in der Regel unkritisch, solange du dich nicht als jemand anderes ausgibst und damit Gewinn machst und keine schädlichen Inhalte verbreitest. Die Rechtslage ist von Land zu Land verschieden. Das ist keine Rechtsberatung.</span></div>
+</section>
+
+<section data-tab="upload">
+<div id="publist" hidden></div>
+<div class="card" id="up_card"><h2>Hochladen</h2><div id="upmsg" class="sm"></div></div>
+<div class="card"><h2>Dateien auf dem Node</h2><div id="uplist" class="sm mut">–</div>
+<label class="sm" style="display:block;margin-top:8px"><input type="checkbox" id="updel" checked> Quelldatei nach dem Vorbereiten l&ouml;schen (spart Platz)</label></div>
+<div class="card"><h2>Vorbereitung</h2><div id="upjobs" class="sm mut">–</div></div>
+<div class="card"><h2>Meine vorbereiteten Streams</h2><div id="upmine" class="sm mut">–</div></div>
+<div class="card" id="pubcard" style="display:none"><h2>Veröffentlichen</h2>
+<div id="pubwho" class="sm mut"></div>
+<select id="pubch" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></select>
+<input type="text" id="pubtitle" placeholder="Titel" maxlength="200" autocomplete="off" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<input type="text" id="pubname" placeholder="Name in der Adresse (z. B. mein-video)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<textarea id="pubdesc" placeholder="Beschreibung (optional)" rows="3" maxlength="1500" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></textarea>
+<div class="sm" style="margin-top:12px"><b>Vorschaubild</b> <span class="mut">(Titelbild in Listen, 16:9 passt am besten)</span></div>
+<div class="pubth"><div class="pubthbox" id="pubthbox"><img id="pubthimg" alt="" hidden><span id="pubthph">Kein Bild</span></div>
+<div class="pubthbtn"><button type="button" class="alt" id="pubthfile">Bild wählen …</button><button type="button" class="alt" id="pubthvid">Bild aus dem Video</button><button type="button" class="alt" id="pubthdel" hidden>Entfernen</button></div></div>
+<input type="file" id="pubthin" accept="image/jpeg,image/png,image/webp" hidden>
+<div id="pubfrm" hidden><video id="pubfv" muted playsinline preload="metadata"></video><input type="range" id="pubfs" min="0" max="100" step="0.1" value="0" aria-label="Position im Video"><div class="inl"><button type="button" id="pubfok">Dieses Bild übernehmen</button><button type="button" class="alt" id="pubfno">Schließen</button></div></div>
+<div class="sm mut" id="pubthmsg" style="margin-top:6px;word-break:break-all"></div>
+<details class="sm" style="margin-top:4px"><summary class="mut">Oder eine Bild-Adresse eintragen</summary><input type="text" id="pubthumb" placeholder="Vorschaubild-Adresse (optional, https://…)" autocomplete="off" autocapitalize="none" spellcheck="false" class="pf"></details>
+<select id="pubcat" aria-label="Kategorie" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="">Kategorie: Video / allgemein</option><option value="software">Software</option><option value="ai">KI-Modell / Datensatz</option><option value="3d-print">3D-Druck</option><option value="datei">Sonstige Datei</option></select>
+<input type="text" id="pubtags" placeholder="Tags, mit Komma getrennt (optional, höchstens 5)" autocomplete="off" autocapitalize="none" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="sm mut" id="pubtagn" style="margin-top:4px"></div>
+<div class="pubrow"><select id="publang" aria-label="Sprache" class="pf"><option value="">Keine Angabe</option><option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="it">Italiano</option><option value="pt">Português</option><option value="nl">Nederlands</option><option value="pl">Polski</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="tr">Türkçe</option><option value="ar">العربية</option><option value="zh">中文</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="hi">हिन्दी</option><option value="sv">Svenska</option><option value="no">Norsk</option><option value="da">Dansk</option><option value="fi">Suomi</option><option value="cs">Čeština</option><option value="sk">Slovenčina</option><option value="hu">Magyar</option><option value="ro">Română</option><option value="bg">Български</option><option value="sr">Српски</option><option value="hr">Hrvatski</option><option value="sl">Slovenščina</option><option value="el">Ελληνικά</option><option value="he">עברית</option><option value="id">Bahasa Indonesia</option><option value="vi">Tiếng Việt</option><option value="th">ไทย</option><option value="lt">Lietuvių</option><option value="lv">Latviešu</option><option value="et">Eesti</option></select><select id="public" aria-label="Lizenz" class="pf"><option value="">Lizenz: keine Angabe</option><option value="arr">Alle Rechte vorbehalten</option><option value="pd">Gemeinfrei (Public Domain)</option><option value="cc0">CC0 (frei, ohne Bedingungen)</option><option value="by">CC BY 4.0 (Namensnennung)</option><option value="by-sa">CC BY-SA 4.0 (… Weitergabe unter gleichen Bedingungen)</option><option value="by-nc">CC BY-NC 4.0 (… nicht kommerziell)</option><option value="by-nd">CC BY-ND 4.0 (… keine Bearbeitung)</option><option value="by-nc-sa">CC BY-NC-SA 4.0</option><option value="by-nc-nd">CC BY-NC-ND 4.0</option></select></div>
+<input type="text" id="pubauth" placeholder="Autor / Urheber (optional)" maxlength="100" autocomplete="off" class="pf">
+<label class="sm" style="display:block;margin-top:8px"><input type="checkbox" id="pubmature"> Nur für Erwachsene (Tag „mature“)</label>
+<div style="margin-top:10px"><label class="sm" style="display:block;font-weight:600" for="pubwhen">Wann veröffentlichen?</label>
+<select id="pubwhen" style="margin-top:4px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="now">Sofort veröffentlichen</option><option value="prem">Als Premiere ankündigen</option></select>
+<input type="datetime-local" id="pubprem" hidden style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="sm mut" id="pubpremnote" hidden style="margin-top:6px;line-height:1.5">Eine Premiere ist eine Ankündigung, höchstens 7 Tage im Voraus. Die Daten liegen schon im Netz, wer die Adresse kennt, kann sie vorher laden. In „Neu“ erscheint das Video erst zum Termin.</div></div>
+<div class="sm mut" id="pubvinfo" style="margin-top:6px"></div>
+<label class="sm" style="display:block;margin-top:8px"><input type="checkbox" id="pubfeed" checked> Im Feed ankündigen (Karte mit Titel und Diskussion für deine Follower)</label>
+<div class="inl" style="margin-top:6px"><select id="pubcur" aria-label="Preis" style="flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="">Kostenlos</option><option value="lbc">Preis in LBC</option></select><input type="text" id="pubamt" hidden inputmode="decimal" autocomplete="off" placeholder="Betrag" aria-label="Preis" style="width:110px;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></div>
+<div class="sm mut" id="pubpnote" hidden style="margin-top:6px;line-height:1.5">Käufer zahlen in LBC direkt an deine Wallet. Bezahlen ist Vertrauenssache: Die Daten liegen offen im Netz, wer technisch versiert ist, kommt auch ohne Kauf daran.</div>
+<div class="inl"><input type="text" id="pubbid" value="0.001" inputmode="decimal" autocomplete="off" style="width:110px;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><span class="sm mut" style="align-self:center">LBC Einsatz</span></div>
+<div class="inl"><button id="pubprev">Prüfen</button><button id="pubclose" class="alt">Schließen</button><span class="mut sm" id="pubmsg" style="align-self:center"></span></div>
+<div id="pubbox" style="display:none;margin-top:10px"><div id="pubsum" class="sm" style="line-height:1.6"></div>
+<input type="password" id="pubpw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><button id="pubgo">Jetzt veröffentlichen</button><button id="pubcancel" class="alt">Abbrechen</button></div></div>
+<div id="pubdone" class="sm" style="margin-top:10px;word-break:break-all"></div>
+<div class="sm mut" style="margin-top:8px">Der Einsatz bleibt auf dem Eintrag liegen und kommt zur&uuml;ck, wenn du ihn aufgibst. Nach einer Best&auml;tigung (ca. 5 Minuten) ist der Eintrag im Netz sichtbar. Dein Node muss danach online bleiben, solange sonst niemand die Datei hat.</div></div>
+</section>
+<section data-tab="wallet">
+<div class="card" id="wnone" style="display:none"><h2>Neues Wallet anlegen</h2>
+<div class="sm">Ein kleines Wallet für den Betrieb dieses Nodes. Die Wörter werden hier auf dem Server erzeugt und mit deinem Passwort verschlüsselt gespeichert. Lege <b>nur Kleingeld</b> darauf, nie dein Haupt-Guthaben.</div>
+<input type="password" id="wpw1" placeholder="Passwort (mindestens 12 Zeichen)" autocomplete="new-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<input type="password" id="wpw2" placeholder="Passwort wiederholen" autocomplete="new-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><button id="wcreate">Wallet anlegen</button><span class="mut sm" id="wcmsg" style="align-self:center"></span></div></div>
+<div class="card" id="wrest" style="display:none"><h2>Altes Wallet wiederherstellen</h2>
+<div class="sm">Für alle, die schon ein LBRY-Wallet haben (z. B. aus der LBRY-Desktop-App): Füge die <b>12 Wörter</b> ein oder den Inhalt deiner <b>Wallet-Datei</b> (<span class="mono">default_wallet</span>). Du bekommst dieselben Adressen und dasselbe Guthaben. Danach sucht der Node deine Kanäle.</div>
+<div class="sm mut" style="margin-top:6px">Ältere Kanäle brauchen die Wallet-Datei: ihr Schlüssel steckt nicht in den Wörtern. Gib die Datei nie weiter, die Kanal-Schlüssel stehen darin unverschlüsselt.</div>
+<input type="file" id="wrfile" style="margin-top:8px;width:100%">
+<textarea id="wrsrc" rows="4" placeholder="12 Wörter, durch Leerzeichen getrennt – oder Inhalt der Wallet-Datei" autocomplete="off" autocapitalize="none" spellcheck="false" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></textarea>
+<input type="password" id="wrold" placeholder="Passwort der alten Wallet (nur wenn sie verschlüsselt ist)" autocomplete="off" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<input type="password" id="wrpw1" placeholder="Neues Passwort für diesen Node (mindestens 12 Zeichen)" autocomplete="new-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<input type="password" id="wrpw2" placeholder="Passwort wiederholen" autocomplete="new-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><button id="wrgo">Wiederherstellen</button><button class="alt" id="wrcancel">Abbrechen</button><span class="mut sm" id="wrmsg" style="align-self:center"></span></div></div>
+<div class="sm" style="margin-top:10px"><button class="alt" id="wrshow">Ich habe schon ein Wallet – wiederherstellen</button></div>
+
+<div class="card" id="wwords" style="display:none"><h2>Deine Wörter – jetzt aufschreiben</h2>
+<div class="sm">Diese 12 Wörter sind der einzige Weg, dein Wallet wiederherzustellen. Schreib sie auf Papier, in dieser Reihenfolge. Sie werden dir nur noch mit Passwort wieder gezeigt. Wer sie kennt, hat das Geld.</div>
+<div id="wlist" style="margin:10px 0;display:grid;grid-template-columns:repeat(2,1fr);gap:6px;font-family:ui-monospace,monospace"></div>
+<label class="sm"><input type="checkbox" id="wack"> Ich habe die Wörter auf Papier notiert</label>
+<div class="inl"><button id="wdone" disabled>Weiter</button></div></div>
+
+<div class="card" id="whave" style="display:none"><h2>Dein Wallet</h2>
+<div class="inl" style="margin-top:0"><span id="wstate" class="tag"></span><span class="sm mut" id="wexp" style="align-self:center"></span></div>
+<div id="wbal" style="margin-top:10px"></div>
+<input type="password" id="wpw" placeholder="Passwort" autocomplete="current-password" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><button id="wunlock">Entsperren</button><button id="wlock" class="alt">Wallet sperren</button></div>
+<div class="mut sm" id="whmsg" style="margin-top:6px"></div>
+</div>
+
+<div class="card acc" id="wsend" style="display:none"><h2>Senden</h2>
+<input type="text" id="sto" placeholder="Empfangsadresse (beginnt mit b)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><input type="text" id="samt" placeholder="Betrag in LBC" autocomplete="off" inputmode="decimal" style="padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><label class="sm" style="align-self:center;white-space:nowrap"><input type="checkbox" id="smax"> alles senden</label></div>
+<div class="inl"><button id="sprev">Prüfen</button><span class="mut sm" id="smsg" style="align-self:center"></span></div>
+<div id="sbox" style="display:none;margin-top:10px"><div id="ssum" class="sm" style="line-height:1.6"></div>
+<input type="password" id="spw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><button id="ssend">Jetzt senden</button><button id="scancel" class="alt">Abbrechen</button></div></div>
+<div id="sdone" class="sm" style="margin-top:10px;word-break:break-all"></div>
+<div class="sm mut" style="margin-top:8px">Es werden nur bestätigte Münzen ausgegeben. Eine gesendete Zahlung lässt sich nicht zurückholen. Teste zuerst mit einem winzigen Betrag.</div>
+<div id="shist" class="sm" style="margin-top:8px"></div></div>
+
+<div class="card acc open" id="whist" style="display:none"><h2>Verlauf</h2>
+<div class="inl" style="margin-top:0"><button id="hrefresh" class="alt">Aktualisieren</button><span class="mut sm" id="hmsg" style="align-self:center"></span></div>
+<div id="spvline" class="sm mut" style="margin-top:8px"></div>
+<div id="hlist" style="margin-top:8px"></div>
+<div class="sm mut" style="margin-top:8px">Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, prüft er mit einem Merkle-Beweis gegen seine eigene Header-Kette. Der Server könnte dir aber Transaktionen verschweigen; das lässt sich erst mit einem eigenen Vollknoten ausschließen.</div></div>
+
+<div class="card acc" id="wrecv" style="display:none"><h2>Empfangen</h2>
+<div class="sm mut">Deine nächste freie Empfangsadresse. Jede Adresse darf mehrfach benutzt werden, für mehr Privatsphäre nimmst du für jede Zahlung die neue.</div>
+<div id="wrecvbox" class="sm" style="margin-top:8px;font-family:ui-monospace,monospace;word-break:break-all;font-size:14px">–</div>
+<div id="wrecvqr"></div>
+<div class="inl"><button id="wrecvcp" class="alt" type="button">Adresse kopieren</button><span class="mut sm" id="wrecvmsg" style="align-self:center"></span></div></div>
+
+<div class="card acc" id="wsup" style="display:none"><h2>Meine Unterstützungen</h2>
+<div class="sm mut">Beträge, die du als „Unterstützen“ an Videos oder Kanäle gebunden hast. Du kannst sie jederzeit zurückholen.</div>
+<div class="inl"><button id="supload" class="alt">Laden</button><span class="mut sm" id="supmsg" style="align-self:center"></span></div><div id="suplist" style="margin-top:8px"></div></div>
+
+<div class="card" id="lc_card" data-wpc="more"><h2>Eigene Blockchain (lbcd)</h2><div id="lc_body"></div></div>
+
+<div class="card acc" id="wsec" style="display:none"><h2>Sicherheit</h2>
+<div class="sm">Die 12 Wörter sind der Schlüssel zu allem. Sie wurden dir nur einmal beim Erstellen gezeigt und lassen sich hier <b>nicht mehr anzeigen</b>, damit sie niemand ausspähen kann. Bewahre deine Notiz sicher auf.</div>
+<input type="password" id="wrpw" style="display:none" autocomplete="current-password">
+<div class="inl"><button id="wreveal" class="alt" type="button" style="display:none">Wörter anzeigen</button></div>
+<div class="mut sm" id="wrmsg" style="margin-top:6px"></div>
+<div id="wrevbox" style="display:none;margin-top:8px"></div>
+<div class="sm mut" style="margin-top:8px">Beim Entsperren liegen die Wörter bis zur automatischen Sperre im Speicher des Servers. Gesendet wird immer nur mit Passwort, auch wenn entsperrt ist. Halte hier nur kleine Beträge.</div></div>
+
+<div class="card acc" id="wview"><h2>Konto oder Adresse ansehen</h2>
+<input type="text" id="wx" placeholder="Adresse (b…) oder xpub…" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+<div class="inl"><button id="wgo" class="alt">Ansehen</button><button id="wforget" class="alt">Vergessen</button><span class="mut sm" id="wmsg" style="align-self:center"></span></div>
+<div id="wres" style="margin-top:10px"></div>
+<div class="sm mut" style="margin-top:8px">Es wird nur der öffentliche Schlüssel verwendet. Damit kann niemand Geld ausgeben, aber der Wallet-Server sieht alle Adressen. Gib hier <b>niemals</b> Wörter oder einen xprv ein.</div></div>
+<div class="card acc" id="wrm" style="display:none"><h2>Wallet von diesem Node entfernen</h2>
+<div class="sm" style="padding:10px 12px;border-radius:10px;border:1px solid var(--bad);color:var(--bad)">Achtung: Danach kommst du nur mit den 12 Wörtern wieder an Kanal und Guthaben. Ohne gesicherte Wörter sind beide verloren.</div>
+<div class="sm mut" style="margin-top:8px">Die verschlüsselte Wallet-Datei wird nicht gelöscht, sondern auf dem Server beiseite gelegt (Endung .entfernt-…). Der Node läuft weiter und liefert Blobs aus.</div>
+<input type="password" id="wrmpw" placeholder="Wallet-Passwort" autocomplete="current-password" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:8px">
+<input type="text" id="wrmok" placeholder="Zur Bestätigung ENTFERNEN eintippen" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" style="margin-top:8px">
+<div class="inl"><button id="wrmgo" class="alt" style="color:var(--bad)">Wallet entfernen</button><span class="mut sm" id="wrmmsg" style="align-self:center"></span></div></div>
+<div class="card" id="kd_card" data-wpc="trade" style="border:0;background:none;box-shadow:none;padding-left:0;padding-right:0"><h2>Handel (Atomic Swaps)</h2>
+<details class="mdet" style="margin-top:6px"><summary class="sm">Was ist das?</summary><div class="sm mut" style="margin-top:4px">Tausche LBC direkt gegen andere Coins, ohne Börse, über das Komodo DeFi Framework (KDF). Orderbuch und Preisverlauf siehst du ohne Konto. Für Guthaben und Einzahlungen legst du ein eigenes Handelskonto an (mit Passwort und 12 Wörtern). Es ist vom LBC-Wallet des Nodes getrennt. Kaufen und Verkaufen sind nach jedem Start gesperrt und gehen nur mit eingeschaltetem Handelskonto, nach bewusster Freischaltung und mit Bestätigung je Order.</div></details>
+<div id="kd_stat" class="sm" style="margin-top:8px"></div>
+<div class="inl" style="margin-top:8px"><button id="kd_inst" class="alt" hidden>KDF installieren</button><button id="kd_on" class="alt">Einschalten</button><button id="kd_off" class="alt">Ausschalten</button><span class="sm mut" id="kd_msg" style="align-self:center"></span></div>
+<div id="kd_mt" class="inl" style="margin-top:12px;gap:2px;border-bottom:1px solid var(--bd)"></div>
+<div id="kd_pf" style="margin-top:14px;display:none"></div>
+<div id="kd_ann" class="sm" style="margin-top:14px"></div>
+<div id="kd_term" style="margin-top:14px"><div id="kd_book_box" hidden><div id="kd_chips" class="inl" style="gap:6px;flex-wrap:wrap"></div>
+<select id="kd_rel" hidden><option>LTC</option><option>KMD</option><option>DOGE</option><option>DGB</option><option>FIRO</option><option>DASH</option><option>BCH</option><option>QTUM</option><option>BTC</option></select>
+<select id="kd_hrs" hidden><option value="1">1 Std.</option><option value="6">6 Std.</option><option value="24" selected>24 Std.</option><option value="168">7 Tage</option><option value="720">30 Tage</option></select><button id="kd_go" class="alt" style="display:none">Laden</button>
+<div id="kd_tick" style="margin-top:12px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"></div>
+<div id="kd_stats" class="sm" style="margin-top:6px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px"></div>
+<div id="kd_vt" class="inl" style="margin-top:12px;gap:2px;border-bottom:1px solid var(--bd)"></div>
+<div id="kd_pane_chart" style="margin-top:8px"><div class="inl" style="gap:6px;flex-wrap:wrap" id="kd_rng"></div>
+<canvas id="kd_chart" width="640" height="288" style="width:100%;margin-top:8px;display:none;touch-action:pan-y"></canvas><div id="kd_chart_n" class="sm mut"></div></div>
+<div id="kd_pane_book" style="margin-top:8px" hidden><div id="kd_vols" class="sm"></div><div id="kd_book" class="sm" style="margin-top:8px"></div><details id="kd_all" class="mdet" style="margin-top:8px"><summary class="sm" id="kd_alls">Alle Angebote</summary><div id="kd_allb" class="sm" style="margin-top:6px"></div></details></div>
+<div id="kd_pane_depth" style="margin-top:8px" hidden><div id="kd_dh" class="sm" hidden><b>Markttiefe</b> <span class="mut">(Summe der Angebote, die bis zu diesem Preis zu haben sind)</span></div><canvas id="kd_depth" width="640" height="220" style="width:100%;margin-top:4px;display:none"></canvas></div>
+<div id="kd_pane_trend" style="margin-top:12px" hidden><div id="kd_trend" class="sm"></div></div>
+<div id="kd_pane_scan" style="margin-top:12px" hidden><div id="kd_scan" class="sm"></div></div></div>
+<details id="kd_ovd" class="mdet" style="grid-column:1/-1"><summary class="sm">Märkte</summary><div id="kd_ov" class="sm" style="margin-top:6px"></div></details>
+
+<div id="kd_notrade" class="sm mut" style="margin-top:14px" hidden>Zum Handeln: unten unter „Handelskonto und Einrichtung“ das Handelskonto anlegen und mit Passwort einschalten.</div>
+<div id="kd_trade" style="margin-top:14px" hidden><button id="kd_shx" class="alt" type="button" style="float:right;display:none">✕</button><div class="inl" style="justify-content:space-between"><b>Order</b> <span id="kd_tl" class="sm"></span></div><div class="sm mut" style="margin-top:2px">Prototyp. Kein Finanzrat. Echtes Geld, eigene Verantwortung: nur Beträge einsetzen, deren Verlust du verkraftest.</div>
+<div id="kd_tlock" class="sm" style="margin-top:4px">Handeln ist gesperrt. Mit dem Einschalten des Handelskontos wird es freigeschaltet, sonst hier per Knopf (4 Stunden). Es geht um echtes Geld: Atomic Swaps lassen sich nicht rückgängig machen, und KDF nimmt 2 % Gebühr. Fang mit kleinen Beträgen an. <button id="kd_tun" class="alt">Handel freischalten</button></div>
+<div id="kd_tform" hidden><div id="kd_dir" style="display:grid;grid-template-columns:1fr 1fr;border-radius:10px;overflow:hidden;margin-top:6px"></div>
+<div id="kd_typ" class="inl" style="gap:6px;margin-top:8px"></div><div class="sm mut" id="kd_side_h" style="margin-top:6px"></div>
+<div style="display:grid;grid-template-columns:1fr;gap:6px;margin-top:8px;max-width:420px">
+<label class="sm" style="display:flex;align-items:center;gap:8px"><span id="kd_pxl" style="min-width:64px">Preis</span><input id="kd_px" inputmode="decimal" autocomplete="off" placeholder="Preis" style="flex:1"></label>
+<label class="sm" style="display:flex;align-items:center;gap:8px"><span style="min-width:64px">Menge</span><input id="kd_vol" inputmode="decimal" autocomplete="off" placeholder="in LBC" style="flex:1"></label>
+<div id="kd_pct" class="inl" style="gap:6px"></div><input id="kd_sl" type="range" min="0" max="100" step="1" value="0" style="width:100%;padding:0;border:0">
+<input id="kd_minv" inputmode="decimal" autocomplete="off" placeholder="Mindestmenge LBC (optional)" hidden>
+<label id="kd_gtcw" class="sm" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="kd_gtc"> Rest als Angebot stehen lassen</label></div>
+<div id="kd_sum" class="sm" style="margin-top:8px"></div>
+<div class="inl" style="margin-top:8px"><button id="kd_send" class="alt" style="min-width:200px;font-weight:700;padding:10px 16px">Order prüfen und senden</button><button id="kd_tlk" class="alt" hidden>Handel sperren</button></div></div>
+<div id="kd_trmsg" class="sm" style="margin-top:6px"></div>
+<div class="sm mut" id="kd_keys" style="margin-top:6px">Tasten: M Markt · H Handeln · K Konto · 1–5 Paar · B Kaufen · S Verkaufen</div>
+</div></div>
+<div id="kd_bottom" style="margin-top:14px" hidden><div id="kd_bt" class="inl" style="margin-top:14px;gap:2px;border-bottom:1px solid var(--bd)"></div>
+<div id="kd_ord" class="sm" style="margin-top:8px"></div><div id="kd_sw" class="sm" style="margin-top:8px" hidden></div></div>
+<div id="kd_wallet" data-k="0" style="margin-top:14px"><div id="kd_wtot"></div><div id="kd_wt" class="inl" style="margin-top:12px;gap:2px;border-bottom:1px solid var(--bd)"></div>
+<div id="kd_wdp" class="sm" style="margin-top:8px" hidden><div class="mut">Auszahlen zu einer anderen Adresse. Zwei Schritte: erst prüfen, dann senden. Eine gesendete Transaktion lässt sich nicht zurückholen. Adresse genau prüfen, vorher mit einem kleinen Betrag testen.</div>
+<div style="display:grid;gap:6px;margin-top:8px;max-width:460px"><select id="kd_wdc"><option>LBC</option><option>LTC</option><option>KMD</option><option>DOGE</option><option>DGB</option><option>FIRO</option><option>DASH</option><option>BCH</option><option>QTUM</option><option>BTC</option></select>
+<input id="kd_wda" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Zieladresse">
+<input id="kd_wdv" inputmode="decimal" autocomplete="off" placeholder="Betrag">
+<div class="inl"><button id="kd_wd1" class="alt">Prüfen</button></div></div><div id="kd_wdr" style="margin-top:8px"></div></div>
+<div id="kd_bal" class="sm" style="margin-top:8px"></div><div id="kd_dep" class="sm" style="margin-top:8px" hidden></div></div>
+<div id="kd_bar" hidden><button id="kd_bb" type="button" style="background:#2e9e5b">Kaufen</button><button id="kd_bs" type="button" style="background:#d9534f">Verkaufen</button></div>
+<details id="kd_acctd" class="mdet" style="margin-top:14px"><summary class="sm" id="kd_acct_s">Handelskonto und Einrichtung</summary><div id="kd_acct" style="margin-top:8px" hidden><b class="sm">Handelskonto</b><div class="sm" id="kd_acct_x" style="margin-top:2px;opacity:.75"></div>
+<div class="inl" style="margin-top:6px"><input id="kd_pw" type="password" autocomplete="off" placeholder="Passwort (mind. 12 Zeichen)" style="min-width:200px"><button id="kd_mk" class="alt" hidden>Konto anlegen</button><button id="kd_onk" class="alt" hidden>Handelskonto einschalten</button><button id="kd_wd" class="alt" hidden>Wörter zeigen</button><button id="kd_rs" class="alt" hidden>Aus 12 Wörtern wiederherstellen</button><button id="kd_dc" class="alt" hidden>Konto verwerfen</button></div>
+<div id="kd_amsg" class="sm" style="margin-top:6px;font-weight:600"></div>
+<div id="kd_words" class="mono sm" style="margin-top:6px"></div></div></details>
+<details class="mdet"><summary class="sm">Einrichten</summary><div class="sm mut" style="margin-top:4px">In den Release-Paketen liegt KDF schon im Ordner <span class="mono">kdf-bundle</span> neben dem Node. Der Node übernimmt es beim Start von selbst (mit Prüfsummen-Kontrolle), du musst nichts installieren. „KDF installieren“ lädt das Programm, die Coin-Liste (nur LBC und die Partner) und die Server automatisch. Von Hand geht es auch: Lege diese drei Dinge in den Ordner <span class="mono">kdf/</span> neben deinen Node-Daten: das Programm <span class="mono">kdf</span> (Windows: <span class="mono">kdf.exe</span>) aus den Releases von KomodoPlatform/komodo-defi-framework, die Datei <span class="mono">coins</span> aus dem Repository KomodoPlatform/coins und eine Datei <span class="mono">electrums.json</span> mit den Servern je Coin, zum Beispiel <span class="mono">{"LBC":[{"url":"host:50001"}],"LTC":[{"url":"host:50001"}]}</span>. Die Server findest du im Ordner <span class="mono">electrums</span> desselben Repositorys. Das hier ist noch nicht gegen ein echtes KDF getestet.</div></details>
+<details class="mdet"><summary class="sm">Gebühren und Lizenz</summary><div class="sm mut" style="margin-top:4px">Risiko: Diese Software ist ein Prototyp und nicht unabhängig geprüft. Es gibt keine Garantie, keine Einlagensicherung und keinen Support. Preise können stark schwanken, der Markt für LBC ist dünn, Atomic Swaps können hängen bleiben, und gesendete Transaktionen lassen sich nicht zurückholen. Das ist keine Anlageberatung. Laut den Release-Hinweisen von KDF 3.0 beträgt die Handelsgebühr des Netzes 2 % (1 % bei Zahlung mit GLEEC). Dazu kommen die Netzwerkgebühren der Coins. KDF steht unter der GPL-3.0 und wird unverändert aus dem offiziellen Release geladen; die Quelle steht in kdf/LIZENZ.txt.</div></details>
+</div>
+</section>
+<section data-tab="node">
+<div class="card ncard" id="ncard">
+<div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><span id="n_pill" class="npill"></span></div>
+<div class="nstats"><div><b id="nw_c">–</b><span>Kontakte</span></div><div><b id="nw_p">–</b><span>Peers</span></div><div><b id="n_blobs">–</b><span>Blobs</span></div><div><b id="n_used">–</b><span>belegt</span></div></div>
+<div id="node_off" class="sm" hidden style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)"><b>Node ist aus.</b> Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar.</div>
+<div class="nr" id="nr_node"><span><i class="nd" id="nd_node"></i><b>Node</b><small id="ns_node">alles an oder aus</small></span><b><button id="node_sw" type="button" role="switch" aria-checked="true" class="alt" style="min-width:64px">…</button></b></div>
+<div class="nsec">Dienste</div>
+<div class="nr"><span><i class="nd" id="nd_dht"></i>DHT</span><b id="nv_dht">–</b></div>
+<div class="nr noph"><span><i class="nd" id="nd_blob"></i>Blob-Server<small id="ns_blob"></small></span><b id="nv_blob">–</b></div>
+<div class="nr noph"><span><i class="nd" id="nd_refl"></i>Reflector<small id="ns_refl"></small></span><b id="nv_refl">–</b></div>
+<div class="nr" id="nr_iroh" hidden><span><i class="nd" id="nd_iroh"></i>iroh-Brücke<small id="ns_iroh"></small></span><b><span id="nv_iroh"></span> <button id="iroh_sw" type="button" role="switch" aria-checked="false" class="alt" style="margin-left:6px;min-width:64px">…</button></b></div>
+<div class="nsec noph">Ausgeliefert · letzte 24 Std</div>
+<div class="nr noph"><span>Ausgeliefert</span><b><span id="t_blobs">0</span> Blobs · <span id="t_bytes">0</span></b></div>
+<div class="nr"><span>Verlauf, Verbindungen, Tage und Monate</span><b><button type="button" class="alt" id="n_trgo" style="padding:5px 12px;font-size:13px">Details ›</button></b></div>
+<div hidden><span id="t_peers">0</span><span id="t_scan">0</span><span id="t_miss">0</span><div class="chart" id="chart"></div></div>
+<details class="ndet" id="nsys"><summary>Systemanalyse: was dieses Gerät kann</summary><div id="nsys_b" class="sm mut" style="margin-top:6px;line-height:1.55">lade …</div></details>
+<details class="ndet" id="nlim" hidden><summary>Grenzen dieses Geräts (automatisch)</summary><div id="nlim_b" class="sm mut" style="margin-top:6px;line-height:1.6">lade …</div></details>
+<details class="ndet" id="nvh" hidden><summary>Verlauf: Tage, Wochen, Monate, Jahre</summary><div id="nvh_b" class="sm mut" style="margin-top:6px">lade …</div></details>
+<details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th>Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div></details>
+<div class="nsec">System</div>
+<div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
+<div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>
+<div class="nr"><span>UI im Browser <small class="mut" id="ui_note"></small></span><b><span id="ui_ram">–</span> <small><span id="ui_dom"></span></small></b></div>
+<div class="nr"><span>Blob-Speicher</span><b id="n_stor">–</b></div>
+<div class="bar"><i id="fill" style="width:0"></i></div>
+<div class="nr"><span>Ganze Platte <small>(alles, nicht nur LBRY)</small></span><b id="rs_disk">–</b></div>
+<div class="bar"><i id="rs_bar" style="width:0"></i></div>
+<div id="rs_warn" class="sm" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--bad);color:var(--bad)"></div>
+<details class="ndet nerd"><summary>Arbeitsdaten anzeigen</summary>
+<div class="nr" hidden><span>Laufzeit des Nodes</span><b id="rs_up">–</b></div>
+<div class="nr" hidden><span>Verbindungen</span><b id="rs_conn">–</b></div>
+<div class="nr" hidden><span>Threads</span><b id="rs_thr">–</b></div>
+<div class="nr"><span>Last (1 Min)</span><b id="rs_load">–</b></div>
+<div class="nr"><span>Server-Arbeitsspeicher</span><b id="rs_sram">–</b></div>
+<div class="nr"><span>Blobs auf der Platte <small class="mut">(Anzahl)</small></span><b id="rs_blobs">–</b></div>
+<div class="nr" hidden><span>Reflector-Quota</span><b id="rs_refl">–</b></div>
+<div class="nr"><span>Header-Datei</span><b id="rs_hdr">–</b></div>
+<div class="nr"><span>Upload-Zwischenspeicher</span><b id="rs_upl">–</b></div>
+<div class="nsec">Last und Ressourcen</div>
+<div class="sm mut" style="margin:0 0 6px">Messung alle 5 Sekunden. Verlauf der letzten Stunde, Auswertung seit dem Start des Nodes.</div>
+<div class="nr"><span>Arbeitsspeicher, Spitze</span><b id="pf_rss">–</b></div>
+<div class="nr"><span>CPU, Spitze</span><b id="pf_cpu">–</b></div>
+<div class="nr"><span>Peer-Sitzungen (jetzt / Spitze)</span><b id="pf_sess">–</b></div>
+<div class="nr"><span>Threads (jetzt / Spitze)</span><b id="pf_thr">–</b></div>
+<div class="nr"><span>Senderate jetzt</span><b id="pf_tx">–</b></div>
+<div class="nr"><span>Downloads / Videoauslieferungen aktiv</span><b id="pf_act">–</b></div>
+<div class="nr" hidden><span>Server-RAM frei</span><b id="pf_mem">–</b></div>
+<div id="pf_ch" class="pfch"></div>
+<div class="nsec">Last nach Tätigkeit</div>
+<div class="pfl" id="pf_t1"></div>
+<div class="nsec">Last nach parallelen Peer-Sitzungen</div>
+<div class="pfl" id="pf_t2"></div>
+<div class="sm mut" style="margin:6px 0 0">CPU und RAM: Durchschnitt / Spitze. CPU in Prozent eines Kerns, bei mehreren Kernen sind Werte über 100 % möglich. Die Auswertung liegt nur im Arbeitsspeicher und beginnt nach einem Neustart von vorn. "Spielt Video aus" zählt auch, solange ein pausiertes Video seine Verbindung offen hält.</div>
+</details>
+<div class="nsec noph">DHT-Ankündigung</div>
+<div class="nr noph"><span>Letzte Ankündigung</span><b id="a_last">…</b></div>
+<div class="nr noph"><span>Angekündigt seit Start</span><b id="a_total">…</b></div>
+<div class="nr noph"><span>Zu melden / noch offen</span><b id="a_open">…</b></div>
+<div class="nact"><button class="alt" id="ndiag" type="button">Diagnose kopieren</button><button class="alt" id="nrawb" type="button">Rohdaten (JSON)</button><span class="sm mut" id="nmsg"></span></div>
+<pre id="nraw" hidden></pre>
+</div>
+</section>
+<section data-tab="blobs" hidden>
+<div class="fchips" id="bltabs" style="margin:0 0 6px"><button class="fc on" data-b="live">Live</button><button class="fc" data-b="streams">Streams</button><button class="fc" data-b="index">Index</button><button class="fc" data-b="fail">Probleme <span id="blfn"></span></button></div>
+<div class="bl-sum" id="blsum"></div>
+<div class="card noph" id="rnb" style="margin:6px 0;padding:10px 12px"><div class="row"><span>Reflector-Netz</span><b id="rnb_t">…</b></div><div class="sm mut" id="rnb_s"></div><button class="bl-lnk" id="rnb_go" type="button" style="margin-top:4px">Verwalten</button></div>
+<div id="bl-live"><div class="bl-h">Letzte Abrufe</div><div id="blev" class="sm mut">…</div></div>
+<div id="bl-streams" hidden><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><div class="seg" id="blvw" style="margin-left:0"><button data-v="bar">Balken</button><button data-v="heat">Streifen</button><button data-v="ranges">Bereiche</button></div></div><div class="bl-leg"><span><i style="background:#4f9e86"></i>da</span><span><i style="background:#b99a5b"></i>lädt</span><span><i style="background:#c9786f"></i>fehlgeschlagen</span><span><i style="background:var(--bd)"></i>fehlt</span></div><div id="blst" class="sm mut">…</div></div>
+<div class="card" id="bl-index" hidden><div id="bi_card" style="margin:0"><h2>Blob-Index</h2>
+<div class="sm mut" style="margin-top:2px">Bei sehr vielen Blobs merkt sich der Node die Liste im Arbeitsspeicher, statt ständig den ganzen Ordner zu lesen. Er schaltet sich selbst ein, sobald die Schwelle erreicht ist.</div>
+<div id="bi_stat" class="sm" style="margin-top:8px"></div>
+<div class="inl" style="margin-top:8px"><label class="sm" for="bi_min" style="align-self:center">Schwelle (Blobs)</label><input id="bi_min" type="number" min="1000" step="1000" style="width:130px;min-width:110px"><button id="bi_save" class="alt">Speichern</button><button id="bi_scan" class="alt">Jetzt neu abgleichen</button><span class="sm mut" id="bi_msg" style="align-self:center"></span></div>
+<details class="mdet"><summary class="sm">Was bringt das?</summary><div class="sm mut" style="margin-top:4px">Etwa 20 Byte Arbeitsspeicher pro Blob. Ankündigungen im DHT, die Streams-Liste und die Belegung kommen dann aus dem Index und brauchen keinen Ordner-Scan mehr. Der Index wird in einer Datei gespeichert und alle 6 Stunden mit dem Ordner abgeglichen. Bei wenigen Blobs bleibt er aus, weil er dort nichts bringt.</div></details>
+</div></div>
+<div id="bl-fail" hidden><div class="bl-h">Fehlgeschlagen</div><div id="blfl" class="sm mut">…</div>
+<div style="margin-top:8px"><button class="bl-lnk" id="blretry">Alle erneut versuchen</button><button class="bl-lnk g" id="blclear">Liste leeren</button><span class="sm mut" id="blmsg"></span></div>
+<div class="bl-h">Hilfe</div><div class="sm mut" style="line-height:1.6"><b style="color:var(--fg)">Peer hat ihn nicht:</b> der Blob wird dort nicht angeboten, es wird ein anderer Peer versucht.<br><b style="color:var(--fg)">Hash passt nicht:</b> der Blob war defekt und wird verworfen.<br><b style="color:var(--fg)">Zeitüberschreitung / abgewiesen:</b> der Peer war zu langsam oder voll. Ein erneuter Versuch hilft oft.</div></div>
+</section>
+
+<section data-tab="kanal" hidden>
+<div id="mych"></div>
+<div class="card ownonly" id="mycontent"><div class="cih"><b>Meine Inhalte</b><span id="ci_n"></span><button type="button" id="ci_s" aria-label="In deinen Inhalten suchen" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg></button></div>
+<input type="search" id="ci_q" placeholder="In deinen Inhalten suchen …" aria-label="In deinen Inhalten suchen" autocomplete="off" hidden><div class="fchips" id="ci_t" hidden></div>
+<div id="mclist"></div>
+<div id="mebox" style="display:none;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--bd)"><b id="met">Ändern</b>
+<input type="text" id="meti" maxlength="200" placeholder="Titel" autocomplete="off" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<textarea id="mede" rows="4" maxlength="1500" placeholder="Beschreibung" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font:inherit"></textarea>
+<input type="text" id="meta" placeholder="Tags, durch Komma getrennt (höchstens 5)" autocomplete="off" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl" style="margin-top:6px"><select id="mecur" aria-label="Preis" style="flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="">Kostenlos</option><option value="lbc">Preis in LBC</option></select><input type="text" id="meamt" hidden inputmode="decimal" autocomplete="off" placeholder="Betrag" aria-label="Preis" style="width:110px;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></div>
+<div class="sm mut" id="mepnote" hidden style="margin-top:6px;line-height:1.5">Käufer zahlen in LBC direkt an deine Wallet. Bezahlen ist Vertrauenssache: Die Daten liegen offen im Netz, wer technisch versiert ist, kommt auch ohne Kauf daran.</div>
+<div id="mesum" class="sm" style="line-height:1.6;margin-top:8px;display:none"></div>
+<input type="password" id="mepw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);display:none">
+<div class="inl"><button id="mego" type="button">Kosten prüfen</button><button id="mecancel" class="alt" type="button">Abbrechen</button><span class="mut sm" id="memsg" style="align-self:center"></span></div></div>
+<div id="mcbox" style="display:none;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--bd)"><b id="mct">Löschen</b>
+<div id="mcsum" class="sm" style="line-height:1.6;margin-top:6px;word-break:break-word"></div>
+<input type="password" id="mcpw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><button id="mcgo" type="button" style="background:var(--bad);color:#fff">Endgültig löschen</button><button id="mccancel" class="alt" type="button">Abbrechen</button><span class="mut sm" id="mcmsg" style="align-self:center"></span></div></div>
+<div id="mcdone" class="sm" style="margin-top:10px;word-break:break-all"></div></div>
+<div class="card ownonly" id="chmgr" hidden><h2>Kanal verwalten</h2>
+<div id="chlist" class="sm mut">–</div>
+<div class="inl" style="margin-top:8px"><button id="chfind" class="alt" type="button">Meine Kanäle suchen</button></div>
+<div id="chfindmsg" class="sm mut" style="margin-top:6px"></div>
+<details class="mdet" style="margin-top:6px"><summary class="sm">Alten Kanal aus LBRY Desktop übernehmen</summary><div class="sm mut" style="margin-top:4px">Wähle die Wallet-Datei aus LBRY Desktop. Übernommen werden nur die Kanal-Schlüssel, nicht das Guthaben.</div><input type="file" id="chkfile" style="margin-top:8px;width:100%"><input type="password" id="chkpw" placeholder="Wallet-Passwort dieses Nodes" autocomplete="current-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><div class="inl"><button id="chkgo" class="alt" type="button">Schlüssel übernehmen</button></div></details>
+<div style="margin-top:12px"><b>Neuen Kanal anlegen</b></div>
+<input type="text" id="chname" placeholder="@name" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<input type="text" id="chtitle" placeholder="Titel (optional, z. B. Anzeigename)" autocomplete="off" maxlength="120" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><input type="text" id="chbid" value="0.01" inputmode="decimal" autocomplete="off" style="width:110px;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><span class="sm mut" style="align-self:center">LBC Einsatz</span></div>
+<div class="inl"><button id="chprev">Name prüfen</button><span class="mut sm" id="chmsg" style="align-self:center"></span></div>
+<div id="chbox" style="display:none;margin-top:10px"><div id="chsum" class="sm" style="line-height:1.6"></div>
+<input type="password" id="chpw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div class="inl"><button id="chgo">Kanal jetzt anlegen</button><button id="chcancel" class="alt">Abbrechen</button></div></div>
+<div id="chdone" class="sm" style="margin-top:10px;word-break:break-all"></div>
+<div class="sm mut" style="margin-top:8px">Der Einsatz bleibt auf dem Kanal liegen (du bekommst ihn beim Aufgeben zur&uuml;ck) und sch&uuml;tzt den Namen. Der Kanalschl&uuml;ssel wird aus deinen 12 W&ouml;rtern abgeleitet, ein zus&auml;tzliches Backup brauchst du nicht. Nach etwa ein bis zwei Bl&ouml;cken (ca. 5 Minuten) ist der Kanal im Netz sichtbar. Der Name l&auml;sst sich sp&auml;ter nicht &auml;ndern.</div></div>
+</section>
+
+<section data-tab="subs" hidden>
+<div class="ownonly"><h2 class="subh">Abos</h2>
+<div id="subs" class="sublist mut">…</div>
+<div class="inl" style="margin-top:4px"><button id="subchk" class="alt">Jetzt prüfen</button><span class="mut sm" id="submsg" style="align-self:center"></span></div>
+<div class="sm mut" style="margin-top:8px">Neue Videos abonnierter Kanäle werden automatisch geladen (Prüfung alle 15 Minuten). Kanäle abonnierst du in der Kanalansicht oben.</div></div>
+</section>
+
+<section data-tab="speicher" hidden>
+<div class="card"><h2>Speicherplatz</h2><div class="sm" style="margin-top:2px"><b>Speicher-Limit</b> für Blobs (GB)</div>
+<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input id="lim_in" type="number" min="1" max="10000000" step="1" style="width:110px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><button id="lim_go">Limit setzen</button><span class="sm mut" id="lim_msg"></span></div>
+<div id="lim_sug" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+<div id="lim_meas" class="sm mut" style="margin-top:8px"></div>
+<label class="sm" style="display:block;margin-top:12px"><input type="checkbox" id="st_evict"> Älteste Videos automatisch löschen, wenn das Limit erreicht ist<span id="st_evmsg"></span></label>
+<details class="mdet"><summary class="sm">Was bedeutet das?</summary><div class="sm mut" style="margin:2px 0 0 24px">Statt neue Blobs abzulehnen, werden ganze, vollständig geladene Videos gelöscht, das am längsten veröffentlichte zuerst. Videos, die gerade laden, bleiben geschützt. Achtung: Das gilt auch für eigene Uploads.</div></details>
+<details class="mdet"><summary class="sm">Hinweis</summary><div class="sm mut" style="margin-top:4px">Gilt sofort. Ist die Reflector-Quota größer als das neue Limit, wird sie mit gesenkt. Beim Senken wird nichts sofort gelöscht. Ist „Älteste Videos automatisch löschen“ an, räumt der Node erst auf, wenn neue Blobs ankommen. Sonst nimmt er neue Blobs nicht mehr an, bis wieder Platz ist.</div></details></div>
+<div class="card"><h2>Was belegt den Speicher?</h2>
+<div id="sm_bar" class="smbar" role="img" aria-label="Aufteilung des belegten Speichers"></div>
+<div id="sm_list" class="smlist"><div class="sm mut">lade …</div></div>
+<div class="inl" style="margin-top:8px"><button id="sm_go" class="alt">Neu messen</button><button id="sm_ex" class="alt">Alle auf-/zuklappen</button><span class="sm mut" id="sm_msg" style="align-self:center"></span></div></div>
+<div class="card"><h2>Bestandsprüfung</h2>
+<div class="sm mut" style="margin-top:2px">Der Node liest nach und nach alle Blobs und findet so Schäden auf der Festplatte. Defekte Blobs holt er neu aus dem Netz.</div>
+<div id="sc_body" style="margin-top:8px" class="sm mut">lade …</div>
+<details class="mdet"><summary class="sm">Wie funktioniert das?</summary><div class="sm mut" style="margin-top:4px">Der Name jedes Blobs ist seine Prüfsumme. Passt der Inhalt nicht mehr dazu, liest der Node ihn ein zweites Mal und sucht dann Ersatz. Die alte Datei bleibt liegen, bis ein geprüfter Ersatz da ist. Hat niemand im Netz den Blob, lässt er sich nicht reparieren. Die Prüfung ersetzt deshalb keine Sicherungskopie deiner eigenen Uploads. „Jetzt prüfen“ geht schneller und kann die Festplatte spürbar beschäftigen.</div></details></div>
+<div class="card"><h2>Seltenes sichern</h2>
+<div class="sm mut" style="margin-top:2px">Der Node füllt einen festen Anteil mit Videos, die sonst kaum jemand anbietet, und stellt sie dem Netz bereit. So geht weniger verloren.</div>
+<div id="kp_body" style="margin-top:8px" class="sm">lade …</div>
+<details class="mdet"><summary class="sm">Wie funktioniert das?</summary><div class="sm mut" style="margin-top:4px">Der Node fragt im LBRY-Netz, wie viele andere ein Video anbieten, und lädt die seltensten zuerst. Server, die sich dort nicht melden, zum Beispiel die von Odysee, zählt er nicht mit. Dein Speicher-Limit gilt weiter, und für Seltenes wird nie etwas anderes gelöscht. Schaltest du es aus, bleibt das Gesicherte da.</div></details></div>
+<div class="card"><h2>Bestandsliste</h2>
+<div class="sm mut" style="margin-top:2px">Alles, was auf deinem Node liegt, als Tabelle: Titel, Kanal, Größe und Hash. Zum Aufheben, Weitergeben und Vergleichen.</div>
+<div id="iv_body" style="margin-top:10px"></div>
+<details class="mdet"><summary class="sm">Wofür ist das gut?</summary><div class="sm mut" style="margin-top:4px">Geht eine Festplatte kaputt, weißt du mit der Liste genau, was fehlt, und kannst es neu laden lassen, soweit es noch jemand hat. Archivare können ihre Listen vergleichen und sich absprechen, wer was aufhebt. In der Liste stehen keine Passwörter und keine Wallet-Daten, sie zeigt aber, was du gespeichert hast.</div></details></div>
+<div class="card" id="dl_card" hidden><h2>Zuletzt gelöscht</h2>
+<div class="sm mut" style="margin-top:2px">Hier steht jedes gelöschte Video mit dem Grund. „Wieder laden“ klappt nur, wenn es noch jemand im Netz hat.</div>
+<div id="dl_body" style="margin-top:8px"></div></div>
+<div class="card" id="vol_card"><h2>Externe Speicher</h2>
+<div class="sm mut" style="margin-top:2px">Festplatten, SSDs, USB-Sticks, SD-Karten und Netzlaufwerke, die an dieser Node hängen. Neue Laufwerke erscheinen hier von selbst.</div>
+<div id="vol_cur" class="sm" style="margin-top:8px"></div>
+<div id="vol_job" style="margin-top:8px" hidden></div>
+<div id="vol_list" style="margin-top:8px"></div>
+<div id="vol_old" class="sm" style="margin-top:8px"></div>
+<div class="sm mut" id="vol_msg" style="margin-top:6px"></div>
+<details class="mdet"><summary class="sm">Wie funktioniert das?</summary><div class="sm mut" style="margin-top:4px">„Als Blob-Speicher nutzen“ kopiert alle Blobs auf das Laufwerk, prüft die Kopie und stellt die Node dann um. Währenddessen läuft alles weiter. Die alte Kopie bleibt liegen, bis du sie löschst. Wird das Laufwerk später abgezogen, hält die Node an, statt die Systemplatte vollzuschreiben. Das Laufwerk vor dem Abziehen mit „Sicher entfernen“ lösen. Android: Wechselspeicher sind dort meist nicht erreichbar, hier hilft nur der interne Speicher.</div></details>
+</div>
+</section>
+<section data-tab="netz" class="ownonly" hidden>
+<div class="sm mut" style="margin:0 0 10px">Alles, was deinen Node für andere Peers betrifft: wie viel du abgibst, Brücke hinter NAT und Reflector.</div>
+<div class="card" id="nl_card"><h2>Netzgröße im Verlauf</h2>
+<div class="nlc"><div class="nlseg" id="nl_rng"><button class="fc" data-d="1" type="button">24 Std</button><button class="fc on" data-d="7" type="button">7 Tage</button><button class="fc" data-d="30" type="button">30 Tage</button><button class="fc" data-d="0" type="button">Alles</button></div>
+<div class="nlh"><div class="nlbig" id="nl_now">–</div><div class="nlwhen" id="nl_when">jetzt</div></div>
+<div class="nlsub"><span id="nl_lbl">Nodes im Netz (Schätzung)</span><span class="nltr" id="nl_trend" hidden></span></div>
+<div id="nl_chart" class="nlch"></div>
+<div class="nltiles"><div><b id="nl_avg">–</b><span id="nl_avgl">Schnitt</span></div><div><b id="nl_7">–</b><span>Spitze 7 Tage</span></div><div><b id="nl_peak">–</b><span>Rekord</span></div></div></div>
+<div class="cap" id="nl_cap">Eine Messung pro Stunde, gespeichert in dht_netsize_log.tsv</div></div>
+<div class="card" id="an_card"><h2>Anonym-Modus (Tor)</h2><div id="an_body" class="sm mut">…</div></div>
+<div class="card noph"><h2>Abgabe an Peers</h2>
+<div class="sm mut" style="margin-top:2px">Für direkte Abrufe im LBRY-Netz: Wie viele Daten ein einzelner Peer (eine IP-Adresse) pro Tag bei dir holen darf. Danach wird er bis zum nächsten Tag abgewiesen. Der Zähler beginnt täglich um 00:00 UTC neu.</div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><select id="pl_mode" aria-label="Abgabe pro Peer" style="padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="lim">Begrenzt auf</option><option value="inf">Unbegrenzt</option></select>
+<span id="pl_wrap" style="display:inline-flex;gap:6px;align-items:center"><input id="pl_gb" type="number" min="1" max="100000" step="1" style="width:90px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><span class="sm">GB pro Peer und Tag</span></span>
+<button id="pl_go">Setzen</button><span class="sm mut" id="pl_msg"></span></div>
+<div id="pl_sug" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+<div class="sm mut" id="pl_note" style="margin-top:8px"></div>
+<h3 style="margin:18px 0 4px;font-size:15px">Gleichzeitige Verbindungen</h3>
+<div class="sm mut">So viele Verbindungen von anderen nimmt dein Node zur selben Zeit an. „Automatisch“ richtet sich nach dem freien Arbeitsspeicher und passt fast immer.</div>
+<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><select id="ms_sel" aria-label="Gleichzeitige Verbindungen" style="padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="0">Automatisch</option></select><span class="sm mut" id="ms_msg"></span></div>
+<div class="sm mut" id="ms_note" style="margin-top:8px"></div></div>
+<div class="card" id="br_card">
+<div class="sm mut" style="margin-top:0">Hier stellst du ein, wie dein Node Videos abgibt: direkt oder über eine Brücke.</div>
+<div id="br_na" class="sm mut" style="margin-top:8px" hidden>Diese Version ist ohne Brücken-Unterstützung gebaut.</div>
+<div id="br_body">
+<div id="br_tabs" role="tablist" style="display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--bd);margin-top:12px"><button type="button" role="tab" data-bp="nz" class="brtb on">Netz</button><button type="button" role="tab" data-bp="wg" id="brtb_wg" class="brtb">Wege</button><button type="button" role="tab" data-bp="ei" class="brtb">Einstellungen</button><button type="button" role="tab" data-bp="op" id="brtb_op" class="brtb">Brücke</button><button type="button" role="tab" data-bp="hi" class="brtb">Hilfe</button></div>
+<div data-bp="nz">
+<div id="nz_info" class="nz-info shut">
+<div class="nz-ih" id="nz_ih" role="button" tabindex="0" aria-expanded="false"><div><small>Infotafel</small><b>Warum machen wir das?</b></div><span class="nz-ch">⌄</span></div>
+<div class="nz-ib">
+<p class="nz-lead">Damit jeder mitmachen kann, vom Handy bis zum Server, und das LBRY-Netz dabei weiterlebt.</p>
+<div class="nz-pt"><b>Das LBRY-Netz läuft weiter</b><p>Wir ändern nichts am bewährten Verfahren und setzen neue Technik daneben.</p></div>
+<div class="nz-pt"><b>Jedes Gerät zählt gleich</b><p>Ein Handy im Mobilfunk ist so wertvoll wie ein Server, weil es die Verbindung selbst aufbaut.</p></div>
+<div class="nz-pt"><b>Deine Dateien bleiben bei dir</b><p>Die Brücke ist nur eine Tür, die durchreicht. Sie sieht aber, welche Blobs du anbietest.</p></div>
+</div></div>
+<div class="nz-strip" id="nz_strip"><span id="nz_s1"></span><span id="nz_s2"></span></div>
+<div class="nz-found" id="nz_found"></div>
+<details class="mdet" style="margin-top:10px"><summary class="sm"><b>Für Neugierige: technische Angaben</b></summary><div class="sm mut" style="margin-top:6px">Dateien werden in kleine Teile (Blobs) zerlegt, jedes Teil hat eine Prüfsumme. So merkt jeder Empfänger, ob etwas verändert wurde. Ein Blob ist höchstens 2 MB groß.</div><div id="br_stat" class="sm" style="margin-top:6px;line-height:1.7"></div></details>
+</div>
+<div data-bp="wg" hidden>
+<div class="wg-iroh"><div class="sm" style="font-weight:600">Nur mit iroh</div>
+<ul class="wg-ul sm">
+<li>Auch hinter Mobilfunk oder CGNAT kannst du Blobs abgeben. Dein Node baut die Verbindung selbst nach außen auf, du brauchst keine Portfreigabe.</li>
+<li>Man findet dich über deine ID, nicht über deine IP-Adresse. Die ID bleibt gleich, auch wenn sich deine Adresse ändert.</li>
+<li>Iroh versucht zuerst einen direkten Weg zwischen beiden Seiten. Klappt das nicht, läuft die Verbindung über einen Relay-Server, und es funktioniert trotzdem.</li>
+<li>Jede Verbindung ist verschlüsselt, und beide Seiten prüfen sich gegenseitig an ihrer ID.</li>
+<li>Dein Node sucht Brücken selbst und hält bis zu drei, damit nicht alles an einer hängt.</li>
+</ul>
+<div class="sm mut">Was iroh nicht ändert: Die Brücke sieht weiter, welche Blobs du anbietest, und bei „Direkt“ sieht das Gegenüber deine IP-Adresse. Zum Finden und als Relay nutzt iroh Server von n0, die den Inhalt aber nicht lesen können.</div></div>
+<div class="wg-sec">Direkte Wege</div><div id="wg_rows"></div>
+<div class="wg-sec">Verzeichnis</div><div id="wg_dir"></div>
+</div>
+<div data-bp="ue" hidden>
+<div id="br_can" style="margin-top:12px"></div>
+
+</div>
+<div data-bp="ei" hidden>
+<div id="br_roles" style="margin-top:14px"></div>
+<div id="br_modebox" style="margin-top:12px" hidden><label class="sm" style="display:block;font-weight:600">Deine Rolle</label><select id="br_mode" style="padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);max-width:100%"><option value="aus">Nur direkt – ohne Brücke</option><option value="seed">Seeder – ich gebe ab, direkt oder über eine Brücke</option><option value="serve">Brücke – ich reiche auch Daten anderer weiter</option><option value="mix" hidden>Eigene Auswahl (Einzelne Funktionen)</option></select><div class="sm mut" id="br_modenote" style="margin-top:4px"></div></div>
+<div id="br_seed" style="margin-top:8px" hidden>
+<label class="sm" style="display:block">ID einer festen Brücke (optional)</label>
+<input id="br_id" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="leer lassen = Brücken selbst suchen" style="width:100%;max-width:560px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);font-family:inherit">
+<label class="sm" style="display:block;margin-top:8px">Was meldest du der Brücke?</label>
+<select id="br_scope" style="padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="angeboten">Alles, was ich anbiete (Standard)</option><option value="uploads">Nur meine eigenen Uploads</option><option value="alles">Jeden Blob im Ordner</option></select>
+<div class="sm mut" style="margin-top:4px">Die Brücke sieht nur diese Liste. „Was ich anbiete“ ist alles außer den Streams, die du vom Anbieten ausgenommen hast.</div>
+<label class="sm" style="display:block;margin-top:8px">Höchstens so viele MB pro Tag abgeben (0 = unbegrenzt)</label>
+<input id="br_mb" type="number" min="0" max="10000000" step="1" style="width:120px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></div>
+<details id="br_adv1" class="mdet" style="margin-top:10px"><summary class="sm"><b>Weitere Optionen</b></summary><div style="margin-top:8px"><label id="brl_pm" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_pm"> <b>Ports automatisch freigeben</b><span class="mut"> – UPnP, NAT-PMP und IPv6-Freigabe im Router</span></label><label id="brl_seed" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_seed"> <b>Abgeben</b><span class="mut"> – direkt, wenn ich von außen erreichbar bin, sonst über eine Brücke</span></label><label id="brl_dir" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_dir"> <b>Verzeichnis sein</b><span class="mut"> – ich merke mir, wer welche Blobs hat (wenig Last)</span></label><label id="brl_onr" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_onr"> <b>Onramp sein</b><span class="mut"> – ich liefere Blobs auch an LBRY-Apps aus (braucht öffentliche Adresse und Bandbreite)</span></label><label id="brl_direct" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_direct"> <b>Direktverbindung erlauben</b><span class="mut"> – Fremde dürfen meine Adresse erfahren und mich direkt anfragen</span></label></div>
+<label id="brl_dcl" class="sm" style="display:block;margin-top:10px"><input type="checkbox" id="br_dcl"> <b>Blobs direkt von Seedern holen</b><span class="mut"> – die Brücke nennt nur den Seeder, die Daten kommen ohne sie. Deine Adresse wird dem Seeder sichtbar.</span></label>
+</details>
+</div>
+<div data-bp="op" hidden>
+<div id="br_adv2" style="margin-top:10px"><div id="br_opno" class="sm mut" hidden>Diese Rolle betreibt keine Brücke. Wähle im Reiter „Netz“ die Rolle „Brücke“.</div><div id="br_srv" style="margin-top:10px" hidden>
+<div class="sm mut" style="margin-bottom:8px">Hier legst du fest, wer sich mit deiner Brücke verbinden darf. Ob sie Blobs nur durchreicht oder selber speichert, stellst du oben unter der Szene ein.</div>
+<div class="idbox" id="idbox_op" hidden></div>
+<div id="brcard" style="margin-top:14px"><div class="sm" style="font-weight:600">Zugang, Sperrliste und Protokoll</div>
+<div class="fchips" id="brchips" style="padding:0 0 10px"><button class="fc on" data-b="zug" type="button">Zugang</button><button class="fc" data-b="blk" type="button">Sperrliste</button><button class="fc" data-b="log" type="button">Protokoll</button></div><details open data-k="zug"><summary>Wer darf sich verbinden?</summary>
+<label class="opt" data-a="invited"><input type="radio" name="bra" value="invited" hidden><b>Nur Eingeladene (empfohlen)</b><span>Nur Seeder, deren ID du unten einträgst, zum Beispiel dein eigener Node zuhause.</span></label>
+<label class="opt" data-a="open"><input type="radio" name="bra" value="open" hidden><b>Offen für alle</b><span>Jeder kann Inhalte über deine IP-Adresse verteilen. Die Grenzen unten und die Sperrliste helfen, aber du siehst vorher nicht, was kommt.</span></label>
+<div class="brr"><input type="text" id="br_inv_id" placeholder="ID des Seeders (64 Zeichen)" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="br_inv_add">Einladen</button></div>
+<div class="lst" id="br_inv_list"></div>
+</details><details open data-k="blk"><summary>Sperrliste für Inhalte</summary>
+<div class="sm mut">Gesperrte Hashes nimmt die Brücke nicht an, kündigt sie nicht an und holt sie nicht für LBRY-Apps.</div>
+<div class="brr"><input type="text" id="br_blk_h" placeholder="Hash (96 Zeichen)" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" id="br_blk_add">Sperren</button></div>
+<div class="lst" id="br_blk_list"></div>
+</details><details open data-k="log"><summary>Protokoll</summary>
+<div class="sm mut">Zeit, IP-Adresse, Seeder-ID und Datenmenge jedes Seeders, danach wird automatisch gelöscht.</div>
+<div class="row" style="margin-top:8px;gap:10px;display:flex;align-items:center"><input type="range" id="br_mo" min="1" max="36" value="12" style="flex:1"><b id="br_mo_v" style="min-width:76px;text-align:right">12 Monate</b></div>
+<div class="sm mut" style="margin-top:6px;line-height:1.5">IP-Adressen gelten nach DSGVO als personenbezogene Daten. Ein Jahr lässt sich gut begründen, mehrere Jahre eher schwer.</div>
+<div style="margin-top:8px"><button type="button" class="alt" id="br_log_btn">Protokoll ansehen</button></div>
+<pre id="br_log_box" hidden></pre>
+</details><div class="sm mut" id="br_msg" style="margin-top:8px"></div></div>
+<div class="sm mut" style="margin:-4px 0 10px">Die Grenzen darunter schützen deinen Node: Mehr Seeder oder Blobs als eingestellt nimmt die Brücke nicht an.</div>
+<div class="sm" style="font-weight:600">Grenzen der Brücke</div>
+<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px">
+<label class="sm">Seeder höchstens<br><input id="br_ms" type="number" min="0" max="10000" step="1" style="width:110px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></label>
+<label class="sm">Blobs je Seeder höchstens<br><input id="br_cap" type="number" min="0" max="10000000" step="1" style="width:140px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></label>
+</div>
+<details class="mdet" style="margin-top:10px"><summary class="sm"><b>Bandbreite begrenzen</b></summary><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px"><label class="sm">Alle Abrufe zusammen: Anteil der Upload-Leitung<br><select id="br_bwp" style="padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="0">aus (fester Wert)</option><option value="10">10 %</option><option value="25">25 %</option><option value="50">50 %</option><option value="75">75 %</option><option value="100">100 %</option></select></label>
+<label class="sm">Je Seeder: Anteil seiner gemessenen Geschwindigkeit<br><select id="br_sbwp" style="padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="0">aus (fester Wert)</option><option value="10">10 %</option><option value="25">25 %</option><option value="50">50 %</option><option value="75">75 %</option><option value="100">100 %</option></select></label>
+</div>
+<div class="sm mut" style="margin-top:6px">Oder feste Werte (gelten nur, wenn der Anteil auf „aus“ steht):</div>
+<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:4px">
+<label class="sm">Alle Abrufe zusammen (kbit/s, 0 = frei)<br><input id="br_bw" type="number" min="0" max="10000000" step="1" style="width:140px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></label>
+<label class="sm">Je Seeder (kbit/s, 0 = frei)<br><input id="br_sbw" type="number" min="0" max="10000000" step="1" style="width:140px;padding:8px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></label>
+</div>
+<div class="sm" style="margin-top:10px"><span class="mut">Leitung dieser Node: </span><b id="br_line">…</b> <button id="br_meas" class="alt" style="margin-left:6px">Leitung messen</button></div>
+<div class="sm mut" style="margin-top:2px">Die Messung nutzt curl und den Speedtest von speed.cloudflare.com, nur auf Knopfdruck. Je Seeder misst die Brücke selbst mit, wie schnell er liefert.</div>
+<div class="sm mut" style="margin-top:4px">Ein neuer Seeder braucht 2 Einträge je Video, egal wie groß es ist. Ältere Seeder brauchen einen Eintrag je Blob (höchstens 2 MB).</div>
+</details>
+<div class="sm" style="font-weight:600;margin-top:12px">Seeder einzeln</div>
+<div class="sm mut">Leere Felder bedeuten: es gilt die Voreinstellung oben. „Sperren“ wirft den Seeder sofort hinaus.</div>
+<div id="br_tab" style="overflow-x:auto;margin-top:6px"></div>
+</div>
+<div id="br_onr" style="margin-top:8px" hidden><label class="sm" style="display:block">Höchstens so viele MB pro Tag an LBRY-Apps ausliefern (0 = unbegrenzt)</label><input id="br_omb" type="number" min="0" max="100000000" step="1" style="width:140px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><div id="br_cachebox" hidden><div class="sm" style="font-weight:600;margin-top:12px">Zwischenspeicher</div><div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px"><label class="sm" hidden>Geholte Blobs behalten<br><select id="br_keep" style="padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="1">ja</option><option value="0">nein (nur durchreichen)</option></select></label><label class="sm">Behalten (Tage nach letzter Auslieferung, 0 = ohne Ablauf)<br><input id="br_cdays" type="number" min="0" max="3650" step="1" style="width:140px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></label><label class="sm">Zwischenspeicher höchstens (GB, 0 = ohne Grenze)<br><input id="br_cgb" type="number" min="0" max="100000" step="1" style="width:140px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></label></div><div class="sm mut" id="br_cinfo" style="margin-top:6px"></div></div></div>
+</div>
+</div>
+<div id="br_savebar" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button id="br_go">Speichern</button><span class="sm mut" id="br_msg"></span></div>
+<div data-bp="hi" hidden>
+<div class="sm" style="font-weight:600;margin-top:12px">Was willst du tun?</div>
+<div class="wg-q sm"><b>Ich will meine Videos von zuhause anbieten.</b> Wähle „Seeder“. Den Weg sucht dein Node selbst: Ist dein Port offen, gibt er direkt ab, ohne Brücke. Sonst verbindet er sich mit einer Brücke. Ändert sich das später, wechselt er von allein.</div>
+<div class="wg-q sm"><b>Meine IP-Adresse soll nicht bei meinen Videos stehen.</b> Schalte bei „Seeder“ die Option „Immer über eine Brücke“ ein. Dann sieht sie der Betreiber der Brücke, aber nicht jeder, der dein Video lädt. Dein Node nimmt weiter am LBRY-Netz teil und ist dort als Teilnehmer sichtbar, nur nicht als Anbieter deiner Videos.</div>
+<div class="wg-q sm"><b>Ich will auf keinen Fall eine Brücke.</b> Wähle „Nur direkt“. Das klappt nur, wenn dein Port von außen offen ist.</div>
+<div class="wg-q sm"><b>Ich will nur schauen und nichts abgeben.</b> Wähle unter „Mitmachen“ den Punkt „Nur zuschauen“.</div>
+<div class="wg-q sm"><b>Soll ich selbst eine Brücke betreiben?</b> Nur wenn du das willst. Für deine eigenen Videos brauchst du keine. Eine Brücke reicht Daten anderer weiter, und nach außen steht dabei deine IP-Adresse. Mit „Nur Eingeladene“ nutzen sie nur Geräte, die du einträgst, zum Beispiel dein Node zuhause.</div>
+<div class="sm" style="font-weight:600;margin-top:12px">So läuft eine Brücke</div>
+<div class="rnflow sm"><div><b>1</b><span>Erreichbar sein</span><small>Dein Node braucht eine öffentliche Adresse oder einen offenen Port.</small></div><div><b>2</b><span>Seeder melden sich</span><small>Nodes hinter Router oder Mobilfunk verbinden sich mit deiner Brücke.</small></div><div><b>3</b><span>Brücke liefert aus</span><small>Sie gibt deren Blobs an LBRY-Apps weiter.</small></div></div>
+<div class="sm mut" style="margin-top:12px">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Blobs du hast und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div>
+<details class="mdet rninfo" style="margin-top:12px"><summary class="sm"><b>Ausführlich: Was passiert hier genau?</b></summary>
+<div class="sm mut">
+<h4>Was ist eine Brücke?</h4>
+<p>Viele Nodes laufen hinter einem Router oder im Mobilfunk. Von außen kann sie niemand erreichen, auch nicht LBRY-Programme, die Blobs nur über eine direkte TCP-Verbindung holen. Eine Brücke ist ein Node mit öffentlicher Adresse, der dazwischensteht: Nodes hinter dem Router melden ihr, was sie haben, und sie holt die Blobs bei Bedarf dort ab und reicht sie an die LBRY-App weiter.</p>
+<h4>Die Rollen</h4>
+<ul>
+<li><b>Nur direkt:</b> Dein Node trägt sich selbst als Anbieter ins LBRY-Netz ein. Kommt von außen niemand durch, lässt er das, denn eine tote Adresse kostet andere nur Zeit.</li>
+<li><b>Seeder:</b> Dein Node gibt ab, was bei dir liegt. Ist er von außen erreichbar, macht er das direkt und trennt die Brücken. Sonst verbindet er sich nach außen mit einer Brücke (das geht auch hinter NAT) und meldet ihr, welche Videos er vollständig hat. Er schickt Blobs nur auf Anfrage.</li>
+<li><b>Brücke:</b> Dein Node mit öffentlicher Adresse. Er merkt sich, wer welche Blobs hat, und holt sie bei Bedarf für LBRY-Apps ab. Das braucht Bandbreite und hat deshalb Tages- und Bandbreitengrenzen.</li>
+</ul>
+<p>Ob dein Port offen ist, prüft eine Brücke alle 10 Minuten, indem sie dich zurückruft. Auch jede echte Verbindung von außen zählt als Beweis. Geht der Port zu, wechselt ein Seeder nach etwa einer halben Stunde auf eine Brücke.</p>
+<p>Ein Node ist entweder Brücke oder Seeder, nicht beides. Eine Brücke gibt ihre eigenen Videos direkt ab. Ob die Brücke Blobs nur durchreicht oder selber speichert, wählst du im Reiter „Netz“.</p>
+<h4>Was passiert, wenn eine LBRY-App einen Blob will?</h4>
+<ol>
+<li>Die LBRY-App fragt die Brücke auf dem Blob-Port nach dem Blob.</li>
+<li>Die Brücke prüft, ob Tageslimit und Bandbreite reichen.</li>
+<li>Sie schaut nach, zu welchem Video der Blob gehört und welche Seeder es haben, und fragt einen davon. Die Reihenfolge wird gemischt, damit nicht immer derselbe die Last trägt.</li>
+<li>Der Seeder schickt den Blob über eine verschlüsselte iroh-Verbindung. Die Brücke rechnet den Hash nach. Stimmt er nicht, bekommt der Seeder einen Fehlpunkt.</li>
+<li>Erst dann bekommt die LBRY-App den Blob. Die Brücke behält eine Kopie, wenn das eingestellt ist (siehe Zwischenspeicher).</li>
+</ol>
+<h4>Wie finden sich Seeder und Brücken?</h4>
+<p>Du musst keine ID eintragen. Ein Seeder sucht Brücken auf vier Wegen:</p>
+<ul>
+<li><b>Datei bridges.txt:</b> eine eigene Liste mit Adressen oder IDs, eine pro Zeile.</li>
+<li><b>DHT:</b> Jede Brücke trägt sich unter einem festen Schlüssel im DHT ein (SHA-384 von „lbry-node-bridge-v1“), genau wie der Reflector. Der Eintrag enthält nur die Adresse.</li>
+<li><b>Hello-Port 5568:</b> Unter der gefundenen Adresse antwortet die Brücke mit einer Zeile: ihrer ID und den Adressen weiterer Brücken, die sie kennt.</li>
+<li><b>Austausch:</b> Über diese Zeile lernt ein Seeder weitere Brücken kennen, eine Stufe weit.</li>
+</ul>
+<p>Ein Seeder hält bis zu 3 Verbindungen zu verschiedenen Brücken. Antwortet eine nach 5 Fehlversuchen in Folge nicht mehr, sucht er Ersatz. Die ID einer Brücke wird erst beim Verbindungsaufbau bestätigt, weil der Schlüssel zur ID gehört. Eine falsche Adresse kann sich also nicht als fremde Brücke ausgeben.</p>
+<h4>Direkte Wege (Reiter „Wege“, beide aus)</h4>
+<p>Normalerweise läuft alles über die Brücke. Zwei eigene Nodes können sich auch direkt verbinden: Die Brücke sagt dem Client nur, welcher Seeder den Blob hat, den Blob liefert der Seeder dann ohne die Brücke. Das spart der Brücke Bandbreite. Dabei sehen sich beide Seiten die Adresse des anderen, deshalb müssen beide zustimmen:</p>
+<ul>
+<li><b>Seeder:</b> „Direkt verbinden“ (Standard aus).</li>
+<li><b>Client:</b> „Direkt holen“ (Standard aus).</li>
+</ul>
+<p>Klappt es nicht oder dauert es zu lange, nimmt der Client den gewohnten Weg. Der Client benutzt einen eigenen Zufallsschlüssel und trägt sich nirgends ein. Iroh verbindet direkt, wenn der Router es zulässt, sonst über einen Relay-Server.</p>
+<h4>Grenzen und Schutz</h4>
+<ul>
+<li><b>Seeder höchstens:</b> Wie viele Seeder die Brücke annimmt (Standard 256).</li>
+<li><b>Blobs je Seeder höchstens:</b> Wie viele Einträge ein Seeder melden darf (Standard 1000000). Ein neuer Seeder meldet nur SD-Blob und ersten Blob je Video, also 2 Einträge. Den Rest leitet die Brücke aus dem SD-Blob ab und reicht ihn durch.</li>
+<li><b>Bandbreite:</b> Entweder ein fester Wert in kbit/s oder ein Anteil (10 bis 100 Prozent) deiner gemessenen Upload-Leitung. Das gilt für den Onramp insgesamt. Für jeden Seeder kannst du zusätzlich einen Anteil seiner gemessenen Geschwindigkeit wählen. Deine Leitung misst „Leitung messen“ (speed.cloudflare.com, nur auf Knopfdruck).</li>
+<li><b>Tageslimit des Onramps:</b> Höchstens so viele MB pro Tag liefert die Brücke an LBRY-Apps aus (Standard 20480). Ist es erreicht, sagt sie ab.</li>
+<li><b>Tageslimit des Seeders:</b> Wie viele MB pro Tag ein Seeder abgibt. Ein selbst eingetragener Wert gilt auf beiden Wegen. Ohne Eintrag sind es über eine Brücke 2048 MB, gedacht für Mobilfunk. Direkt gilt dann nur die Menge je Gegenstelle aus „Abgabe an Peers“. 0 heißt unbegrenzt.</li>
+<li><b>Je Seeder einzeln:</b> In der Tabelle lassen sich Name, Obergrenze und Bandbreite für einen Seeder festlegen oder er lässt sich sperren. Leere Felder bedeuten: es gilt die Voreinstellung. Änderungen gelten nach höchstens 30 Sekunden, ohne Neustart.</li>
+<li><b>Prüfung:</b> Jeder Blob wird per Hash geprüft. Wer mehrfach falsche Daten liefert, wird gesperrt. Wer zu viele Anfragen schickt, wird abgewiesen oder getrennt.</li>
+</ul>
+<h4>Zwischenspeicher der Brücke</h4>
+<p>Blobs, die die Brücke für LBRY-Apps holt, kann sie eine Weile behalten, damit der nächste Abruf schneller geht. Das ist begrenzt:</p>
+<ul>
+<li><b>Behalten:</b> „nein“ bedeutet: nur durchreichen, nichts speichern.</li>
+<li><b>Tage:</b> So lange nach der letzten Auslieferung bleibt ein Blob (Standard 7, 0 = ohne Ablauf).</li>
+<li><b>GB:</b> So viel darf der Zwischenspeicher zusammen belegen (Standard 20, 0 = ohne Grenze). Ist er voll, fliegt zuerst der Blob raus, der am längsten nicht gebraucht wurde.</li>
+</ul>
+<p>Nur Blobs aus diesem Zwischenspeicher werden je gelöscht. Dein übriger Speicher, selbst geladene Videos und Veröffentlichtes bleiben unberührt. Lädst du ein Video selbst, gehört es dir. Der Zwischenspeicher zählt zum gesamten Speicherlimit des Nodes.</p>
+<h4>Was andere sehen können</h4>
+<ul>
+<li><b>Die Brücke sieht:</b> die Hashes, die ein Seeder meldet, und seine iroh-ID. Die Blobs sind verschlüsselt, den Inhalt kennt sie nicht.</li>
+<li><b>Der Seeder sieht:</b> nur Anfragen der Brücke nach Hashes, keine LBRY-Apps. Bei einer Direktverbindung sieht er zusätzlich die Adresse der LBRY-App.</li>
+<li><b>Im DHT steht:</b> die Adresse der Brücke, sonst nichts.</li>
+<li><b>LBRY-Apps sehen:</b> nur die Brücke, nie den Seeder.</li>
+</ul>
+<h4>Ports und Firewall</h4>
+<ul>
+<li><b>Blob-Port (TCP):</b> für LBRY-Apps. Offen sein muss er bei einer Brücke mit Onramp und bei jedem, der direkt abgeben will.</li>
+<li><b>Hello-Port 5568 (TCP):</b> nur bei der Brücke. Das Update gibt ihn in der Firewall (ufw) frei.</li>
+<li><b>iroh:</b> baut die Verbindungen selbst auf, bei Bedarf über einen Relay-Server. Über eine Brücke braucht ein Seeder keine Freigabe, er verbindet nach außen.</li>
+</ul>
+<h4>Wenn es nicht klappt</h4>
+<ul>
+<li><b>Seeder findet keine Brücke:</b> Es gibt noch wenige Brücken. Trage eine Adresse in bridges.txt oder die ID in der Karte ein.</li>
+<li><b>Brücke zeigt keine Seeder:</b> Ein Seeder meldet sich nach bis zu 30 Sekunden. Prüfe, ob bei ihm die Rolle „Seeder“ gewählt ist. Ist er von außen erreichbar, gibt er direkt ab und braucht dich nicht, außer „Immer über eine Brücke“ ist an.</li>
+<li><b>Eine LBRY-App bekommt nichts:</b> Der Onramp muss an sein, das Tageslimit darf nicht erreicht sein, und ein Seeder mit dem Blob muss verbunden sein.</li>
+<li><b>Es dauert lange:</b> Der Seeder hat vielleicht eine langsame Leitung. Die Tabelle „Seeder einzeln“ zeigt die gemessene Geschwindigkeit.</li>
+<li><b>Wann gilt eine Änderung:</b> Rollen, Direktverbindung und feste Brücken-ID gelten sofort, der Node baut die Rolle selbst um. Grenzen und Seeder-Einstellungen gelten nach höchstens 30 Sekunden.</li>
+</ul>
+<p><b>Stand:</b> Brücke und Direktverbindung sind neu und noch im Test. Rückmeldungen sind willkommen.</p>
+</div></details>
+</div>
+</div></div>
+<div class="card" id="rn"><h2>Reflector</h2>
+<div id="rf_tabs" role="tablist" style="display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--bd);margin-top:8px"><button type="button" role="tab" data-rp="ue" class="brtb on">Übersicht</button><button type="button" role="tab" data-rp="ne" class="brtb">Netz</button><button type="button" role="tab" data-rp="an" class="brtb">Anbieten</button><button type="button" role="tab" data-rp="hi" class="brtb">Hilfe</button></div>
+<div data-rp="ue" style="margin-top:12px">
+<div class="rnflow sm"><div><b>1</b><span>Anbieten</span><small>Dein Node nimmt Blobs an und meldet sich im Netz.</small></div><div><b>2</b><span>Finden</span><small>Dein Node sucht andere Betreiber und prüft sie.</small></div><div><b>3</b><span>Nutzen</span><small>Beim Hochladen nimmt dein Node den schnellsten.</small></div></div>
+<div class="row"><span>Status</span><b id="rf_state">…</b></div>
+<div class="row"><span>Reserviert für fremde Blobs</span><b id="rf_val">…</b></div>
+<input type="range" id="rf" min="0" max="0" step="1" value="0" style="width:100%;margin:8px 0 2px" disabled>
+<div class="row mut sm"><button type="button" id="rf_off" class="alt" style="padding:4px 12px;min-height:0">aus</button><span id="rf_max">…</span></div>
+<div class="bar"><i id="rf_fill" style="width:0"></i></div>
+<div class="row mut sm"><span id="rf_used">…</span><span id="rf_blobs">…</span></div>
+<div class="row mut sm"><span id="rf_acc">…</span><span id="rf_last">…</span></div>
+<span class="mut sm" id="rf_msg"></span>
+<div style="border-top:1px solid var(--bd);margin:14px 0 10px"></div>
+<div class="sm mut" style="margin-bottom:6px">Reflector-Netz: andere Betreiber, die du beim Hochladen nutzen kannst</div>
+<div class="rnst"><div><b id="rn_on">…</b><small>Reflectors online</small></div><div><b id="rn_tot">…</b><small>Kapazität (Schätzung)</small></div><div><b id="rn_free">…</b><small>davon noch frei</small></div></div>
+<div class="sm mut" style="margin-top:6px">Mehr dazu unter „Netz“. Dort findest du die Liste, die Suche und den Schalter für automatisches Übernehmen.</div>
+</div>
+<div data-rp="ne" hidden style="margin-top:12px">
+<div class="sm mut" style="margin-bottom:8px">Dein Node sucht im DHT nach anderen Reflectors, prüft sie und nimmt beim Hochladen den schnellsten.</div>
+<div class="rnsw" style="margin-top:12px"><button type="button" id="rn_auto" class="tgl" role="switch" aria-checked="false"><i></i></button><div><b class="sm">Neue Reflectors automatisch übernehmen</b><div class="sm mut" id="rn_autot"></div></div></div>
+<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="fc" id="rn_ping" type="button">Jetzt prüfen</button><button class="fc" id="rn_find" type="button">Im Netz suchen</button><span class="sm mut" id="rn_msg"></span></div>
+<div id="rn_res" style="margin-top:8px"></div>
+<details open style="margin-top:12px"><summary class="sm"><b>Bekannte Reflectors</b></summary>
+<div class="sm mut" id="rn_hint" style="margin-top:2px"></div>
+<div id="rn_list" style="margin-top:10px"></div>
+</details>
+<details style="margin-top:10px"><summary class="sm"><b>Von Hand hinzufügen</b></summary>
+<div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="rn_ha" placeholder="Host:Port" autocomplete="off" autocapitalize="none" spellcheck="false" style="flex:2;min-width:0;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><input type="number" id="rn_hc" placeholder="GB" min="0" style="flex:1;min-width:0;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><button class="fc" id="rn_hadd" type="button">Hinzufügen</button></div></details>
+</div>
+<div data-rp="an" hidden style="margin-top:12px">
+<div class="sm mut" style="margin-bottom:8px">Damit andere dich finden: Der Regler unter „Übersicht“ muss über 0 stehen, und Port 5566 muss von außen offen sein.</div>
+<details style="margin-top:8px"><summary class="sm"><b>Meinen Reflector im Netz anbieten</b></summary>
+<p class="sm mut" style="margin:6px 0">Veröffentlicht einen kleinen Claim mit dem Tag <b>lbrynode-reflector</b>. Andere Nodes finden ihn über „Im Netz suchen“ und tragen ihn mit „Laden“ ein. Port 5566 muss von außen offen sein. Die Kapazität ist deine Reflector-Quota oben.</p>
+<input type="text" id="rn_pub" placeholder="Deine öffentliche Adresse, z. B. 203.0.113.5:5566" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
+<div style="margin-top:6px"><button class="fc" id="rn_claim" type="button">Claim vorbereiten</button> <span class="sm mut" id="rn_cmsg"></span></div>
+<p class="sm mut" style="margin:6px 0 0">Ohne LBC im Wallet: Die Adresse wird trotzdem gespeichert, und Leute können dich von Hand eintragen.</p></details>
+<details id="dt" style="margin-top:8px"><summary class="sm"><b>DHT-Test: nehmen fremde Nodes einen Reflector-Eintrag an?</b></summary>
+<p class="sm mut" style="margin:6px 0">Kündigt einen Test-Schlüssel an und prüft nach 1, 5, 30, 60 und 120 Minuten, ob andere Nodes ihn kennen und behalten. Es wird nichts veröffentlicht und nichts bezahlt. Der Test dauert 2 Stunden und läuft im Hintergrund weiter.</p>
+<button class="fc" id="dt_go" type="button">Test starten</button> <span class="sm mut" id="dt_msg"></span>
+<div id="dt_out" class="sm" style="margin-top:6px"></div></details>
+</div>
+<div data-rp="hi" hidden style="margin-top:12px">
+<div class="sm mut" style="margin-bottom:6px">Tippe auf eine Frage, um die Antwort aufzuklappen.</div>
+<details class="mdet" style="margin-top:6px"><summary class="sm"><b>Was ist ein Reflector?</b></summary><div class="sm mut" style="margin-top:4px"><p>Ein Reflector ist ein Node, der fremde Blobs annimmt und aufbewahrt. Wer etwas veröffentlicht, lädt es dorthin hoch, damit es auch abrufbar bleibt, wenn der eigene Rechner aus ist. Die Blobs sind verschlüsselt, der Betreiber sieht nicht, was er hostet.</p></div></details>
+<details class="mdet" style="margin-top:6px"><summary class="sm"><b>Was dein Node hier tut</b></summary><div class="sm mut" style="margin-top:4px"><ul>
+<li><b>Anbieten:</b> Ist oben der Regler „Reserviert für fremde Blobs“ über null, nimmt dein Node auf Port 5566 Blobs an. Nur dann macht er sich im Netz bekannt.</li>
+<li><b>Bekannt machen:</b> Dein Node trägt sich einmal pro Stunde im DHT unter einem festen Schlüssel ein (SHA-384 von „lbry-node-reflector-v1“). Der Eintrag enthält nur deine Adresse und den Port, keine Inhalte.</li>
+<li><b>Suchen:</b> Alle 15 Minuten fragt dein Node das DHT nach diesem Schlüssel und bekommt die Adressen anderer Betreiber. „Im Netz suchen“ macht dasselbe sofort.</li>
+<li><b>Prüfen:</b> Jede gefundene Adresse bekommt einen kurzen Handshake. Der andere Node antwortet mit seiner Version und seiner Kapazität (Quota und belegt). Es werden keine Blobs übertragen.</li>
+<li><b>Übernehmen:</b> Antwortet der Handshake, kommt die Adresse in die Liste. Pro Suchlauf werden höchstens 5 neue Einträge aufgenommen, insgesamt höchstens 50.</li>
+<li><b>Nutzen:</b> Beim Hochladen nimmt dein Node den schnellsten erreichbaren Reflector, bei Fehlern den nächsten.</li>
+<li><b>Aufräumen:</b> Jeder Eintrag wird alle 15 Minuten kurz angepingt. Nach 3 Fehlversuchen gilt er als offline. Einträge aus Claims, die 7 Tage nicht antworten, werden entfernt.</li>
+</ul></div></details>
+<details class="mdet" style="margin-top:6px"><summary class="sm"><b>Der Schalter „automatisch übernehmen“</b></summary><div class="sm mut" style="margin-top:4px"><p><b>An:</b> Gefundene Reflectors, die den Handshake bestehen, kommen von selbst in die Liste. <b>Aus:</b> Dein Node sucht nicht mehr von sich aus. Du kannst weiter von Hand hinzufügen oder mit „Im Netz suchen“ gezielt Treffer ansehen und einzeln übernehmen. Der Schalter wirkt nur, wenn dein eigener Reflector läuft.</p></div></details>
+<details class="mdet" style="margin-top:6px"><summary class="sm"><b>Gesamtkapazität und „noch frei“</b></summary><div class="sm mut" style="margin-top:4px"><p>Die Zahl ist die Summe der Kapazitäten, die die Betreiber selbst angeben. Sie ist nicht geprüft und eine Schätzung. Bei Einträgen, die nicht live antworten, steht ein Stern. Fremde Adressen aus dem DHT zählen nicht mit, solange ihre Kapazität unbekannt ist.</p></div></details>
+<details class="mdet" style="margin-top:6px"><summary class="sm"><b>Was andere sehen können</b></summary><div class="sm mut" style="margin-top:4px"><p>Im DHT steht deine IP-Adresse und der Port 5566, sonst nichts. Dein Node sieht umgekehrt die Adressen der anderen Betreiber. Es gibt keine Anmeldung und keinen Server dazwischen.</p></div></details>
+<details class="mdet" style="margin-top:6px"><summary class="sm"><b>Wenn es nicht klappt</b></summary><div class="sm mut" style="margin-top:4px"><ul>
+<li>„Noch keine Einträge“: Es gibt noch kaum Betreiber. Das ist am Anfang normal.</li>
+<li>Andere finden dich nicht: Port 5566 muss von außen offen sein (Router-Freigabe oder Firewall). Hinter Mobilfunk oder CGNAT geht das meist nicht.</li>
+<li>Eintrag „nicht erreichbar“: Der Betreiber ist aus oder sein Port ist zu. Der Eintrag verschwindet nicht sofort, damit kurze Ausfälle nichts löschen.</li>
+<li>„DHT-Test“ unten zeigt, ob fremde Nodes einen Eintrag von dir annehmen und behalten.</li>
+</ul></div></details>
+</div></div>
+</section>
+
+<section data-tab="mitmachen" hidden>
+<h2 style="margin:6px 0 0">Mitmachen</h2>
+<div class="card" id="rolecard">
+<div class="sm mut" style="line-height:1.5">Sag, wie du das Netz nutzen willst. Das Menü zeigt dann nur, was du dafür brauchst.</div>
+<label class="rlx" data-r="view"><input type="checkbox" data-r="view"><div><b>Nur zuschauen</b><span>Videos nur abspielen. Gesehenes wird nach 6 Stunden ohne Nutzung gelöscht. Dein Node bietet nichts an.</span></div></label>
+<label class="rlx" data-r="cr"><input type="checkbox" data-r="cr"><div><b>Ich veröffentliche selbst</b><span>Kanal, Hochladen und Wallet.</span></div></label>
+<label class="rlx" data-r="se"><input type="checkbox" data-r="se"><div><b>Ich gebe Videos ab, notfalls über eine Brücke</b><span>Dein Node gibt ab, was bei dir liegt: direkt, wenn du von außen erreichbar bist, sonst über eine Brücke. Ohne diesen Haken geht es nur direkt.</span></div></label>
+<label class="rlx" data-r="br"><input type="checkbox" data-r="br"><div><b>Ich betreibe eine Brücke (freiwillig)</b><span>Dein Node reicht auch Daten anderer weiter, nach außen mit deiner IP-Adresse. Für deine eigenen Videos brauchst du das nicht.</span></div></label>
+<div id="rl_warn" hidden>Über deine Brücke laufen Inhalte anderer Seeder, gegenüber LBRY-Apps erscheint deine IP-Adresse. Unten stellst du ein, wer sich verbinden darf, was gesperrt ist und wie lange das Protokoll bleibt.</div>
+<label class="sm" style="display:block;margin-top:12px"><input type="checkbox" id="rl_all"> Alles anzeigen</label>
+<div class="sm mut" id="rl_msg"></div><button type="button" id="rl_go" style="margin-top:14px;width:100%">Los geht's</button></div>
+<div class="card" id="brnote"><h2>Bevor du eine Brücke betreibst</h2><h3>Das bedeutet für dich</h3><div class="wbx">Über deine Brücke laufen Inhalte anderer Seeder. LBRY-Apps sehen dabei deine IP-Adresse, nicht die des Seeders.</div><div class="wbx">Du bist als Betreiber verantwortlich für das, was darüber läuft. Mit „Nur Eingeladene“ und der Sperrliste kannst du steuern, wer sich verbindet und was durchläuft.</div><div class="wbx">Dein Node speichert von jedem verbundenen Seeder Zeit, IP-Adresse, Seeder-ID und Datenmenge, standardmäßig 12 Monate, und löscht danach automatisch. Die Dauer stellst du ein.</div><h3>Diesen Hinweis bekommt jeder Seeder, bevor er sich mit dir verbindet</h3><div class="wbx wq">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Blobs du hast und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div><div class="wbx wok"><span class="lbci" style="width:30px;height:30px;margin:0;flex:none"></span><span>Daten zu teilen ist in der Regel unkritisch, solange du dich nicht als jemand anderes ausgibst und damit Gewinn machst und keine schädlichen Inhalte verbreitest. Die Rechtslage ist von Land zu Land verschieden. Das ist keine Rechtsberatung.</span></div>
+<div style="margin-top:12px"><button type="button" id="br_setup">Brücke einrichten</button></div></div>
+</section>
+
+<section data-tab="settings" data-set="" hidden>
+<div id="set_home"><input type="search" id="set_q" placeholder="Einstellung suchen …" aria-label="Einstellung suchen" autocomplete="off" autocapitalize="none" spellcheck="false"><div id="set_list"></div><div id="set_none" class="sm mut" hidden>Nichts gefunden.</div></div>
+<div id="set_head" hidden><button type="button" id="set_back"></button><b id="set_title"></b></div>
+<div class="card" id="encard" data-sc="mob"></div>
+<div class="card" id="mbcard" data-sc="mob"></div>
+<div class="card" data-sc="look">
+<div class="sr"><label class="srl" for="set_theme">Design</label><select id="set_theme"><option value="auto">Wie das Gerät</option><option value="dark">Dunkel</option><option value="light">Hell</option></select></div>
+<div class="sr" id="set_white_w" style="display:none"><label class="srl" for="set_white">Weißton <b id="set_white_v"></b></label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="range" id="set_white" min="0" max="100" step="1"></div><div class="srt sm mut" hidden>Ganz rechts: reines Weiß. Weiter links wird der Hintergrund ein weiches Grau, das bei hellem Raum weniger blendet.</div>
+<div class="sr"><span class="srl">Akzentfarbe</span><div class="dots" id="lay_ac"></div></div>
+<div class="sr"><label class="srl" for="set_font">Schriftgröße</label><select id="set_font"><option value="90">Klein</option><option value="100">Normal</option><option value="115">Groß</option><option value="130">Sehr groß</option></select></div>
+<div class="sr"><label class="srl" for="set_ff">Schriftart</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_ff"><option value="">Standard (Jakarta)</option><option value="inter">Inter</option><option value="system">Gerätestandard</option><option value="oxanium">Oxanium (technisch)</option><option value="serif">Serifen (Georgia)</option><option value="mono">Monospace</option></select></div><div class="srt sm mut" hidden>Gilt nur auf diesem Gerät und für die ganze Oberfläche.</div>
+<div class="sr"><label class="srl" for="set_lang" translate="no">Sprache / Language</label><select id="set_lang"><option value="de">Deutsch</option><option value="en">English</option></select></div>
+<div class="sr"><label class="srl" for="set_appname">Name der App</label><input type="text" id="set_appname" maxlength="40" autocomplete="off"></div>
+<div class="sm mut" id="set_appmsg"></div>
+<details class="srm"><summary>Seltener gebraucht</summary>
+<div class="sr"><label class="srl" for="lay_mw">Breite des Inhalts</label><select id="lay_mw"></select></div>
+<div class="sr"><label class="srl" for="lay_tw">Größe der Kacheln</label><select id="lay_tw"></select></div>
+<div class="sr"><label class="srl" for="lay_tb">Leiste unten</label><select id="lay_tb"></select></div>
+</details>
+</div>
+<div class="card" data-sc="anim">
+<div class="sr"><label class="srl" for="set_anim">Animationen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_anim"><option value="voll">Alle</option><option value="dezent">Sparsam</option><option value="aus">Aus</option></select></div><div class="srt sm mut" hidden>Alle: Blob-Flüge, Logo und Globus bewegen sich. Sparsam: Das Logo steht, Globus und Ring laufen langsam. Aus: Nichts bewegt sich.</div>
+<div class="sr"><label class="srl" for="set_lgs">Logo dreht sich</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_lgs"><option value="0">Steht still</option><option value="22">Sehr langsam</option><option value="14">Langsam</option><option value="11">Normal</option><option value="6">Schnell</option><option value="3">Sehr schnell</option></select></div><div class="srt sm mut" hidden>Wirkt, wenn „Animationen“ auf „Alle“ steht.</div>
+<div class="sr"><label class="srl" for="set_lgg">Logo leuchtet <span id="set_lggv"></span></label><input type="range" id="set_lgg" min="0" max="200" step="10"></div>
+<div class="sr"><label class="srl" for="set_gfx">Blob-Beschuss</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_gfx"><option value="aus">Aus</option><option value="dezent">Dezent</option><option value="normal">Normal</option><option value="kraeftig">Kräftig</option></select></div><div class="srt sm mut" hidden>Beim Laden eines Videos fliegen die Blobs zum Ladebalken. Wirkt, wenn „Animationen“ auf „Alle“ steht.</div>
+<div class="sm mut" id="fl_diag"></div>
+<div class="sr"><label class="srl" for="col_blob">Farbe der Blobs</label><select id="col_blob"></select></div>
+<div class="sr"><label class="srl" for="set_ring">Anzeige oben rechts</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_ring"><option value="globe">Globus</option><option value="ring">Ring</option><option value="map">Karte</option><option value="radar">Radar</option><option value="stars">Sternbild</option><option value="flow">Fluss</option></select></div><div class="srt sm mut" hidden>Globus, Karte und Fluss brauchen Ortsdaten. Ohne sie erscheint der Ring.</div>
+<div class="sr"><label class="srl" for="col_ring">Farbe der Anzeige</label><select id="col_ring"></select></div>
+<div class="sr"><label class="srl" for="set_tsmode">Seiten wischen</label><select id="set_tsmode"><option value="cube">Würfel</option><option value="carousel">Karussell</option><option value="slide">Schieben</option><option value="aus">Aus</option></select></div>
+<details class="srm"><summary>Seltener gebraucht</summary>
+<div class="sr"><label class="srl" for="set_skin">Aussehen des Globus</label><select id="set_skin"><option value="erde">Erde</option><option value="nacht">Nacht</option><option value="holo">Hologramm</option></select></div>
+<div class="sr"><label class="srl" for="set_req">Anfragen im Netz zeigen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_req"></div><div class="srt sm mut" hidden>Blau: jemand fragt dich. Orange: du fragst jemanden.</div>
+<div class="sr"><label class="srl" for="set_lgst">Stil des Logos</label><select id="set_lgst"><option value="gemc">Edelstein (beidseitig)</option><option value="gemb">Edelstein mit Spitze</option><option value="klass">Klassisch (flach)</option></select></div>
+<div class="sm" id="set_lgnote"></div>
+</details>
+</div>
+<div class="card" data-sc="play">
+<div class="sr"><label class="srl" for="set_askm">Vor dem Laden fragen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_askm"><option value="0">Nie</option><option value="1">Beim Knopf „Laden“</option><option value="2">Auch beim Antippen</option></select></div><div class="srt sm mut" hidden>Videos aus deinen Abos lädst du immer direkt.</div>
+<div class="sr"><label class="srl" for="set_askmax">Immer fragen ab (MB)</label><input type="number" id="set_askmax" min="1" placeholder="aus"></div>
+<div class="sr"><label class="srl" for="set_autoplay">Videos sofort abspielen</label><input type="checkbox" class="sw" id="set_autoplay"></div>
+<div class="sr"><label class="srl" for="set_autonext">Nächstes Video automatisch</label><input type="checkbox" class="sw" id="set_autonext"></div>
+<div class="sr"><label class="srl" for="set_autopip">Bild-in-Bild beim Verlassen</label><input type="checkbox" class="sw" id="set_autopip"></div>
+<div class="sr"><label class="srl" for="set_prefetch">Kleine Videos vorladen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_prefetch"></div><div class="srt sm mut" hidden>Videos bis 120 MB laden schon, wenn du auf einer Kachel verweilst. Aus: Antippen startet das Video sofort, es wird dabei geladen.</div>
+<div class="sr"><label class="srl" for="thumbtog">Vorschaubilder zeigen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="thumbtog"></div><div class="srt sm mut" hidden>Sie werden über deinen Node geladen. Fremde Server sehen nur die Server-Adresse, nicht deine.</div>
+<div class="sr"><label class="srl" for="set_hide">Tags und Kanäle ausblenden</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="text" id="set_hide" placeholder="gaming, @kanal" autocomplete="off" autocapitalize="none" spellcheck="false"></div><div class="srt sm mut" hidden>Durch Komma getrennt. Gilt für Suchergebnisse und „Entdecken“, nicht für deine Abos.</div>
+<details class="srm"><summary>Seltener gebraucht</summary>
+<div class="sr"><label class="srl" for="set_subauto">Neue Abos: automatisch laden</label><input type="checkbox" class="sw" id="set_subauto"></div>
+<div class="sr"><label class="srl" for="set_subann">Neue Abos: im Netz anbieten</label><input type="checkbox" class="sw" id="set_subann"></div>
+<div class="sr"><label class="srl" for="mp_size">Größe des Mini-Players</label><select id="mp_size"><option value="klein">Klein</option><option value="mittel">Mittel</option><option value="gross">Groß</option></select></div>
+<div class="sr"><label class="srl" for="set_vib">Vibration beim Laden</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_vib"></div><div class="srt sm mut" hidden>Nur am Handy. Spürst du nichts, prüfe die Vibration in den Android-Einstellungen. Manche Browser, zum Beispiel Firefox, können es nicht.</div>
+<div class="sr"><label class="srl" for="set_shpre">Shorts vorladen</label><select id="set_shpre"><option value="hour">Einmal pro Stunde</option><option value="live">Laufend</option><option value="aus">Aus</option></select></div>
+<div class="sr"><label class="srl" for="set_pcweap">Waffenbezogene Dateien</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_pcweap"><option value="1">Ausblenden</option><option value="0">Anzeigen</option></select></div><div class="srt sm mut" hidden>Gilt im PC-Bereich, zum Beispiel für 3D-Druck-Pläne. Der Filter sucht in Titel und Tags nach Begriffen wie AR-15, FGC-9 oder Ghost Gun. Das Recht ist von Land zu Land verschieden. Was dort erlaubt ist, entscheidest du selbst, und du bist für das verantwortlich, was dein Node anbietet.</div>
+</details>
+</div>
+<div class="card" data-sc="wal">
+<div class="sr"><label class="srl" for="st_pay">Grenze pro Zahlung (LBC)</label><input type="number" id="st_pay" min="1" max="10000000"></div>
+<div class="sr"><label class="srl" for="st_lock">Sperren nach (Minuten, 0 = nie)</label><input type="number" id="st_lock" min="0" max="240"></div>
+<div class="inl srs"><button id="st_paysave">Speichern</button><span class="mut sm" id="st_paymsg" style="align-self:center"></span></div>
+<div class="sr"><label class="srl" for="set_tip">Standard-Tip (LBC)</label><input type="text" id="set_tip" inputmode="decimal" placeholder="0.01" class="nr"></div>
+<details class="srd srb"><summary><span>Passwort ändern</span></summary>
+<input type="password" id="pw_old" placeholder="Altes Passwort" autocomplete="current-password" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:6px">
+<input type="password" id="pw_new" placeholder="Neues Passwort (mindestens 12 Zeichen)" autocomplete="new-password" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:6px">
+<input type="password" id="pw_new2" placeholder="Neues Passwort wiederholen" autocomplete="new-password" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:6px">
+<div class="inl"><button id="pw_go" class="alt">Passwort ändern</button><span class="mut sm" id="pw_msg" style="align-self:center"></span></div>
+<div class="sm mut" style="margin-top:6px">Die zwölf Wörter bleiben gleich, nur ihre Verschlüsselung wird erneuert. Danach ist das Wallet gesperrt.</div></details>
+</div>
+<div class="card" data-sc="acc">
+<details class="srd srb" id="acc_gs"><summary><span>Gast-Link</span><em id="acc_gsv"></em></summary>
+<div class="sm mut" id="gsstate" style="line-height:1.5">…</div>
+<input type="text" id="gslink" readonly autocomplete="off" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);margin-top:8px;display:none">
+<div class="inl"><button id="gson">Einschalten</button><button id="gscopy" class="alt" style="display:none">Link kopieren</button><button id="gsnew" class="alt" style="display:none">Neuen Link erzeugen</button><button id="gsoff" class="alt" style="display:none">Sperren</button></div>
+<div class="sm mut" style="margin-top:8px;line-height:1.5">Wer den Link hat, sieht diese Oberfläche nur zum Ansehen: stöbern, suchen, Videos abspielen. Er sieht und erreicht nichts von Wallet, Einstellungen, Hochladen oder Node-Verwaltung. Die Rechte prüft der Node selbst. Gäste können den Link weitergeben. Jede Adresse darf höchstens 2 Videos gleichzeitig streamen und 10 neue Downloads pro Tag auslösen, insgesamt gelten 8 Streams gleichzeitig und 100 Downloads pro Tag. Wird der Link missbraucht, erzeugst du einen neuen. Beim Erzeugen eines neuen Links wird der alte sofort ungültig.</div></details>
+<details class="srd srb" id="acc_ki"><summary><span>KI und Agenten</span></summary><div class="sm mut">Hier legst du fest, was KI-Programme von deiner Node nutzen dürfen und welche Texte als Datensatz ausgegeben werden. Standard: alles aus.</div><div id="setai_body" style="margin-top:12px"></div></details>
+<div class="sr noph"><label class="srl" for="set_vis">Anderen Nodes anbieten</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_vis"></div><div class="srt sm mut" hidden>Ist es aus, findet dich niemand im LBRY-Netz. Hinter einem Handy-Netz (CGNAT) aus lassen, dort erreicht dich niemand.</div>
+<div class="mut sm" id="msg"></div>
+</div>
+<div class="card" id="pwacard" data-sc="acc" style="display:none"><h2>App installieren</h2><div class="sm mut" id="pwatext">Startet im eigenen Fenster, mit Symbol auf dem Startbildschirm oder Desktop, ohne Browser-Leiste.</div><div style="margin-top:8px"><button class="fc" id="pwago" type="button">Installieren</button></div></div>
+<div class="card" data-sc="srv">
+<label class="sm srb" style="display:block">Reflector für „Hochladen“ (Host:Port)<input type="text" id="st_refl" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:6px"></label>
+<label class="sm srb" style="display:block;margin-top:10px">Wallet-Server (Host:Port, mehrere mit Komma)<input type="text" id="st_hubs" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:6px"></label>
+<div class="sr"><label class="srl" for="st_hauto">Ersatz-Server selbst suchen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="st_hauto"></div><div class="srt sm mut" hidden>Suche und Wallet brauchen einen Wallet-Server. Antwortet keiner der eingetragenen, nimmt der Node einen, den er selbst gefunden und geprüft hat. Er sucht einmal am Tag. Ein Ersatz-Server sieht dann deine Suchanfragen und Adressen. Mit eigener Serverliste ist das aus, bis du es einschaltest.</div>
+<div class="sm mut" id="st_hstat" style="margin-top:8px" hidden></div>
+<label class="sm srb" style="display:block;margin-top:10px">Kommentar-Server (https-Adresse)<input type="text" id="st_cmt" autocomplete="off" autocapitalize="none" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:6px"></label>
+<div class="inl"><button id="st_srvsave">Speichern</button><button id="st_srvreset" class="alt">Standard</button><span class="mut sm" id="st_srvmsg" style="align-self:center"></span></div>
+<div class="sm mut" style="margin-top:6px">Wirkt bei der nächsten Abfrage, ohne Neustart. Der Wallet-Server sieht deine Adressen, wähle nur Server, denen du vertraust.</div>
+</div>
+</section>
+<section data-tab="traffic" class="ownonly" hidden>
+<div class="card" id="trcard"><h2>Datenverkehr</h2>
+<div id="trf"><div class="mut sm">lade …</div></div></div>
+</section>
+</main>

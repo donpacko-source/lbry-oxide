@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+app/src/main/jniLibs/
+node/target/
+libs-node/
+libs-kdf/

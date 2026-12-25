@@ -1,0 +1,31 @@
+video.mp4	video.mp4
+Mein Video: Teil 1?.mp4	Mein Video Teil 1.mp4
+  leer  .mkv	leer.mkv
+punkt...	punkt
+a.b.c	a.b.c
+...x	...x
+CON	lbry_download
+con	con
+COM3	lbry_download
+lpt9.txt	lpt9.txt
+.bashrc	.bashrc
+x.	x
+<>.mp4	lbry_download.mp4
+tab<TAB>here.mp4	tabhere.mp4
+Ärger über Öl.mp4	Ärger über Öl.mp4
+日本語.mkv	日本語.mkv
+ok .txt	ok.txt
+a/b\c.mp4	abc.mp4
+name.  	name
+trailing space .mp4	trailing space.mp4
+	lbry_download
+...	lbry_download
+a..b	a.b
+. x .	. x
+q"uote*.avi	quote.avi
+file.tar.gz	file.tar.gz
+NUL.mp4	lbry_download.mp4
+PRN	lbry_download
+ .hidden	lbry_download.hidden
+x.y 	x.y
+end.mp4.	end.mp4

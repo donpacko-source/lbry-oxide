@@ -1,0 +1,827 @@
+# LBRY Oxide: Technik
+
+Für alle, die den Node verstehen, mit ihm sprechen oder an ihm bauen wollen. Die Bedienung steht im [HANDBUCH.md](HANDBUCH.md). English
+version: [TECHNICAL.md](TECHNICAL.md).
+
+Stand: Version 0.7.4, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
+unabhängigen Nodes erprobt. Was gemessen ist und was nicht, steht in Abschnitt 11.
+
+## Inhalt
+
+1. [Aufbau auf einer Seite](#1-aufbau-auf-einer-seite)
+2. [Brückenprotokoll](#2-brückenprotokoll)
+3. [Streams: Format und Abspielen](#3-streams-format-und-abspielen)
+4. [Speichern und Ausliefern](#4-speichern-und-ausliefern)
+5. [Ankündigen und Suchen im DHT](#5-ankündigen-und-suchen-im-dht)
+6. [Wallet-Server](#6-wallet-server)
+7. [Feed und Livestreams](#7-feed-und-livestreams)
+8. [Einträge für Software](#8-einträge-für-software)
+9. [Zensus](#9-zensus)
+10. [Einstellungen, Variablen und Dateien](#10-einstellungen-variablen-und-dateien)
+11. [Messungen](#11-messungen)
+12. [Abgleich mit dem LBRY-Daemon](#12-abgleich-mit-dem-lbry-daemon)
+13. [Selbst bauen](#13-selbst-bauen)
+14. [Fahrplan](#14-fahrplan)
+
+## 1. Aufbau auf einer Seite
+
+**Problem.** Das LBRY-Netz trägt nur, wer von außen erreichbar ist. Handys, Laptops und alles hinter einem Router oder im Mobilfunk (CGNAT)
+kann zuschauen, aber nicht mithelfen. An den LBRY-Apps lässt sich das nicht ändern.
+
+**Idee.** Das LBRY-Netz bleibt, wie es ist. Daneben kommt eine dünne Schicht über [iroh](https://github.com/n0-computer/iroh) (QUIC), mit der auch
+nicht erreichbare Nodes mitmachen.
+
+```mermaid
+flowchart LR
+  A["LBRY-App"] -- "1 sucht im DHT" --> D(("LBRY-DHT"))
+  D -- "2 Adresse der Brücke" --> A
+  A -- "3 fragt per TCP" --> B["Brücke<br/>öffentliche IP"]
+  S["Seeder<br/>Handy oder PC hinter Router"] -- "baut die Verbindung auf (iroh)" --> B
+  B -- "4 holt den Blob" --> S
+  B -- "kündigt die Videos an" --> D
+```
+
+| Baustein | Was es ist | Wo |
+|---|---|---|
+| Node | ein Programm: DHT, Blob-Server, Reflector, Wallet, Veröffentlichen, Oberfläche | `src/`, `lbry-dht/` |
+| Oberfläche | eine eingebettete Seite, Deutsch und Englisch, gebaut aus kleinen Teilen | `ui/`, `src/ui.rs` |
+| Seeder und Brücke | Verbindung über iroh, Verzeichnis und Auslieferung | `src/net/bridge_core.rs`, `src/net/bridge_iroh.rs` |
+| Feed und Live | signierte Beiträge und Livestreams zwischen Nodes | `src/social/` |
+| Software | Projektseiten, Releases, Quellcode mit `git clone` | `src/content/` |
+| Handel | Bedienung des Komodo DeFi Framework, eines eigenen Programms | `src/trade/` |
+| Apps | Windows (Tauri) und Android (Kotlin), der Node läuft jeweils in der App | `app/`, `android/` |
+
+**Regeln**
+
+1. Das LBRY-Protokoll wird nicht verändert. Alles Neue hat einen eigenen Port oder Protokollnamen.
+2. Weder Brücke noch Seeder wird geglaubt. Jeder Blob wird mit SHA-384 geprüft.
+3. Eine Brücke speichert ohne ausdrückliche Einstellung nichts.
+4. Jede Rolle ist freiwillig und hat Tageslimits. Zum Zuschauen braucht niemand einen offenen Port.
+5. Die Dateien im Ordner `blobs` sind der Zustand. Eine Datenbank gibt es nicht.
+
+**Welchen Weg ein Node nimmt,** entscheidet eine Stelle (`src/net/way.rs`):
+
+| Rolle | erreichbar | nicht erreichbar | nicht prüfbar |
+|---|---|---|---|
+| Nur direkt | direkt | gar nicht | direkt |
+| Seeder | direkt, ohne Brücke | über eine Brücke | direkt, wenn der Router den Port bestätigt hat, sonst über eine Brücke |
+| Seeder, „Immer über eine Brücke“ | Brücke | Brücke | Brücke |
+| Brücke | direkt | direkt, mit Warnung | direkt |
+
+Erreichbar heißt: Eine Brücke konnte zurückrufen (alle 10 Minuten), oder in der letzten halben Stunde kam wirklich eine Verbindung aus dem
+Internet an. Erst drei Fehlproben in Folge schalten um. Wer nicht erreichbar ist, trägt sich nicht als Anbieter ins DHT ein. Ein Handy gibt nie
+direkt ab; für ein altes Handy, das zu Hause als Server läuft, hebt `LBRY_DHT_ANNOUNCE=1` das auf.
+
+**Verträglichkeit.** DHT, Blob-Austausch und Reflector sprechen dasselbe Protokoll wie das LBRY-SDK. Ein vorhandenes Wallet (12 Wörter oder Datei)
+behält Adressen, Guthaben und Kanäle.
+
+## 2. Brückenprotokoll
+
+So sprechen Nodes über iroh miteinander. Andere Programme dürfen sich daran anschließen. Quelle: `src/net/bridge_core.rs` (Nachrichten, Register, Grenzen)
+und `src/net/bridge_iroh.rs` (Anbindung an iroh). Die Protokollnamen mit `lbry-node` bleiben, auch wenn das Programm anders heißt.
+
+### 2.1 Grundlagen
+
+| Eigenschaft | Wert |
+|---|---|
+| Transport | iroh (QUIC), Verbindung über die Endpunkt-ID (öffentlicher Schlüssel, Ed25519), Hole-Punching, sonst Relay |
+| ALPN | `lbry-node/bridge/0` |
+| Aufbau | Je Anfrage ein bidirektionaler QUIC-Stream: eine Textzeile Anfrage, eine Textzeile Antwort, danach ggf. Daten |
+| Zeichensatz | UTF-8, Zeilenende `\n` (ein `\r` davor wird ignoriert) |
+| Hashes | SHA-384 als 96 Zeichen Hex, nur Kleinbuchstaben |
+| Größte Zeile | 64 KiB, ohne Blob-Daten |
+| Hashes je Nachricht | höchstens 500 |
+| Größter Blob | 2 MiB |
+
+Die Endpunkt-ID eines Nodes steht in `bridge_id.txt`, der geheime Schlüssel in `bridge_key.bin` (im Datenordner des
+Nodes). Wer den Schlüssel verliert, bekommt beim nächsten Start eine neue ID.
+
+### 2.2 Rollen im Protokoll
+
+- **Seeder:** ein Node, der Blobs hat und sich bei einer Brücke einwählt (ausgehend, also ohne offenen Port).
+- **Brücke:** ein Node mit öffentlicher IP, der Seeder aufnimmt, ihre Hashes verwaltet und Anfragen beantwortet.
+- **Fragender:** ein Node oder die Brücke selbst, die wissen will, wer einen Hash hat.
+
+Die Brücke selbst kann zwei Aufgaben haben (siehe Abschnitt 1): als **Verzeichnis** beantwortet sie `WHO`,
+als **Onramp** holt sie Blobs per `GET` und liefert sie an LBRY-Apps über das TCP-Protokoll aus. In Version 0
+lassen sich beide Aufgaben einzeln einschalten.
+
+### 2.3 Anfragen
+
+| Anfrage | Richtung | Bedeutung |
+|---|---|---|
+| `HAVE <hash> [<hash> …]` | Seeder → Brücke | „Ich habe diese Blobs.“ Gemeint sind alle Blobs, die der Seeder im Ordner `blobs/` hat (SD-Blobs und Inhaltsblobs), je ein Hash. |
+| `HELLO vid1` | Seeder → Brücke | „Ich melde ganze Videos.“ Antwortet die Brücke mit `OK`, nutzt der Seeder `VID` statt `HAVE`. Ältere Brücken antworten mit `NO`; dann meldet der Seeder wie bisher jeden Blob. |
+| `VID <sd> <head> [<sd> <head> …]` | Seeder → Brücke | „Diese Videos habe ich vollständig.“ Je Video der SD-Blob und der erste Blob, höchstens 250 Videos je Nachricht. |
+| `HAS <hash>` | Brücke → Seeder | „Hast du diesen Blob?“ Nur wenn die Brücke den Blob keinem Video zuordnen kann, zum Beispiel nach einem Neustart. |
+| `GONE <hash> [<hash> …]` | Seeder → Brücke | „Diese Blobs habe ich nicht mehr.“ |
+| `WHO <hash>` | Fragender → Brücke | „Wer hat diesen Hash?“ |
+| `GET <hash>` | Brücke → Seeder | „Gib mir diesen Blob.“ |
+| `PING` | beide Richtungen | Lebenszeichen |
+
+Beispiel (Zeilen gekürzt):
+
+    HAVE 5c6e…a1 77d0…3f
+    OK
+
+### 2.4 Antworten
+
+| Antwort | Bedeutung |
+|---|---|
+| `OK` | erledigt (auf `HAVE`, `GONE`, `PING`) |
+| `PEERS <id> [<id> …]` | auf `WHO`: Endpunkt-IDs (Hex) der verbundenen Seeder, die den Hash haben. Kann leer sein. |
+| `BLOB <n>` | auf `GET`: es folgen genau `n` Bytes Blob-Daten |
+| `NO <Grund>` | abgelehnt oder nicht vorhanden. Der Grund ist freier Text ohne Zeilenumbruch |
+
+Nach `BLOB <n>` sendet der Absender genau `n` Bytes und beendet den Stream. Der Empfänger **muss** den Blob prüfen:
+SHA-384 über die Daten muss dem angefragten Hash entsprechen. Passt er nicht, ist das ein Fehlversuch des Absenders.
+
+### 2.5 Grenzen und Schutz
+
+Die Brücke setzt diese Grenzen durch (Standardwerte, `Limits` in `bridge_core.rs`):
+
+| Grenze | Wert |
+|---|---|
+| Gleichzeitig verbundene Seeder | 256 |
+| Einträge je Seeder | 1.000.000 (Einstellung `bridge_cap_hashes`). Ein Video braucht 2 Einträge, bei älteren Seedern einen je Blob. Ist die Grenze erreicht, antwortet die Brücke mit `NO voll`. |
+| Einträge insgesamt | ein Zehntel des Arbeitsspeichers bei 100 Bytes je Eintrag, mindestens 200.000, höchstens 20 Millionen |
+| Fehlversuche bis zur Sperre | 5 (falscher Hash, Zeitüberschreitung) |
+| Anfragen je Minute und Endpunkt-ID | 120 (darüber `NO zu viele Anfragen`, über 360 wird die Verbindung getrennt) |
+| Leerlauf, danach Verbindung getrennt | 120 Sekunden |
+| Wartezeit auf einen Seeder bei `GET` | standardmäßig 25 Sekunden (Einstellung `bridge_seeder_timeout`, 5 bis 40 s) |
+
+- Gesperrte Endpunkt-IDs stehen in `bridge_banned.txt`.
+- Der Seeder hat ein **Tageslimit** für ausgelieferte Daten (Einstellung `seed_mb_day`, Standard 2048 MB, `0` heißt
+  unbegrenzt).
+- Die Brücke ist nicht vertrauenswürdig für Inhalte: Alles, was ankommt, wird per Hash geprüft.
+- Die Brücke sieht, **welche Hashes ein Seeder hat**, und die IP-Adresse des Seeders, wenn keine Relay-Verbindung
+  besteht. Siehe Datenschutz im [Handbuch](HANDBUCH.md#12-datenschutz-und-sicherheit).
+
+Die Wartezeit auf einen Seeder war früher 4 s, dann 15 s. Seeder an einem Mobilfunk-Upload (gemessen 4 bis 9 Mbit/s)
+brauchen für einen einzelnen Blob zu 2 MiB bis etwa 32 s, solange der Weg noch warmläuft; deshalb sind es jetzt standardmäßig
+25 s. LBRY-Apps geben nach etwa 30 s auf (aus dem LBRY-SDK erinnert, nicht geprüft); darum liegt die Obergrenze
+bei 40 s.
+
+### 2.6 Ablauf: LBRY-App holt einen Blob über die Brücke
+
+1. Der Seeder verbindet sich mit der ID der Brücke und sendet `HELLO vid1`, danach je Video `VID <sd> <head>` (an ältere Brücken `HAVE <Blob-Hashes>`; alle 30 Sekunden gleicht er seinen Ordner `blobs/` ab und meldet nur Neues, Entferntes mit `GONE`).
+2. Die Brücke trägt die Hashes in ihre Ankündigung im LBRY-DHT ein (`announceable()`), mit der eigenen IP.
+3. Eine LBRY-App sucht den Hash im DHT, findet die Brücken-IP und fragt sie per TCP-Blob-Protokoll an.
+4. Die Brücke sendet `GET <Blob-Hash>` an einen passenden Seeder, prüft die Antwort und reicht den Blob weiter.
+
+#### Durchleit-Modus (`onramp_keep` = 0, Standard)
+
+Die Brücke speichert die Blobs nicht, die sie für LBRY-Apps holt. Ein Stream wird als Folge von Blobs zu 2 MiB
+angefordert, deshalb **holt die Brücke voraus** in einen RAM-Puffer (`onramp_prefetch_mb`, Standard 256, höchstens 4096):
+bis zu 32 Blobs parallel, 60 s je Blob; Einträge im Puffer verfallen nach 5 Minuten; nachdem der Client getrennt hat,
+bedient die Brücke bis zu 90 s lang weiter, was schon angefragt war. Nichts wird auf die Platte geschrieben. Mit
+`onramp_keep` = 1 werden die Blobs stattdessen in einem Zwischenspeicher behalten (siehe 2.7, Punkt 6).
+
+Bei `WHO` fragt ein iroh-Knoten die Brücke direkt und bekommt Endpunkt-IDs. (Direktverbindungen zwischen Nodes stehen
+in 2.7.)
+
+### 2.7 Auffinden, Direktverbindung und Limits [im Test]
+
+Alle Erweiterungen sind **erweiternd**: Das Protokoll `lbry-node/bridge/0` bleibt unverändert, neue Dinge haben eigene Namen.
+
+1. **Rollen getrennt:** „Verzeichnis“ (`HAVE`, `GONE`, `WHO`) und „Onramp“ (`GET` für LBRY-Apps mit Tageslimit
+   und Bandbreitengrenze) werden einzeln eingeschaltet. Ein Verzeichnis ohne Onramp liefert nichts an LBRY-Apps aus.
+2. **Auffinden von Brücken:**
+   - Ankündigung im LBRY-DHT unter `SHA-384("lbry-node-bridge-v1")`, nach dem Muster des Reflector-Schlüssels.
+     Das DHT speichert nur die IP. Nur Brücken mit erkannter öffentlicher IP kündigen an (alle 20 Minuten).
+   - **Hello-Port** (TCP 5568, änderbar mit `LBRY_BRIDGE_HELLO_PORT`): Nach dem Verbinden schickt die Brücke eine Zeile
+     `LBRYBRIDGE 0 <ID> [adresse,adresse,...]` und schließt. `<ID>` ist die iroh-ID (64 Zeichen Hex), danach bis zu
+     8 andere bekannte Brücken (Peer-Austausch, eine Stufe). Der Hello-Port läuft nicht auf dem Blob-Port.
+     Die ID wird nicht geglaubt: Beim iroh-Verbindungsaufbau gehört der Schlüssel zur ID, eine falsche ID verbindet nie.
+     Nimmt die Brücke nur Eingeladene an, folgt die Zeile `ACCESS invited`. Seeder, die ihre Brücken selbst suchen, versuchen
+     es dort nicht. Ältere Nodes überlesen die Zeile.
+   - Zusätzlich `bridges.txt` (eine Adresse `ip[:port]` oder eine ID je Zeile, `#` für Kommentare) und die von Hand
+     eingetragene ID auf der Karte. Adressen aus `bridges.txt` dürfen privat sein, Adressen aus DHT und Austausch nie.
+3. **Mehrere Brücken je Seeder:** Ein Seeder hält bis zu 3 Verbindungen zu verschiedenen Brücken. Eine Verbindung gibt nach
+   5 Fehlversuchen in Folge auf, dann sucht der Seeder Ersatz. Ohne eingetragene ID sucht er alle selbst.
+4. **Direktverbindung:** Nur wenn der Betreiber „Direktverbindung erlauben“ gesetzt hat, nimmt der Seeder auf dem eigenen
+   ALPN `lbry-node/direct/0` `GET` und `PING` auch von anderen Nodes an (keine Registrierung, gleiches Tageslimit,
+   höchstens 600 Anfragen je Verbindung).
+   **Client:** Findet eine Node einen Blob bei keinem TCP-Peer (oder hat sie keine), fragt sie – nur mit der Einstellung
+   `direct_client` = 1, Standard aus – eine bekannte Brücke auf dem ALPN `lbry-node/dir/0` (nur `WHO` und `PING`, keine
+   Eintragung als Seeder, höchstens 60 Anfragen je Verbindung, nur wenn die Brücke „Verzeichnis“ ist). Die Brücke nennt bis
+   zu 8 Seeder-IDs. Der Client verbindet sich mit bis zu 3 davon auf `lbry-node/direct/0`, holt den Blob mit `GET`, prüft den
+   SHA-384 und speichert ihn. Die Brücke überträgt keine Daten. Misslingt es, merkt sich der Client den Hash 5 Minuten lang
+   und nimmt den gewohnten Weg. Der Client nutzt einen eigenen Zufallsschlüssel (nicht den der Brücke oder des Seeders).
+   Datenschutz: Der Seeder sieht die Adresse des Clients (bei Direktverbindung), deshalb ist die Funktion zweifach
+   freiwillig: der Seeder muss `offer_direct_ok` setzen, der Client `direct_client`.
+5. **Grenzen je Brücke:** höchste Zahl Seeder, höchste Zahl Blobs je Seeder, Bandbreite des Onramps gesamt und je
+   Seeder (kbit/s). Je Seeder lässt sich das einzeln überschreiben und ein Seeder sperren (`bridge_seeders.tsv`:
+   ID, Name, Obergrenze, kbit/s, gesperrt). Änderungen gelten nach höchstens 30 Sekunden, ohne Neustart.
+   Pro Client-IP begrenzt der Blob-Server schon heute (`peer_daily_gb`).
+6. **Zwischenspeicher des Onramps (nur mit `onramp_keep` = 1):** Blobs, die für LBRY-Apps geholt werden, bleiben
+   erhalten; sie laufen `onramp_cache_days` Tage (Standard 7, 0 = nie) nach der letzten Auslieferung ab, und zusammen
+   belegen sie höchstens `onramp_cache_gb` GB (Standard 20, 0 = unbegrenzt); dann fliegt der am längsten nicht genutzte
+   zuerst. Verzeichnis: `onramp_cache.tsv` (Hash, Größe, zuletzt genutzt), Aufräumen alle 10 Minuten. Nur Blobs darin werden
+   je gelöscht. Lädt der Nutzer einen Stream selbst, gehört er ihm und wird nicht mehr aufgeräumt.
+
+Noch offen: eigener Relay-Server, Claim mit Tag `lbrynode-bridge`.
+
+### 2.8 Versionen
+
+`lbry-node/bridge/0` ist die erste Version. Eine inkompatible Änderung bekommt einen neuen ALPN-Namen
+(`lbry-node/bridge/1`). Ein Node darf mehrere ALPNs anbieten.
+
+## 3. Streams: Format und Abspielen
+
+Das Datenformat eines LBRY-Streams und wie der Node ein Video abspielt, während es noch lädt. Quelle: `src/content/mkstream.rs`,
+`src/blobs/progressive.rs`, `src/ui.rs`.
+
+### 3.1 Das Format (kompatibel mit dem LBRY-SDK)
+
+Ein Stream ist eine Liste von **Blobs** plus ein kleiner **SD-Blob**, der ihn beschreibt.
+
+| Teil | Was es ist |
+|---|---|
+| Daten-Blob | Ein Stück der Datei, **verschlüsselt**, höchstens 2 MiB (2.097.152 Bytes). Der Blob-Hash ist der SHA-384 der verschlüsselten Bytes. |
+| Klargröße je Blob | Jeder Blob außer dem letzten enthält genau **2.097.151** Bytes der Originaldatei (AES-CBC mit PKCS7-Auffüllung füllt auf 2 MiB auf). |
+| Verschlüsselung | AES-128-CBC mit PKCS7-Auffüllung. Ein zufälliger 16-Byte-Schlüssel für den ganzen Stream, ein zufälliger IV je Blob. |
+| SD-Blob | JSON mit sortierten Schlüsseln (formatiert wie Pythons `json.dumps`): der Schlüssel, der Dateiname und je Daten-Blob Nummer, Hash, Länge und IV. Der letzte Eintrag hat keinen Hash und die Länge 0 (Endmarke). |
+| `sd_hash` | SHA-384 des SD-Blobs. Das ist der Hash, den man zum Laden eines Streams einfügt, und der, der im Claim veröffentlicht wird. |
+| `stream_hash` | Aus dem SD-Inhalt genau so berechnet wie im LBRY-SDK. |
+
+Weil der Schlüssel im SD-Blob steckt, kann jeder, der den SD-Blob und die Daten-Blobs hat, den Stream entschlüsseln. Die
+Verschlüsselung hindert einen Blob-Host nur daran, beiläufig zu lesen, was er speichert; sie ist kein Geheimnis zwischen
+Veröffentlicher und Zuschauern.
+
+**Die Kompatibilität ist getestet, nicht angenommen.** `mkstream.rs` baut Streams Byte für Byte wie
+`StreamDescriptor.create_stream` aus `lbry-sdk`; die Tests vergleichen mit Testvektoren, die das LBRY-SDK erzeugt hat
+(`mkstream_vectors.txt`; es gibt auch Vektoren für Kanäle, Veröffentlichen und Dateinamen-Bereinigung in `src/`). Ein von
+diesem Node veröffentlichter Stream hat also denselben `sd_hash`, den das LBRY-SDK für dieselbe Eingabe berechnen würde.
+
+### 3.2 Abspielen beim Laden
+
+Die UI spielt ein Video über den lokalen HTTP-Server des Nodes ab (`/file/<sd_hash>`), so wie ein Browser jede Datei
+abspielt, mit **Range-Anfragen**, damit das Springen funktioniert.
+
+Weil jeder Blob außer dem letzten dieselbe Klargröße hat (2.097.151 Bytes), lässt sich eine Position im Video einem Blob
+zuordnen, ohne die davor zu lesen:
+
+    Blob-Nummer = Position / 2.097.151
+    Versatz im Blob = Position % 2.097.151
+
+(`locate()` in `progressive.rs`.) So kann ein Zuschauer zu Minute 40 springen, und der Node holt nur diesen einen Blob.
+
+Schritte für eine Abspielanfrage (`serve_progressive` in `ui.rs`):
+
+1. Auf den SD-Blob warten (bis etwa 90 s). Ohne ihn ist über den Stream nichts bekannt.
+2. Die Gesamtgröße bestimmen. Der letzte Blob hat 1 bis 16 Bytes Auffüllung, also ist die Größe vor seinem Laden nur auf
+   15 Bytes genau bekannt: Der Node nimmt die Größe aus dem Claim, wenn sie passt, sonst die obere Grenze. Liegt der
+   letzte Blob auf der Platte, ist die Größe exakt.
+3. Den `Range`-Header lesen (`bytes=a-b`, `bytes=a-`, `bytes=-n`) und mit `206 Partial Content` und `Content-Range`
+   antworten, mit `200` ohne Range-Header oder mit `416`, wenn der Bereich unmöglich ist.
+4. Für jeden Blob im Bereich: warten, bis er da ist, seinen SHA-384 prüfen, entschlüsseln, den benötigten Teil senden.
+
+Ein kleiner Zwischenspeicher hält bis zu 4 entschlüsselte Blobs (etwa 8 MB) für 60 s, weil Player wiederholt nach dem
+letzten Blob fragen (um die Größe zu prüfen) und nach Nachbarn beim Springen.
+
+**Ladereihenfolge.** Der Node lädt zuerst den ersten Blob, dann den letzten (ein MP4 hat seinen Index meist am Ende und
+manche Player brauchen ihn vor dem Start), dann den Rest. Die aktuelle Abspielposition hat Vorrang vor der einfachen
+Reihenfolge. Der erste Blob läuft möglichst allein über die Leitung, damit die Wiedergabe früher beginnt; die übrigen
+Verbindungen stehen dann schon bereit. Dauert er länger als eine Sekunde und bremst dabei nicht die Leitung, sondern der
+Anbieter, laden die übrigen trotzdem los. Ein fertiger Stream lässt sich auch zu einer Datei in `export/` zusammensetzen und von dort ausliefern.
+
+### 3.3 Was Player tun und wir abfangen
+
+Das stammt aus Fehlern im Issue-Tracker des LBRY-SDK und ist durch Tests oder Code-Kommentare abgedeckt:
+
+- Safari fragt zuerst `bytes=0-1`; das Ende des Bereichs wird beachtet (`bytes=10-19` liefert genau das).
+- Dass ein Player eine Range-Anfrage abbricht, wenn der Nutzer springt, ist normal; der Node beendet diese Verbindung leise
+  (Schreib-Timeout 60 s, ein Schreibfehler beendet die Auslieferung).
+- Blobs werden einzeln gespeichert, nachdem ihr Hash geprüft wurde; ein Timeout hinterlässt also einen brauchbaren
+  Teil-Stream („unvollständig x von y“), und das Laden kann später weitergehen.
+
+### 3.4 Verglichen mit dem LBRY-Daemon
+
+- **Gleich:** Blob-Format, SD-Format, Hashes, Verschlüsselung, das Netzwerkprotokoll zum Holen von Blobs.
+- **Wahrscheinlich dieselbe Idee, hier nicht erneut geprüft:** Der LBRY-Daemon liefert Streams auch über HTTP mit
+  Range-Anfragen aus. Unsere Notizen behandeln es so, und unsere Korrekturen kamen aus seinen öffentlichen Fehlerberichten.
+- **Nicht geprüft:** die genaue Reihenfolge, in der der LBRY-Daemon die Blobs eines Streams holt. Die Ladereihenfolge aus
+  3.2 ist keine Aussage über `lbrynet`.
+- **Gemessen:** Der LBRY-Daemon, der einzelne Blobs nacheinander holte, brauchte etwa 1,4 bis 2,4 s je Blob für DHT-Suche
+  und Verbinden (abgeleitet, 24. Nov.); ein echter `lbrynet get`-Download wurde nicht gemessen (siehe Abschnitt 11,
+  „Nicht belegt“).
+
+## 4. Speichern und Ausliefern
+
+**Ein Ort für alle Blobs.** Nur `src/blobs/shelf.rs` weiß, wo ein Blob liegt. Er schreibt in eine Zwischendatei, prüft den Hash und benennt dann um.
+
+- Bis 1.000.000 Blobs liegen alle direkt in `blobs/`, danach kommen neue in 256 Unterordner (`blobs/00` bis `blobs/ff`, nach den ersten zwei
+  Zeichen des Hashes). Auf exFAT, FAT32 und NTFS über FUSE beginnt das ab 5.000. Die Schwelle ändert `LBRY_BLOB_ROOM`.
+- Grund: Ein einzelner ext4-Ordner mit gewöhnlichen Einstellungen nimmt bei rund 3,8 Millionen Blobs (etwa 8 TB) nichts mehr an. Verteilt passen
+  rechnerisch rund 2.000 TB auf eine Platte.
+- Vorhandenes zieht nicht um, gelesen wird an beiden Orten. Nimmt ein Ordner früher keine Datei mehr an, verteilt der Node von selbst.
+
+**Blob-Index** (`blob_index_min`, ab 50.000 Blobs). Er merkt sich, was im Ordner liegt: etwa 20 Byte je Blob, gespeichert auch auf der Platte. Der
+Ordner bleibt maßgeblich, alle 6 Stunden baut der Node den Index daraus neu auf.
+
+**Ausliefern.** Geprüfte Blobs gehen unter Linux mit `sendfile` von der Platte ins Netz, ohne Umweg über den Arbeitsspeicher
+(`src/net/deliver.rs`). Den Inhalt prüft der Node beim ersten Mal und dann einmal in der Woche. Ist er beschädigt, bricht die Verbindung vor dem
+letzten Stück ab, und der Blob gilt als nicht vorhanden. Als Sendeverfahren nutzt er unter Linux BBR für TCP und BBR3 für iroh. Zurück auf das
+ältere Verfahren geht es mit `LBRY_TCP_CC=cubic` und `LBRY_QUIC_CC=cubic`.
+
+**Grenzen beim Ausliefern:** 30 Sekunden ohne Fortschritt beenden eine Verbindung. Je Gegenstelle gilt das Tageslimit `peer_daily_gb`. Die Zahl der
+Verbindungen richtet sich nach dem freien Arbeitsspeicher, höchstens 4096.
+
+**Bestandsprüfung** (`scrub_days`, 90 Tage je Durchgang). Ein Schaden gilt erst nach dem zweiten Lesen. Die alte Datei bleibt liegen, bis ein
+geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prüfung an, denn das spricht für ein sterbendes Laufwerk.
+
+## 5. Ankündigen und Suchen im DHT
+
+- **Was angekündigt wird:** je vollständigem Video der SD-Blob und der erste Blob, erneuert alle 12 Stunden. Einträge verfallen nach 24.
+- **Gesammelt:** Warten mindestens 500 Einträge, rechnet der Node die 8 nächsten Nodes je Eintrag selbst aus und trägt dort direkt ein, mit
+  höchstens 8 Anfragen je Sekunde und Node. Eine Gegenprobe entscheidet, ob es dabei bleibt oder einzeln weitergeht.
+- **Direkte Suche:** Der Node führt eine Liste aller erreichbaren DHT-Nodes (`dht_nodes.txt`), erneuert alle 6 Stunden, auf dem Handy höchstens
+  einmal am Tag. Damit fragt er die nächsten Nodes zu einem Video gleichzeitig. Fehlt die Liste, sucht er auf dem gewöhnlichen Weg.
+- **Eigene Treffpunkte** im selben DHT, jeweils ein fester Schlüssel: `SHA-384("lbry-node-bridge-v1")` für Brücken,
+  `SHA-384("lbry-node-reflector-v1")` für Reflectoren, `SHA-384("lbry-feed-nodes-v1")` für den Feed und einer je halbem Tag für den Zensus.
+  Andere LBRY-Programme sehen darin nur Ankündigungen für Hashes, die sie nicht kennen.
+- **iroh-Adresse** (`iroh_dht`): ein Eintrag je Node, alle 6 Stunden. Er ist nicht signiert, iroh prüft die ID beim Verbinden.
+
+## 6. Wallet-Server
+
+Suche, Kanäle und Guthaben kommen von einem Hub. Zwei sind eingetragen. Der Node hält nach weiteren Ausschau (`src/net/hubfind.rs`):
+
+- **Wo:** bei den Adressen aus der LBRY-Software, bei allem, was ein Hub mit `server.peers.subscribe` nennt (das trägt sein Betreiber von Hand ein), und
+  mit je einem UDP-Paket bei Nodes, die gerade im DHT oder in der eigenen Blockchain leben. Handy und Anonym-Modus lassen die UDP-Pakete weg.
+- **Wann:** einmal am Tag, auf dem Handy einmal in der Woche. Antwortet kein Server, sofort.
+- **Prüfung:** richtige Kette, letzter Block jünger als 6 Stunden, und die Suche muss einen Treffer liefern, dessen Transaktion stimmt. Adressen im
+  Heimnetz werden nie angesprochen. Die Liste steht in `hubs_found.tsv`, `GET /api/hubs` zeigt sie.
+- **Einsatz:** nur, wenn keiner der eingetragenen antwortet. Sind sie wieder da, geht es dort weiter. Schweigt ein Server, versucht es nach
+  1,5 Sekunden der nächste nebenher.
+
+Der Node vertraut dem Hub nicht blind: Block-Header und Transaktionen rechnet er selbst nach (SPV). Die Signatur von Kanal-Einträgen prüft er ebenfalls,
+weist ungültige aber erst mit `LBRY_SIG_ENFORCE=1` ab. Einen eigenen Suchindex gibt es noch nicht.
+
+## 7. Feed und Livestreams
+
+**[im Test]** Beides läuft über eigene iroh-Protokolle und ändert am LBRY-Netz nichts.
+
+### Feed
+
+- **Themen** in iroh-gossip: `sha256("lbry-feed-v1/" + Schlüssel)`. Der Schlüssel ist die Claim-ID eines Kanals, `v:<claim>` für die Diskussion unter einem
+  Video oder `l:<session>` für den Raum eines Livestreams.
+- **Beiträge** sind mit dem Schlüssel des Kanals signiert und werden vor der Annahme geprüft. Arten: `post`, `reply`, `like`, `repost`, `quote`, `del`. Text
+  höchstens 1.000 Zeichen. Bilder verkleinert der Browser auf 1.280 Pixel, der Aufnahmeort fällt dabei weg.
+- **Einstieg ohne festen Server** (`src/social/feed_meet.rs`): Erreichbare Nodes tragen sich alle 6 Stunden im DHT unter `sha384("lbry-feed-nodes-v1")` ein.
+  Über `lbry-feed-meet/1` fragt ein Node je Thema drei von ihnen (`T <sha256 des Themas>`) und bekommt höchstens 8 Feed-IDs. Der Einstieg merkt sich den
+  Fragenden 2,5 Stunden, so finden sich auch zwei Nodes hinter Routern.
+- **Was andere sehen:** Im DHT steht nur, dass unter einer IP der Feed läuft. Die gefragten Einstiege sehen, nach welchen Themen ein Node fragt, und könnten so
+  Folger eines Kanals erkennen. Nachbarn im Schwarm sehen die IP-Adresse.
+- **Kein Archiv.** Gossip speichert nichts. Ein Node zeigt, was er empfangen hat oder was andere noch haben.
+
+### Livestreams
+
+- Der Browser liefert Stücke von 2 Sekunden (höchstens 2 MB). Der Node signiert jedes mit einem Sitzungsschlüssel, den der Kanal beglaubigt.
+- Zuschauer holen sie über `lbry-live/1` (`INFO`, `SEG`): so viele wie `live_direct` direkt beim Sender, die übrigen bei Zuschauern, die weitergeben
+  (`live_relay`), höchstens 3 Ebenen tief. Freie Plätze melden sie im Raum des Streams. Eine falsche Signatur sperrt einen Weitergeber 5 Minuten.
+- Mit `live_helper` gibt ein Node bis zu 3 fremde Streams weiter, auch wenn dort niemand zuschaut.
+- `lbry-speed/1` misst die Leitung gegen einen anderen Node (bis 12 MB).
+- **Reichweite, nur simuliert** (70 % Handys, 29 % PCs, Sender mit 100 Mbit/s): etwa 150 Zuschauer bei 2 Mbit/s, 400 bei 1 Mbit/s und 770 bei
+  0,5 Mbit/s. In einem echten Schwarm gemessen ist das nicht.
+
+### Datensätze für KI
+
+`GET /api/ai/export?fmt=text|pairs&limit=N` liefert JSON-Zeilen, `GET /api/ai/search?q=…` sucht darin, `GET /api/ai/channels` nennt die Kanäle. Enthalten sind nur
+Feed-Texte von Kanälen, deren neuester Beitrag dazu mit `#kiok` beginnt. `#kinein` nimmt die Freigabe zurück.
+
+## 8. Einträge für Software
+
+**[im Test]** Die Angaben stehen als lesbarer Block am Ende der Beschreibung. Am Blockchain-Format ändert sich nichts, andere LBRY-Apps zeigen ihn als Text.
+Jede App darf das Format benutzen.
+
+```
+--- Release ---
+Project: My Tool
+Version: 1.2.0
+OS: Linux
+CPU: ARM64
+SHA-256: 9f2c…
+Source: https://github.com/me/my-tool
+Changes:
+- faster start
+- fixed crash
+```
+
+- Der Block beginnt mit einer eigenen Zeile `--- Release ---`, es zählt der letzte. `Project` und `Version` sind Pflicht. Reihenfolge und
+  Groß-/Kleinschreibung sind egal, `Changes:` steht zuletzt. Beschreibung und Block haben zusammen höchstens 1500 Zeichen.
+- **Zusammengehören:** Jede Datei ist ein eigener Eintrag im selben Kanal. Gleicher Projektname heißt gleiches Projekt.
+- **README:** `Type: README` statt `Version`, die Datei ist gewöhnliches Markdown. Es zählt der neueste Eintrag. Eingefügte Bilder stehen als `data:`-Adresse am
+  Ende der Datei.
+- **Quellcode:** `Type: Source` und `Commit: …`, die Datei ist ein Git-Bundle (Fassung 2) mit dem ganzen Verlauf. Der Node liefert es unter
+  `http://<node>/git/<kanal>/<projekt>` für `git clone` aus. Ohne unseren Node: Datei laden, dann `git clone datei.bundle ordner`. Flache Klone und `git push`
+  gehen nicht, Untermodule und Git-LFS sind nicht enthalten.
+- **Zurückziehen:** `Status: withdrawn` und `Reason: …`. **Spiegel:** `Mirror: yes`.
+- **Quelle bestätigen:** `Source:` ist eine Angabe des Kanals. Liegt im GitHub-Projekt eine Datei `lbry-channel.txt` mit der Claim-ID des Kanals, zeigt der Node
+  **Quelle bestätigt**.
+- **Selbst geprüft:** Andere Kanäle bestätigen im Feed dieselbe Datei, mit den Zeilen `Check: same-as-developer` oder `Check: built-from-source` und
+  `SHA-256: …`. Das sind Angaben, kein Beweis.
+- **Diskussion:** Feed-Beiträge zum ältesten Eintrag des Projekts. Die erste Zeile ist der Titel, dann `Topic: bug`, `idea` oder `question`. Antworten nennen
+  `Re: <Beitrags-ID>`, `Topic: closed` schließt ein Thema.
+- **Ältere Software** ohne Block erkennt der Node am Dateinamen, zum Beispiel `OBS-Studio-29.1.3-x64.exe`.
+
+**Echtheit.** Jeder LBRY-Eintrag enthält die SHA-384 der ganzen Datei und ist vom Kanal unterschrieben. Der Node setzt die Datei zusammen, vergleicht die Summe und
+prüft die Unterschrift.
+
+**Viele Dateien mit einer Tabelle** (CSV im Ordner, Komma oder Semikolon): `datei,titel,beschreibung,schlagworte,sprache,lizenz,datum`, oder englisch
+`file,title,description,tags,language,license,date`.
+
+## 9. Zensus
+
+**[im Test]** Ein kleines, freiwilliges Protokoll: Nodes melden, wie viel sie halten, und jeder kann das ganze Netz auswerten. Jeder Node oder Client im LBRY-DHT
+kann es einbauen, zum Beispiel in Go. Quelle: `src/stats/census.rs`.
+
+Ohne Zensus weiß niemand, wie viel wo gespeichert ist. Streams verteilen sich gleichmäßig auf 4096 Bereiche, jeder Node
+meldet, wie viele vollständige Streams er je Bereich hält, und die Summe zeigt, welche Bereiche wenige oder keine Halter
+haben. Das ist die Grundlage, um zu entscheiden, was als Nächstes geholt wird. Es ersetzt keine Prüfung: Die Zahlen sind
+selbst gemeldet.
+
+### 9.1 Bereiche
+
+Der Bereich eines Streams ergibt sich aus den ersten drei Hex-Zeichen seines **SD-Hashs**, als Zahl gelesen: `000` ist 0,
+`fff` ist 4095. Niemand vergibt Bereiche. SD-Hashes sind gleichmäßig verteilt, jeder Bereich hält also etwa 1/4096 aller
+Streams. Beim Stand der Chain vom 28. November 2026 (43,3 Millionen Streams, etwa 9,4 PB) sind das etwa 10.580 Streams und
+etwa 2,3 TB je Bereich.
+
+### 9.2 Der Bericht
+
+Reiner Text, UTF-8, höchstens 64 KiB, je Zeile ein `key=value` nach einer ersten Zeile `lbry-census 1`:
+
+```
+lbry-census 1
+ver=lbry-oxide-0.7.4
+at=1796375100
+up=86400
+streams=300
+complete=280
+blobs=9000
+bytes=190000000000
+limit_gb=400
+cover=<8192 Hex-Zeichen>
+```
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.4`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
+| `at` | Zeitpunkt der Messung, Sekunden seit 1970 |
+| `up` | Laufzeit in Sekunden |
+| `streams` | Bekannte Streams (vollständig oder nicht) |
+| `complete` | Vollständig gehaltene Streams, also `complete <= streams` |
+| `blobs` | Gespeicherte Blobs |
+| `bytes` | Gespeicherte Bytes |
+| `limit_gb` | Speichergrenze in GB (0 = keine) |
+| `cover` | 4096 Bytes als 8192 Hex-Zeichen in Kleinbuchstaben. Byte *i* ist die Zahl der **vollständigen** Streams, deren SD-Hash mit den drei Hex-Zeichen von *i* beginnt, gedeckelt bei 255 |
+
+Unbekannte Schlüssel müssen ignoriert werden. Ein Bericht ohne gültiges `cover` aus genau 8192 Zeichen wird abgelehnt.
+
+**Der Bericht enthält keine Hashes, Titel, Namen oder Dateien.** Aus der Karte lässt sich kein einzelner Stream ablesen.
+
+### 9.3 Ankündigen im DHT
+
+Zweimal am Tag gibt es einen neuen Treffpunkt-Schlüssel. Der halbe Tag ist das UTC-Datum und der Stundenblock, `T00` von
+00:00 bis 11:59 und `T12` von 12:00 bis 23:59:
+
+```
+slot = "2026-12-04T12"
+key  = SHA-384( "lbry-node-census-v1:" + slot )        (48 Bytes, wie ein Blob-Hash)
+```
+
+Ein Node kündigt diesen Schlüssel an wie jeden Blob-Hash (Eintrag mit seinem TCP-Blob-Port). Ankündigungen verfallen,
+also etwa stündlich wiederholen. Andere Clients sehen eine Ankündigung für einen Hash, den sie nicht kennen, und ignorieren
+sie.
+
+Testwert: `SHA-384("lbry-node-census-v1:2026-12-04T12")` =
+`243f3c9adcb6f060acec91877c568bfd89aaf02295d51ec6540e8fdfec03a437f335cd6c022f3f825641e7cb74f1f66e`
+
+### 9.4 Einen Bericht abholen
+
+Den Node auf seinem normalen Blob-Port nach einem festen Pseudo-Hash fragen, mit der normalen Einzel-Blob-Anfrage:
+
+```
+pseudo = SHA-384( "lbry-node-census-stats-v1" )
+       = c21d675a7ae4bdb7d1e8ee07d0610bf7f890ae505b4b3d47070beefa794f213505454f3b727fd81d6a66f0524beb7dca
+```
+
+Der Node antwortet im Rahmen einer Blob-Antwort: eine JSON-Zeile mit `incoming_blob` (`blob_hash` = der Pseudo-Hash,
+`length` = Größe des Berichts), direkt gefolgt von so vielen Bytes, dem Bericht. Kein Zeilenumbruch dazwischen. Ein Node,
+der nicht teilnimmt oder ablehnt, antwortet wie bei einem unbekannten Blob (`"error": "blob not found"`). Der Pseudo-Hash
+ist kein echter Blob und zählt in der Statistik nie als ausgelieferter Blob. Die genauen Rahmen stehen in `blobex.rs`.
+
+Grenzen, die der Referenz-Node anwendet: höchstens 12 Anfragen je IP und Stunde (weitere werden als unbekannt
+beantwortet), Bericht 60 Sekunden zwischengespeichert.
+
+### 9.5 Auswerten
+
+1. Die Schlüssel des aktuellen und des vorigen halben Tages berechnen.
+2. Für beide Schlüssel Peers im DHT suchen (iterieren, alle Seiten lesen), private und Loopback-Adressen verwerfen.
+3. Jeden Peer nach seinem Bericht fragen (einige parallele Verbindungen, höchstens 60 Sekunden je Peer), lesen, ungültige
+   verwerfen.
+4. Summieren: je Bereich die Zahl der Nodes mit `cover[i] > 0` und die Summe der Zählwerte; je Node die Kennzahlen.
+
+Das Referenzwerkzeug: `lbry-oxide --census census.json` schreibt die Zusammenfassung und `census.json.shards.tsv`; aus
+einem leeren Ordner starten (sonst wird die Node-ID-Datei eines laufenden Nodes mitbenutzt). Es nutzt UDP-Port 5599 und
+kündigt nicht an.
+
+### 9.6 Datenschutz und der Schalter
+
+- Wer auswertet, sieht je Node: IP und Port (im DHT ohnehin öffentlich), Zahl der Streams und Blobs, Bytes, Grenze,
+  Laufzeit, Version und die Karte der Zählwerte je Bereich.
+- Die Teilnahme muss **abschaltbar** sein. Der Referenz-Node hat die Einstellung `census_public` (Standard an). Aus heißt:
+  keine Ankündigung, und jede Anfrage wird als unbekannt beantwortet.
+- Die Zahlen werden nicht geprüft. Jeder kann falsche Werte melden. Stichproben (einen Node nach einem zufälligen Hash aus
+  einem von ihm gemeldeten Bereich fragen) sind geplant, nicht gebaut.
+
+### 9.7 Minimale Checkliste für Clients
+
+- [ ] Vollständige Streams je Bereich zählen, den Berichtstext bauen.
+- [ ] Jeden halben Tag den Schlüssel berechnen, mit dem Blob-Port ankündigen, stündlich wiederholen.
+- [ ] Im Blob-Server: Anfrage nach dem Pseudo-Hash liefert den Bericht (mit Ratenbegrenzung, abschaltbar).
+- [ ] Optional: die Auswertung aus Abschnitt 5.
+- [ ] Gegen die beiden Testwerte oben prüfen.
+
+## 10. Einstellungen, Variablen und Dateien
+
+Einstellungen stehen in `node_settings.tsv`. Vorrang: **Einstellung, dann Umgebungsvariable, dann Standard.** Ein
+leerer Wert setzt auf den Standard zurück. Alles wird beim Speichern geprüft; Wallet-Geheimnisse stehen nicht darin.
+
+**Wallet und Handel**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `pay_limit_lbc` | 50 | Höchstbetrag in LBC je Zahlung (1 bis 10.000.000). Einstellungen → Wallet |
+| `lock_min` | 0 | Minuten, nach denen sich das Wallet sperrt, `0` = nie (höchstens 240) |
+| `hubs` | a-hub1.odysee.com:50001, hub.lbry.grin.io:50001 | Wallet-Server, bis zu 6, durch Komma getrennt |
+| `hubs_auto` | leer | Ersatz-Server selbst suchen: `1` an, `0` aus. Leer = an, außer bei eigener Liste in `hubs` |
+| `comment_url` | https://comments.odysee.com/api/v2 | Kommentarserver |
+| `kdf_max_lbc` | 0 | Höchstmenge LBC je Handels-Order, `0` = keine Grenze (siehe [HANDBUCH.md](HANDBUCH.md#7-lbc-handeln)) |
+| `market_gossip` | 1 | Markt-Ankündigungen lesen und senden (braucht den Feed, siehe [HANDBUCH.md](HANDBUCH.md#7-lbc-handeln)) |
+
+**KI-Agenten (siehe [HANDBUCH.md](HANDBUCH.md#8-ki-agenten))**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `agent_on` | 0 | 1 = Zugang für KI-Agenten einschalten |
+| `agent_budget` | 0 | Tagesbudget in LBC für Schlüssel mit dem Recht „Betreiber“, `0` = keine Grenze |
+
+**Node, Speicher und Netz**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `app_name` | LBRY Oxide | Name in der Oberfläche |
+| `node_on` | 1 | 0 = Node pausieren: nichts ankündigen, keine eingehenden Verbindungen |
+| `viewer_mode` | 0 | 1 = nur zuschauen, nichts anbieten (wirkt nach Neustart) |
+| `viewer_keep_min` | 360 | Zuschauer-Modus: Minuten, nach denen ein nicht mehr benutztes Video gelöscht wird |
+| `evict_oldest` | 0 | 1 = älteste Videos automatisch löschen, wenn das Speicherlimit erreicht ist |
+| `rescue_gb` | 0 | Seltenes sichern: Anteil in GB, 0 = aus |
+| `rescue_day_gb` | 20 | Seltenes sichern: höchstens so viel am Tag |
+| `rescue_max` | 2 | Seltenes sichern: nur, wenn höchstens so viele andere Nodes es anbieten |
+| `rescue_src` | subs | Seltenes sichern: Quellen `subs`, `list`, `top` |
+| `scrub_days` | 90 | Bestandsprüfung: Tage je Durchgang (7 bis 365), 0 = aus; auf Android 0 |
+| `export_gb` | 2 | Größe des Ordners `export/` in GB, `0` = unbegrenzt |
+| `blob_index_min` | 50000 | Ab so vielen Blobs wird der Blob-Index aufgebaut (Umgebungsvariable `LBRY_BLOB_INDEX_MIN`) |
+| `peer_daily_gb` | 4 | Wie viel ein einzelner Peer (eine IP) pro Tag holen darf, danach abgewiesen. `0` = unbegrenzt |
+| `max_sessions` | 0 | Wie viele Verbindungen von anderen der Node zur selben Zeit annimmt. `0` = automatisch nach freiem Arbeitsspeicher, höchstens 4096 |
+| `mobile_data` | 0 | Nur Android-App: Im Mobilnetz auch von selbst laden (neue Abo-Videos, seltene Inhalte). Setzt die Stufe „Performance“ unter Einstellungen → Handy & Akku auf 1 |
+| `portmap` | 1 | 1 = Ports am Router automatisch freigeben (UPnP, NAT-PMP) |
+| `iroh_udp_port` | 7843 | Fester UDP-Port für iroh, `0` = zufällig (wirkt nach Neustart) |
+| `iroh_dht` | 1 | 1 = iroh-Adresse (öffentliche IP und iroh-UDP-Port) im LBRY-DHT ankündigen und andere Nodes dort suchen; 0 = aus. Ein Eintrag je Node (nicht je Blob), alle 6 Stunden erneuert; Suchen werden 5 bis 10 Minuten zwischengespeichert. Im Anonym-Modus immer aus. Die Einträge sind nicht signiert; iroh prüft die ID beim Verbinden. Eine gefundene Adresse bringt allein noch nicht durch NAT: sind beide Seiten hinter NAT, braucht es weiterhin einen Relay |
+| `census_public` | 1 | 1 = am Zensus der Nodes teilnehmen (melden und Kennzahlen geben), 0 = aus |
+| `views_public` | 0 | 1 = deine Aufrufzahlen öffentlich zeigen |
+| `anon_mode` | 0 | Anonym-Modus (Tor), wirkt nach einem Neustart (auch `LBRY_ANON=1`). Siehe [HANDBUCH.md](HANDBUCH.md#12-datenschutz-und-sicherheit) |
+| `anon_socks` | 127.0.0.1:9050 | SOCKS5-Adresse von Tor (auch `LBRY_ANON_SOCKS`) |
+
+**Veröffentlichen und Reflector**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `upload_part_gb` | 20 | Größe eines Teils, wenn eine große Datei geteilt wird (GB) |
+| `upload_max_gb` | 200 | Größte Datei, die der Node zum Hochladen annimmt (GB) |
+| `reflector_upstream` | reflector.lbry.com:5566 | Reflector, zu dem hochgeladen wird |
+| `reflector_public` | leer | Öffentliche Adresse des eigenen Reflectors |
+| `reflector_auto` | 1 | Gefundene Reflectors automatisch übernehmen |
+
+**Seeder**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `offer_seed` | leer | 1 = Seeder: Videos abgeben, direkt oder über eine Brücke |
+| `seed_way` | leer | `auto` = direkt, wenn von außen erreichbar, sonst über eine Brücke. `bridge` = immer über eine Brücke. Leer = `auto`; mit fester `bridge_id` = `bridge` |
+| `bridge_id` | leer | Feste Brücke (64 Zeichen, auch `ID@IP:PORT`). Leer = Brücken selbst suchen |
+| `seed_mb_day` | 2048 | Höchstens so viele MB pro Tag abgeben, `0` = unbegrenzt. Ein eigener Wert gilt auf beiden Wegen, die Vorgabe nur über eine Brücke |
+| `seed_scope` | angeboten | Was gemeldet wird: `angeboten`, `uploads` oder `alles` |
+| `offer_direct_ok` | 0 | 1 = andere Nodes dürfen sich direkt verbinden (sie sehen dann deine Adresse) |
+| `direct_client` | 0 | 1 = Videos direkt beim Seeder holen statt über die Brücke |
+| `direct_first` | 0 | Testmodus, nur mit `direct_client`: Blöcke werden zuerst direkt bei den Seedern geholt, die auf „Wer hat das noch?“ geantwortet haben (eine Verbindung je Seeder, ohne Brücke); was fehlt, kommt über die üblichen Wege. Diese Blöcke erscheinen in der Quellenbox am Player als „direkt“. |
+
+**Brücke**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `offer_dir` | leer | 1 = Verzeichnis: sagt anderen Nodes, welcher Seeder etwas hat |
+| `offer_onramp` | leer | 1 = Onramp: LBRY-Apps bedienen |
+| `bridge_access` | open | `open` = jeder Seeder, `invited` = nur Eingeladene. Beim Einschalten in der Oberfläche ist „Nur Eingeladene“ vorausgewählt |
+| `bridge_max_seeders` | 256 | Höchstens so viele Seeder gleichzeitig |
+| `bridge_cap_hashes` | 1000000 | Einträge je Seeder. Ein Video braucht 2, ältere Seeder brauchen einen je Blob |
+| `bridge_seeder_timeout` | 25 | Sekunden, die die Brücke je Blob auf einen Seeder wartet (5 bis 40) |
+| `bridge_bw_kbit` | 0 | Bandbreite für alle Abrufe zusammen in kbit/s, `0` = frei |
+| `bridge_seed_bw_kbit` | 0 | Bandbreite je Seeder in kbit/s, `0` = frei |
+| `bridge_bw_pct` | 0 | Stattdessen Anteil der gemessenen Leitung in Prozent, `0` = aus |
+| `bridge_seed_bw_pct` | 0 | Stattdessen Anteil der gemessenen Geschwindigkeit je Seeder, `0` = aus |
+| `bridge_log_days` | 365 | Tage, die das Protokoll (IP-Adressen, Datenmengen) bleibt (1 bis 1095) |
+| `onramp_mb_day` | 20480 | Höchstens so viele MB pro Tag an LBRY-Apps, `0` = unbegrenzt |
+| `onramp_keep` | 0 | 0 = durchreichen (nur RAM), 1 = Blobs auf der Platte behalten |
+| `onramp_prefetch` | 4 | So viele Blobs im Voraus holen (0 bis 16) |
+| `onramp_prefetch_mb` | 256 | RAM-Puffer beim Durchreichen in MB (höchstens 4096) |
+| `onramp_cache_days` | 7 | Bei `onramp_keep` = 1: Tage bis zum Löschen, `0` = nie |
+| `onramp_cache_gb` | 20 | Bei `onramp_keep` = 1: Platz in GB, `0` = keine Grenze |
+| `bridge_mode` | off | Ältere Schreibweise der Rolle: `off`, `seed` oder `serve`. Die `offer_*`-Schalter gehen vor |
+
+**Feed und Livestreams (siehe [HANDBUCH.md](HANDBUCH.md#6-feed-und-livestreams))**
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `feed` | 0 | 1 = Feed einschalten |
+| `feed_peers` | leer | Feste Kontakte für den Feed (Node-IDs, höchstens 8) |
+| `feed_follow` | leer | Kanäle, denen du im Feed folgst (höchstens 100) |
+| `mod_follow` | leer | Moderator-Kanäle, deren Sperrlisten gelten (höchstens 20) |
+| `live_direct` | 5 | Beim Senden: so viele Zuschauer holen direkt bei dir (1 bis 100) |
+| `live_relay` | 2 | Beim Zuschauen: an so viele gibst du weiter (0 bis 50) |
+| `live_helper` | 0 | Helfer-Modus: so viele fremde Streams weitergeben (0 bis 3) |
+| `live_unknown` | 0 | 1 = auch Streams unbekannter Kanäle zeigen |
+| `up_share` | 60 | Anteil deiner Upload-Leitung für Streams in Prozent (10 bis 95) |
+| `up_auto` | 0 | 1 = Plätze der Messung folgen lassen |
+| `up_manual` | 0 | Upload von Hand in Mbit/s, `0` = Messwert nehmen |
+| `speed_serve` | 1 | 1 = anderen Nodes bei der Leitungsmessung helfen |
+| `speed_peer` | leer | Fester Messpartner (Node-ID) |
+
+Der Node füllt `up_measured`, `up_ts`, `line_up_kbit`, `line_down_kbit` und `line_at` selbst mit Messwerten.
+
+Wichtige Umgebungsvariablen:
+
+| Variable | Wirkung |
+|---|---|
+| `LBRY_UI_PORT` | Port der Oberfläche (Standard 5580, nur lokal erreichbar) |
+| `LBRY_REFLECTOR_PORT` | Port des Reflectors (Standard 5566) |
+| `LBRY_PUBLIC_IP` | Eigene öffentliche IPv4, wenn die Erkennung nicht klappt |
+| `LBRY_DHT_ANNOUNCE=0` | Nicht im DHT ankündigen. `1` = immer ankündigen, auch wenn die Prüfung sagt, dass niemand durchkommt |
+| `LBRY_REACH` | `yes` oder `no`: übersteuert die Prüfung, ob der Node von außen erreichbar ist |
+| `LBRY_BRIDGE` | `serve` oder `seed:<ID>` |
+| `LBRY_SEED_MB_DAY` | Tageslimit des Seeders, wenn keine Einstellung gesetzt ist |
+| `LBRY_SETTINGS_FILE` | Anderer Pfad für `node_settings.tsv` |
+| `LBRY_HUBS`, `LBRY_COMMENT_URL`, `LBRY_REFLECTOR_UPSTREAM` | Vorgabewerte für Hubs, Kommentare, Reflector |
+| `LBRY_TCP_CC` | Sendeverfahren am Blob-Port unter Linux, Standard `bbr`. Leer = das des Systems |
+| `LBRY_BLOB_ROOM` | Ab so vielen Blobs im Ordner `blobs` kommen neue in Unterordner (Standard 1.000.000, auf exFAT/FAT32 5.000) |
+| `LBRY_QUIC_CC` | `cubic` nimmt für iroh-Verbindungen (Brücke, Feed, Live) wieder das ältere Sendeverfahren statt BBR |
+
+Weitere Variablen (`LBRY_DHT_*`, `LBRY_IP_DAILY_MB`, `LBRY_UPLOAD_MAX_GB` u. a.) steuern Feinheiten des DHT und der
+Grenzen; sie stehen im Quelltext neben dem jeweiligen Code.
+
+### Dateien
+
+Im Arbeitsordner des Nodes liegen unter anderem:
+
+| Datei | Inhalt |
+|---|---|
+| `blobs/` | Die Daten selbst, eine Datei je Blob; bei sehr vielen Blobs zusätzlich in den Unterordnern `00` bis `ff` |
+| `node_settings.tsv` | Einstellungen |
+| `node_config.json` | Konfiguration des Nodes, z. B. Reflector-Größe und ob er sichtbar ist |
+| `dht_seeds.txt` | Startadressen für das DHT (`IP:Port`, eine pro Zeile) |
+| `dht_nodes.txt` | Liste aller erreichbaren DHT-Nodes für die direkte Suche (legt der Node selbst an) |
+| `hubs_found.tsv` | Selbst gefundene Wallet-Server (legt der Node an) |
+| `bridge_key.bin` | **Geheimer Schlüssel der Brücke/des Seeders.** Sichern, nicht teilen. Verloren = neue ID |
+| `bridge_id.txt` | Öffentliche ID dazu (zum Weitergeben) |
+| `bridge_banned.txt` | Gesperrte Endpunkt-IDs |
+
+Das Wallet wird mit einem Passwort verschlüsselt gespeichert. Lege nur Kleingeld darauf; die Wörter werden auf dem
+Gerät erzeugt, auf dem der Node läuft.
+
+## 11. Messungen
+
+Alle Zahlen sind gemessen, sofern nicht anders vermerkt. Es sind einzelne Aufbauten, also Hinweise und keine Benchmarks.
+
+### Im echten Netz
+
+| Was | Ergebnis |
+|---|---|
+| Seeder hinter Router (PC an DS-Lite, Handy im Mobilfunk) beliefert LBRY-Apps über eine Brücke | Testclient und der echte LBRY-Daemon bekamen richtige Blobs, SHA-384 stimmte jedes Mal |
+| Durchreichen von 100,7 MB (49 Blobs), November | PC im WLAN 21 s (37,6 Mbit/s), Handy im Mobilfunk 94 s (8,6 Mbit/s) |
+| Handy zur Brücke, 20 MB | 20,93 MB direkt über IPv6, nichts über ein Relay |
+| Gesammelt ankündigen, 22. Dezember | 5.016 von 5.016 Einträgen bei 155 Nodes in 96 s, 10 von 10 Stichproben von außen gefunden. Einzeln: 965 Einträge in 49 Minuten |
+
+Die Grenze auf dem Handy-Weg war der Upload des Handys, nicht iroh und nicht die Brücke.
+
+### Gegen den LBRY-Daemon (25. Dezember)
+
+In einer Testumgebung mit 2 Kernen und nachgebildeten Leitungen. Gegenüber stand der Blob-Server aus lbry-sdk 0.113.0.
+
+| Ausliefern | LBRY-Daemon | LBRY Oxide |
+|---|---|---|
+| Antwort nach einer Ruhepause | 0,90 ms | 0,62 ms |
+| Antwort auf einer neuen Verbindung | 0,14 ms | 0,09 ms |
+| 2 MB, erste Abgabe eines Blobs (wir prüfen dabei den Inhalt) | 1,8 ms | 4,4 ms |
+| 2 MB, danach | 1,5 ms | 1,6 ms |
+| 16 Lader gleichzeitig | 8,0 bis 8,5 ms | 1,3 bis 1,7 ms |
+| 48 Lader gleichzeitig | 29 bis 30 ms | 5,3 bis 6,2 ms |
+| Rechenzeit je ausgeliefertem GB | 115 bis 129 ms | 109 bis 117 ms |
+| Arbeitsspeicher bei 300 langsamen Ladern | 75 MB (nur sein Blob-Server) | 23 bis 26 MB (Node ohne Inhalte) |
+
+| Leitung | mit CUBIC (Standard unter Linux) | mit BBR (LBRY Oxide) |
+|---|---|---|
+| 300 Mbit/s, 30 ms, ohne Verlust | 180 Mbit/s | 186 Mbit/s |
+| 300 Mbit/s, 30 ms, 0,1 % Verlust | 19 bis 28 Mbit/s | 165 Mbit/s |
+| 1 Gbit/s, ohne Verlust | 412 Mbit/s | 397 Mbit/s |
+| Original-Client über Brücke und Seeder, 50 Mbit/s, 0,5 % Verlust | 3,7 Mbit/s, 23 von 32 Blobs in 100 s | 35 bis 39 Mbit/s, alle 32 in 14 s |
+
+### Start eines Videos (25. Dezember, nachgebildete Leitungen)
+
+Zeit bis zum ersten Stück, vor und nach dem Umbau des Laders:
+
+| Leitung | vorher | jetzt |
+|---|---|---|
+| 300 Mbit/s, 30 ms | 0,44 s | 0,34 s |
+| 50 Mbit/s, 50 ms | 1,39 s | 0,77 s |
+| 20 Mbit/s | 2,79 s | 1,16 s |
+| 5 Mbit/s | 12,3 s | 7,4 s |
+
+Das ganze Video braucht gleich lang oder bis zu 10 % länger. Lieferte ein alter Daemon über eine Leitung mit Verlust, brachte der Umbau nichts.
+
+### Große Bestände (künstliche Blobs, ein PC)
+
+| Was | Ergebnis |
+|---|---|
+| Blob-Index für 3 Millionen Blobs | in 15 s aufgebaut |
+| Seeder mit 3 Millionen Blobs (rund 6 TB, 30.000 Videos) | höchstens 126 MB Arbeitsspeicher, nach gut 2,5 Minuten alles gemeldet |
+| Brücke für 150.000 Videos | höchstens 202 MB Arbeitsspeicher |
+| Wirklich voller ext4-Ordner | 32 von 32 neuen Blobs landeten in den Unterordnern |
+
+### Nicht belegt
+
+- Flüssiges Abspielen eines ganzen Videos über eine Brücke, von Anfang bis Ende gemessen.
+- Ein Feed oder Livestream mit vielen unabhängigen Nodes, die Reichweite ist nur simuliert.
+- Home-Seeding mit echten Festplatten, viele Terabyte auf exFAT oder FAT32.
+- Die neuen Zahlen zum Ausliefern unter Windows und zwischen fremden Nodes im Internet.
+- Ersatz-Wallet-Server: geprüft mit nachgebauten Hubs, nicht mit einem echten Ausfall.
+
+## 12. Abgleich mit dem LBRY-Daemon
+
+Vor der Veröffentlichung wurde die öffentliche Geschichte des LBRY-SDK (`lbrynet`) auf Probleme gelesen, die ein neuer Node nicht wiederholen darf:
+439 Fix-Commits seit v0.30, 187 ältere Commits, alle 1.806 Issues und die Nachbarprojekte (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android,
+lbcd). Das ist eine Durchsicht, kein Benchmark. Diese Lücken fanden sich bei uns:
+
+| Lücke | Altes Problem | Stand in 0.7.4 |
+|---|---|---|
+| Ein Client, der nicht liest, blockiert eine Sitzung für immer | #950 | behoben: 30 s ohne Fortschritt beenden sie |
+| Ein tröpfelnder Peer hält einen Lader fest | #2070, #701 | behoben: mindestens 64 KB je 20 s, höchstens 5 Minuten je Blob |
+| Der Start wartet auf die erste Peer-Liste | #1281, #1245 | behoben: Das DHT startet nebenher |
+| Alle Blobs in einem Ordner | #3704 | behoben: Unterordner, siehe Abschnitt 4 |
+| Die Routing-Tabelle behält eine alte ID, wenn eine Adresse mit neuer ID zurückkehrt | Commits 154702e6, e260de59 | behoben |
+| Löschen stoppt einen laufenden Download nicht | #1199 | behoben |
+| Ein Absturz im DHT-Empfang bleibt unbemerkt | PR #3734 | teilweise: Er steht im Log und in `panic.log`, der Teil startet aber nicht von selbst neu |
+| Signaturen von Kanal-Einträgen werden nicht selbst geprüft | Commits 65f3d780, fe9aa666 | geprüft und gezählt, abgewiesen wird erst mit `LBRY_SIG_ENFORCE=1` |
+| Ein Reflector nennt höchstens 2.000 fehlende Blobs, bei sehr großen Dateien fehlt ein zweiter Durchgang | #3296 | offen |
+
+**Durch den Aufbau schon gelöst:** Zwischendatei, Hash-Prüfung, dann Umbenennen bei jedem Blob; Wallet-Wörter nur verschlüsselt, jede Zahlung fragt nach dem
+Passwort; Start auch ohne Wallet-Server; Zeitlimits bei allen Hub-Aufrufen; Limits je Sitzung, je IP und je Tag.
+
+## 13. Selbst bauen
+
+    cargo build --release      # ein Build für alles, iroh ist dabei
+    cargo test --release
+
+- **Tests** in einem frischen Ordner laufen lassen, nicht im Datenordner eines laufenden Nodes. Einige lesen `node_settings.tsv` und `headers.dat` aus dem aktuellen
+  Ordner.
+- **Oberfläche:** Die Teile liegen in `ui/`. Nach einer Änderung baut `python3 ui/bauen.py` daraus `src/ui.html` und die nachgeladenen Dateien. Deutsche Texte sind die
+  Schlüssel des englischen Wörterbuchs (`ui/js/sprache/`).
+- **Programmpakete:** `scripts/build-release.sh` (Linux x86-64 und ARM64) und `scripts/build-release.ps1` (Windows) legen ein Archiv mit Prüfsumme in `dist/`. Dasselbe
+  macht `.github/workflows/release.yml` bei GitHub.
+- **Windows-App:** siehe [app/README.md](../app/README.md). **Android-App:** Quelltext in [`android/`](../android), gebaut von `.github/workflows/android.yml`.
+- **Verschlüsselte Verbindungen** brauchen kein `curl`. Der Node bringt seinen eigenen HTTPS-Client mit (`src/net/http.rs`).
+
+| Befehl | Zweck |
+|---|---|
+| `lbry-oxide [Port]` | Node starten, Blob-Port 5555 |
+| `--data-dir <Ordner>`, `--ui-port <Port>` | Datenordner und Port der Oberfläche |
+| `--census <Datei>` | Zensus auswerten (Abschnitt 9) |
+| `--rescue-list <Datei>` | Liste seltener Videos schreiben |
+| `--make-kdf-bundle <Ordner>` | Handelsprogramm für ein Paket ohne Download vorbereiten |
+| `--portmap-test` | prüfen, ob der Router Ports freigibt |
+
+## 14. Fahrplan
+
+Reihenfolge nach Nutzen und Aufwand, ohne Termine.
+
+1. **Home-Seeding in der Praxis:** Raspberry Pi mit echten Festplatten hinter einer Brücke, danach eine Anleitung.
+2. **Unabhängiger von fremden Servern:** ein eigener Suchindex auf Basis von lbcd und ein eigener iroh-Relay.
+3. **Apps:** feste Signatur für Android, signierter Windows-Installer, Desktop-App für Linux.
+4. **Große Dateien und Playlists:** Teile im Node zusammensetzen und als ein Video abspielen, Playlists bearbeiten und löschen.
+5. **Direkte Verbindungen** zwischen zwei Nodes hinter Routern im Feld testen.
+6. **Livestreams:** Zuschauer tauschen auch untereinander Stücke.
+7. **Zensus:** Angaben mit Stichproben prüfen.
+
+Was nicht gehen wird: LBRY-Apps sprechen kein iroh, sie brauchen für Nodes hinter einem Router immer eine Brücke. Titel, Kanäle und Zahlungen stehen in der
+Blockchain, ohne Hub oder eigenen Index kann sie kein Node lesen.

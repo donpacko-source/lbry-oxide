@@ -1,0 +1,1 @@
+/*LANG*/var LANG=(function(){var l="";try{l=localStorage.getItem("lang")||""}catch(e){}if(l!=="de"&&l!=="en")l="en";return l})();var DEC=LANG==="de"?",":".",LOC=LANG==="de"?"de-DE":"en-GB";document.documentElement.lang=LANG

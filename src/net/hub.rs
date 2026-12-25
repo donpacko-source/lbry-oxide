@@ -1,0 +1,2096 @@
+//! Client für LBRY-Wallet-Server ("Hub", Electrum-Protokoll 1.2): Claims auflösen und suchen.
+//!
+//! Zeilenweises JSON-RPC über TCP. Jede Antwort wird gegen die gelieferte Transaktion
+//! geprüft (siehe `claim::verify_and_build`). Mehrere Server werden der Reihe nach
+//! versucht; eigene Liste über LBRY_HUBS (kommagetrennt, `host:port`). Antwortet keiner davon,
+//! springen selbst gefundene ein (`hubfind.rs`).
+//!
+//! Hinweis zur Vertrauensstellung: Der Hub weiß, welche URL gefragt wird. Er kann
+//! außerdem einen veralteten oder nicht-aktiven Claim liefern, denn der Claimtrie-
+//! Zustand ist aus der Antwort allein nicht beweisbar. Merkle-Beweis und Header
+//! kommen im nächsten Schritt.
+
+use std::io::{Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::Duration;
+
+use crate::claim::{self, Resolved};
+
+const DEFAULT_HUBS: &str = "a-hub1.odysee.com:50001,hub.lbry.grin.io:50001";
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
+const CALL_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_LINE: usize = 8 * 1024 * 1024;
+pub const MAX_SEARCH: usize = 20;
+
+// ------------------------------------------------------------------ minimales JSON
+#[derive(Debug, Clone, PartialEq)]
+pub enum Json {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Arr(Vec<Json>),
+    Obj(Vec<(String, Json)>),
+}
+
+impl Json {
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        match self {
+            Json::Obj(v) => v.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Json::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Json::Num(n) => Some(*n),
+            _ => None,
+        }
+    }
+}
+
+struct P<'a> {
+    b: &'a [u8],
+    i: usize,
+    depth: u32,
+}
+
+impl<'a> P<'a> {
+    fn ws(&mut self) {
+        while self.i < self.b.len() && matches!(self.b[self.i], b' ' | b'\t' | b'\r' | b'\n') {
+            self.i += 1;
+        }
+    }
+    fn value(&mut self) -> Result<Json, String> {
+        self.depth += 1;
+        if self.depth > 32 {
+            return Err("JSON zu tief verschachtelt".to_string());
+        }
+        self.ws();
+        let c = *self.b.get(self.i).ok_or("JSON: Ende")?;
+        let r = match c {
+            b'{' => {
+                self.i += 1;
+                let mut v = Vec::new();
+                loop {
+                    self.ws();
+                    if self.b.get(self.i) == Some(&b'}') {
+                        self.i += 1;
+                        break;
+                    }
+                    let k = match self.value()? {
+                        Json::Str(s) => s,
+                        _ => return Err("JSON: Schlüssel kein Text".to_string()),
+                    };
+                    self.ws();
+                    if self.b.get(self.i) != Some(&b':') {
+                        return Err("JSON: ':' erwartet".to_string());
+                    }
+                    self.i += 1;
+                    v.push((k, self.value()?));
+                    self.ws();
+                    match self.b.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b'}') => {}
+                        _ => return Err("JSON: ',' oder '}' erwartet".to_string()),
+                    }
+                }
+                Json::Obj(v)
+            }
+            b'[' => {
+                self.i += 1;
+                let mut v = Vec::new();
+                loop {
+                    self.ws();
+                    if self.b.get(self.i) == Some(&b']') {
+                        self.i += 1;
+                        break;
+                    }
+                    v.push(self.value()?);
+                    self.ws();
+                    match self.b.get(self.i) {
+                        Some(b',') => self.i += 1,
+                        Some(b']') => {}
+                        _ => return Err("JSON: ',' oder ']' erwartet".to_string()),
+                    }
+                }
+                Json::Arr(v)
+            }
+            b'"' => Json::Str(self.string()?),
+            b't' | b'f' | b'n' => {
+                let rest = &self.b[self.i..];
+                if rest.starts_with(b"true") {
+                    self.i += 4;
+                    Json::Bool(true)
+                } else if rest.starts_with(b"false") {
+                    self.i += 5;
+                    Json::Bool(false)
+                } else if rest.starts_with(b"null") {
+                    self.i += 4;
+                    Json::Null
+                } else {
+                    return Err("JSON: unbekanntes Wort".to_string());
+                }
+            }
+            _ => {
+                let st = self.i;
+                while self.i < self.b.len()
+                    && matches!(
+                        self.b[self.i],
+                        b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9'
+                    )
+                {
+                    self.i += 1;
+                }
+                let t = std::str::from_utf8(&self.b[st..self.i]).map_err(|_| "JSON: Zahl")?;
+                Json::Num(
+                    t.parse::<f64>()
+                        .map_err(|_| format!("JSON: Zahl {:?}", t))?,
+                )
+            }
+        };
+        self.depth -= 1;
+        Ok(r)
+    }
+    fn string(&mut self) -> Result<String, String> {
+        self.i += 1;
+        let mut out: Vec<u8> = Vec::new();
+        loop {
+            let c = *self.b.get(self.i).ok_or("JSON: Text nicht beendet")?;
+            self.i += 1;
+            match c {
+                b'"' => break,
+                b'\\' => {
+                    let e = *self.b.get(self.i).ok_or("JSON: Ende")?;
+                    self.i += 1;
+                    match e {
+                        b'n' => out.push(b'\n'),
+                        b't' => out.push(b'\t'),
+                        b'r' => out.push(b'\r'),
+                        b'b' => out.push(8),
+                        b'f' => out.push(12),
+                        b'/' | b'\\' | b'"' => out.push(e),
+                        b'u' => {
+                            let h = self.b.get(self.i..self.i + 4).ok_or("JSON: \\u")?;
+                            let mut cp = u32::from_str_radix(
+                                std::str::from_utf8(h).map_err(|_| "JSON: \\u")?,
+                                16,
+                            )
+                            .map_err(|_| "JSON: \\u")?;
+                            self.i += 4;
+                            if (0xd800..0xdc00).contains(&cp)
+                                && self.b.get(self.i..self.i + 2) == Some(b"\\u")
+                            {
+                                if let Some(h2) = self.b.get(self.i + 2..self.i + 6) {
+                                    if let Ok(lo) = u32::from_str_radix(
+                                        std::str::from_utf8(h2).unwrap_or("x"),
+                                        16,
+                                    ) {
+                                        if (0xdc00..0xe000).contains(&lo) {
+                                            cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
+                                            self.i += 6;
+                                        }
+                                    }
+                                }
+                            }
+                            let ch = char::from_u32(cp).unwrap_or('\u{fffd}');
+                            let mut tmp = [0u8; 4];
+                            out.extend_from_slice(ch.encode_utf8(&mut tmp).as_bytes());
+                        }
+                        _ => return Err("JSON: ungültiges Escape".to_string()),
+                    }
+                }
+                _ => out.push(c),
+            }
+        }
+        String::from_utf8(out).map_err(|_| "JSON: kein UTF-8".to_string())
+    }
+}
+
+pub fn parse_json(s: &str) -> Result<Json, String> {
+    let mut p = P {
+        b: s.as_bytes(),
+        i: 0,
+        depth: 0,
+    };
+    let v = p.value()?;
+    p.ws();
+    if p.i != p.b.len() {
+        return Err("JSON: Rest nach dem Wert".to_string());
+    }
+    Ok(v)
+}
+
+/// Text als JSON-String mit Anführungszeichen.
+pub fn jstr(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() + 2);
+    o.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+// ------------------------------------------------------------------ Verbindung
+struct Conn {
+    s: TcpStream,
+    buf: Vec<u8>,
+    id: u64,
+}
+
+impl Conn {
+    /// `found`: Die Adresse haben andere genannt. Dann nur ins Internet verbinden, nie ins eigene Heimnetz.
+    fn open(addr: &str, found: bool) -> Result<Conn, String> {
+        let s = if crate::anon::on() {
+            crate::anon::connect_str(addr, CONNECT_TIMEOUT)?
+        } else {
+            let sa = addr
+                .to_socket_addrs()
+                .map_err(|e| format!("{addr}: {e}"))?
+                .find(|a| a.is_ipv4())
+                .ok_or_else(|| format!("{addr}: keine IPv4-Adresse"))?;
+            if found && !matches!(sa.ip(), std::net::IpAddr::V4(ip) if crate::hubfind::outside(ip)) {
+                return Err(format!("{addr}: Adresse im eigenen Netz"));
+            }
+            TcpStream::connect_timeout(&sa, CONNECT_TIMEOUT).map_err(|e| format!("{addr}: {e}"))?
+        };
+        let _ = s.set_read_timeout(Some(CONNECT_TIMEOUT));
+        let _ = s.set_write_timeout(Some(CALL_TIMEOUT));
+        let _ = s.set_nodelay(true);
+        let mut c = Conn {
+            s,
+            buf: Vec::new(),
+            id: 0,
+        };
+        let v = c.call("server.version", "[\"blobex/0.1\",\"1.2\"]")?;
+        let _ = c.s.set_read_timeout(Some(CALL_TIMEOUT));
+        match v {
+            Json::Arr(a) if a.len() == 2 => Ok(c),
+            _ => Err(format!("{addr}: unerwartete Antwort auf server.version")),
+        }
+    }
+
+    /// Eine Anfrage; `params` ist fertiges JSON. Gibt den Inhalt von "result" zurück.
+    fn call(&mut self, method: &str, params: &str) -> Result<Json, String> {
+        self.id += 1;
+        let id = self.id;
+        let line = format!(
+            "{{\"id\":{},\"method\":{},\"params\":{}}}\n",
+            id,
+            jstr(method),
+            params
+        );
+        self.s
+            .write_all(line.as_bytes())
+            .map_err(|e| format!("senden: {e}"))?;
+        loop {
+            let text = self.read_line()?;
+            let v = parse_json(&text)?;
+            if v.get("id").and_then(|x| x.as_f64()) != Some(id as f64) {
+                continue; // Benachrichtigung o. ä.
+            }
+            if let Some(e) = v.get("error") {
+                if *e != Json::Null {
+                    let m = e
+                        .get("message")
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("Fehler");
+                    return Err(format!("{method}: {m}"));
+                }
+            }
+            return v
+                .get("result")
+                .cloned()
+                .ok_or_else(|| format!("{method}: Antwort ohne result"));
+        }
+    }
+
+    fn read_line(&mut self) -> Result<String, String> {
+        loop {
+            if let Some(p) = self.buf.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = self.buf.drain(..=p).collect();
+                return String::from_utf8(line[..line.len() - 1].to_vec())
+                    .map_err(|_| "Antwort kein UTF-8".to_string());
+            }
+            if self.buf.len() > MAX_LINE {
+                return Err("Antwort zu groß".to_string());
+            }
+            let mut tmp = [0u8; 16384];
+            let n = self.s.read(&mut tmp).map_err(|e| format!("lesen: {e}"))?;
+            if n == 0 {
+                return Err("Server hat die Verbindung geschlossen".to_string());
+            }
+            self.buf.extend_from_slice(&tmp[..n]);
+        }
+    }
+
+    fn outputs(&mut self, method: &str, params: &str) -> Result<claim::Outputs, String> {
+        let r = self.call(method, params)?;
+        let b64 = r
+            .as_str()
+            .ok_or_else(|| format!("{method}: result ist kein Text"))?;
+        claim::parse_outputs(&claim::base64_decode(b64)?)
+    }
+
+    /// Mehrere Anfragen derselben Methode in einem Zug senden und danach alle Antworten einsammeln
+    /// (das Electrum-Protokoll ordnet sie über die Nummer zu). Aus n Wartezeiten wird eine.
+    fn call_many(&mut self, method: &str, params: &[String]) -> Result<Vec<Result<Json, String>>, String> {
+        let n = params.len();
+        let mut ids = Vec::with_capacity(n);
+        let mut out = String::new();
+        for p in params {
+            self.id += 1;
+            ids.push(self.id);
+            out.push_str(&format!("{{\"id\":{},\"method\":{},\"params\":{}}}\n", self.id, jstr(method), p));
+        }
+        self.s.write_all(out.as_bytes()).map_err(|e| format!("senden: {e}"))?;
+        let mut res: Vec<Option<Result<Json, String>>> = (0..n).map(|_| None).collect();
+        let mut left = n;
+        while left > 0 {
+            let text = self.read_line()?;
+            let v = parse_json(&text)?;
+            let Some(idn) = v.get("id").and_then(|x| x.as_f64()) else { continue };
+            let Some(pos) = ids.iter().position(|i| *i as f64 == idn) else { continue };
+            if res[pos].is_some() {
+                continue;
+            }
+            let r = match v.get("error") {
+                Some(e) if *e != Json::Null => {
+                    Err(format!("{method}: {}", e.get("message").and_then(|m| m.as_str()).unwrap_or("Fehler")))
+                }
+                _ => v.get("result").cloned().ok_or_else(|| format!("{method}: Antwort ohne result")),
+            };
+            res[pos] = Some(r);
+            left -= 1;
+        }
+        Ok(res.into_iter().map(|r| r.unwrap_or_else(|| Err("keine Antwort".to_string()))).collect())
+    }
+
+    fn tx_hex(&mut self, txid: &str) -> Result<Vec<u8>, String> {
+        let r = self.call("blockchain.transaction.get", &format!("[{}]", jstr(txid)))?;
+        claim::from_hex(r.as_str().ok_or("transaction.get: result ist kein Text")?)
+    }
+}
+
+// ------------------------------------------------------------------ öffentliche Funktionen
+/// Gilt die mitgelieferte Liste, hat also niemand eigene Server eingetragen?
+pub fn hubs_are_default() -> bool {
+    hubs().join(",") == DEFAULT_HUBS
+}
+
+pub fn hubs() -> Vec<String> {
+    crate::settings::get("hubs")
+        .or_else(|| std::env::var("LBRY_HUBS").ok())
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_HUBS.to_string())
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Macht aus Eingaben wie `name`, `@kanal/name` oder `lbry://…` eine gültige URL.
+pub fn clean_url(input: &str) -> Result<String, String> {
+    let t = input.trim();
+    let t = t.strip_prefix("lbry://").unwrap_or(t);
+    if t.is_empty() || t.len() > 300 {
+        return Err("URL leer oder zu lang".to_string());
+    }
+    if t.chars()
+        .any(|c| c.is_whitespace() || c.is_control() || "\"\\<>{}|^`".contains(c))
+    {
+        return Err("URL enthält ungültige Zeichen".to_string());
+    }
+    Ok(format!("lbry://{t}"))
+}
+
+pub struct Answer {
+    pub server: String,
+    pub items: Vec<Resolved>,
+    /// Treffer, die die Prüfung nicht bestanden haben oder nicht lesbar waren.
+    pub rejected: usize,
+    /// Meldungen des Servers pro nicht gefundener URL.
+    pub notes: Vec<String>,
+    /// Gesamtzahl der Treffer laut Server (für Seitenzähler), 0 wenn unbekannt.
+    pub total: u64,
+    pub offset: u64,
+}
+
+/// Merkt sich, welcher Hub zuletzt geantwortet hat und welche ausgefallen sind, damit keine Abfrage auf einen toten wartet.
+struct HubState {
+    last_good: Option<String>,
+    down: Vec<Down>,
+    /// wann zuletzt nachgesehen wurde, ob der benutzte Hub auf dem Stand der Kette ist
+    tip: Option<(String, std::time::Instant)>,
+}
+
+struct Down {
+    addr: String,
+    at: std::time::Instant,
+    times: u32,
+    /// antwortet, hinkt der Kette aber hinterher
+    stuck: bool,
+}
+
+static HUBST: std::sync::Mutex<HubState> = std::sync::Mutex::new(HubState { last_good: None, down: Vec::new(), tip: None });
+/// So lange nach dem ersten Ausfall wird nebenher wieder probiert, danach immer seltener, spätestens alle 10 Minuten.
+const RETRY: Duration = Duration::from_secs(60);
+/// Meldet sich ein Hub so lange nicht, versucht es der nächste nebenher.
+const HEAD_START: Duration = Duration::from_millis(1500);
+/// Neue Blöcke kommen alle 2,5 Minuten. Ein Hub, dessen letzter so alt ist, steht still.
+const STUCK: u64 = 6 * 3600;
+
+fn hub_state() -> std::sync::MutexGuard<'static, HubState> {
+    HUBST.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl HubState {
+    /// Hat der Hub geantwortet? Wer hinterherhinkt, bleibt zurückgestellt, bis `fresh` anderes meldet.
+    fn note(&mut self, addr: &str, up: bool) {
+        if up {
+            self.down.retain(|d| d.addr != addr || d.stuck);
+        } else if let Some(d) = self.down.iter_mut().find(|d| d.addr == addr) {
+            (d.at, d.times) = (std::time::Instant::now(), d.times + 1);
+        } else {
+            self.down.push(Down { addr: addr.to_string(), at: std::time::Instant::now(), times: 1, stuck: false });
+        }
+    }
+
+    /// Ist der Hub auf dem Stand der Kette?
+    fn fresh(&mut self, addr: &str, yes: bool) {
+        self.down.retain(|d| d.addr != addr);
+        if !yes {
+            self.down.push(Down { addr: addr.to_string(), at: std::time::Instant::now(), times: 1, stuck: true });
+        }
+    }
+
+    /// Wer gefragt wird, in vier Gruppen: eingetragene und selbst gefundene, die antworten (der zuletzt benutzte zuerst), dann die
+    /// eingetragenen und gefundenen, die es gerade nicht tun. Dazu, ob die Gruppe aus selbst gefundenen besteht.
+    fn groups(&self, own: Vec<String>, spare: Vec<String>) -> [(Vec<String>, bool); 4] {
+        let split = |l: Vec<String>| {
+            let (down, mut up): (Vec<String>, Vec<String>) = l.into_iter().partition(|a| self.down.iter().any(|d| d.addr == *a));
+            up.sort_by_key(|a| self.last_good.as_ref() != Some(a));
+            (up, down)
+        };
+        let ((own, own_down), (spare, spare_down)) = (split(own), split(spare));
+        [(own, false), (spare, true), (own_down, false), (spare_down, true)]
+    }
+}
+
+/// Nach einer gelungenen Abfrage: Ausgefallene nebenher wieder probieren und einmal je Stunde nachsehen, ob dieser Hub noch mit
+/// der Kette mitkommt.
+fn hub_used(addr: &str) {
+    let mut ask: Vec<String> = Vec::new();
+    {
+        let mut g = hub_state();
+        g.last_good = Some(addr.to_string());
+        for d in g.down.iter_mut().filter(|d| d.at.elapsed() >= (RETRY * (1 << (d.times - 1).min(4))).min(RETRY * 10)) {
+            d.at = std::time::Instant::now();
+            ask.push(d.addr.clone());
+        }
+        if !g.tip.as_ref().is_some_and(|(a, t)| a == addr && t.elapsed() < Duration::from_secs(3600)) {
+            g.tip = Some((addr.to_string(), std::time::Instant::now()));
+            ask.push(addr.to_string());
+        }
+    }
+    if ask.is_empty() || cfg!(test) {
+        return;
+    }
+    crate::thr::spawn(move || {
+        let own = hubs();
+        for a in ask {
+            match Conn::open(&a, !own.contains(&a)) {
+                Err(_) => hub_state().note(&a, false),
+                Ok(mut c) => match c.tip() {
+                    Ok((_, age)) => hub_state().fresh(&a, age < STUCK),
+                    Err(_) => hub_state().note(&a, true),
+                },
+            }
+        }
+    });
+}
+
+/// Der zuletzt benutzte Hub, leer vor der ersten Abfrage.
+pub fn last_used() -> String {
+    hub_state().last_good.clone().unwrap_or_default()
+}
+
+/// Verbindet sich mit den Hubs der Reihe nach, wartet aber auf keinen, der schweigt: Dann versucht es der nächste nebenher.
+struct Dial {
+    rest: std::collections::VecDeque<String>,
+    found: bool,
+    open: usize,
+    tx: std::sync::mpsc::Sender<(String, Result<Conn, String>)>,
+    rx: std::sync::mpsc::Receiver<(String, Result<Conn, String>)>,
+}
+
+impl Dial {
+    fn new(list: Vec<String>, found: bool) -> Dial {
+        let (tx, rx) = std::sync::mpsc::channel();
+        Dial { rest: list.into(), found, open: 0, tx, rx }
+    }
+
+    fn start(&mut self) -> bool {
+        let Some(a) = self.rest.pop_front() else { return false };
+        let (tx, found) = (self.tx.clone(), self.found);
+        self.open += 1;
+        crate::thr::spawn(move || {
+            let r = Conn::open(&a, found);
+            hub_state().note(&a, r.is_ok());
+            let _ = tx.send((a, r));
+        });
+        true
+    }
+}
+
+impl Iterator for Dial {
+    type Item = (String, Result<Conn, String>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while self.open > 0 || self.start() {
+            let wait = if self.rest.is_empty() { Duration::from_secs(60) } else { HEAD_START };
+            match self.rx.recv_timeout(wait) {
+                Ok(x) => {
+                    self.open -= 1;
+                    return Some(x);
+                }
+                Err(_) if self.rest.is_empty() => return None,
+                Err(_) => {
+                    self.start();
+                }
+            }
+        }
+        None
+    }
+}
+
+/// Verbindung weg oder keine Antwort (und nicht: Antwort des Hubs mit einer Fehlermeldung)?
+fn lost(e: &str) -> bool {
+    e.starts_with("senden: ") || e.starts_with("lesen: ") || e.starts_with("Server hat die Verbindung geschlossen")
+}
+
+fn with_hub_mut<T>(mut f: impl FnMut(&mut Conn, &str) -> Result<T, String>) -> Result<T, String> {
+    let own = hubs();
+    let spare = crate::hubfind::spare(&own);
+    let (mut errs, mut answered) = (Vec::new(), false);
+    let groups = hub_state().groups(own, spare);
+    for (list, found) in groups {
+        for (addr, c) in Dial::new(list, found) {
+            match c.and_then(|mut c| f(&mut c, &addr).map_err(|e| {
+                if lost(&e) {
+                    hub_state().note(&addr, false);
+                } else {
+                    answered = true;
+                }
+                e
+            })) {
+                Ok(v) => {
+                    hub_used(&addr);
+                    crate::hubfind::tick(false);
+                    return Ok(v);
+                }
+                Err(e) => errs.push(e),
+            }
+        }
+        if answered {
+            break; // Es war einer da, nur nicht mit dem Gewünschten. Weitere wüssten es auch nicht besser.
+        }
+    }
+    if !answered {
+        crate::hubfind::tick(true);
+    }
+    Err(format!("kein Wallet-Server erreichbar: {}", errs.join("; ")))
+}
+
+const GENESIS: &str = "9c89283ba0f3227f6c03b70216b9f665f0118d5e0fa729cedf4fb34d6a34f463";
+
+/// Was `look` über einen Hub herausfindet.
+pub struct Look {
+    /// ein Hin und Rück in ms
+    pub ms: u32,
+    pub height: u64,
+    /// Adresse, mit der die Verbindung wirklich stand (nicht im anonymen Modus)
+    pub at: Option<std::net::SocketAddr>,
+}
+
+/// Sieht sich einen Hub genau an: richtige Kette, aktueller Stand, und die Suche liefert Claims, die der Prüfung standhalten.
+/// Dazu die Hubs, die er selbst nennt, auch wenn er durchfällt.
+pub fn look(addr: &str, found: bool) -> (Vec<String>, Result<Look, String>) {
+    let t = std::time::Instant::now();
+    let mut c = match Conn::open(addr, found) {
+        Ok(c) => c,
+        Err(e) => return (Vec::new(), Err(e)),
+    };
+    let ms = (t.elapsed().as_millis() as u32 / 2).max(1); // Verbinden und Begrüßen
+    let peers = c.call("server.peers.subscribe", "[]").map(|j| hub_names(&j)).unwrap_or_default();
+    let r = c.sound().map(|height| Look { ms, height, at: c.s.peer_addr().ok().filter(|_| !crate::anon::on()) });
+    (peers, r)
+}
+
+/// Liest beide Formen der Antwort: `"host:port"` (LBRY) und `[ip, host, ["v1.2", "t50001"]]` (Electrum).
+fn hub_names(j: &Json) -> Vec<String> {
+    let Json::Arr(a) = j else { return Vec::new() };
+    let name = |x: &Json| match x {
+        Json::Str(s) if s.contains(':') => Some(s.trim().to_string()),
+        Json::Str(s) => Some(format!("{}:50001", s.trim())),
+        Json::Arr(v) => {
+            let port = match v.get(2) {
+                Some(Json::Arr(f)) => f.iter().filter_map(|x| x.as_str()?.strip_prefix('t')?.parse::<u16>().ok()).next(),
+                _ => None,
+            };
+            Some(format!("{}:{}", v.get(1).or(v.first())?.as_str()?.trim(), port.unwrap_or(50001)))
+        }
+        _ => None,
+    };
+    a.iter().filter_map(name).filter(|h| crate::settings::valid_hostport(h)).take(32).collect()
+}
+
+impl Conn {
+    /// Höhe des neuesten Blocks und sein Alter in Sekunden.
+    fn tip(&mut self) -> Result<(u64, u64), String> {
+        let r = self.call("blockchain.headers.subscribe", "[true]")?;
+        let r = match &r {
+            Json::Arr(a) if !a.is_empty() => &a[0],
+            _ => &r,
+        };
+        let height = r.get("height").and_then(|x| x.as_f64()).ok_or("keine Blockhöhe")? as u64;
+        let time = r.get("hex").and_then(|x| x.as_str()).and_then(header_time).ok_or("kein Header")?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        Ok((height, now.saturating_sub(time)))
+    }
+
+    /// Prüft den Hub, zurück kommt seine Blockhöhe.
+    fn sound(&mut self) -> Result<u64, String> {
+        if self.call("server.features", "[]")?.get("genesis_hash").and_then(|x| x.as_str()) != Some(GENESIS) {
+            return Err("andere Kette".into());
+        }
+        let (height, age) = self.tip()?;
+        if age >= STUCK {
+            return Err(format!("steht seit {} Stunden still", age / 3600));
+        }
+        let o = self.outputs("blockchain.claimtrie.search", "{\"claim_type\":\"stream\",\"has_source\":true,\"order_by\":[\"effective_amount\"],\"page_size\":2}")?;
+        let txos: Vec<claim::Txo> = o.txos.iter().take(2).cloned().collect();
+        if build(self, &txos).0.is_empty() {
+            return Err("Suche ohne prüfbaren Treffer".into());
+        }
+        Ok(height)
+    }
+}
+
+fn with_hub<T>(f: impl Fn(&mut Conn, &str) -> Result<T, String>) -> Result<T, String> {
+    with_hub_mut(f)
+}
+
+/// Zwischenspeicher für Transaktionen (ändern sich nie). Die Prüfung gegen den Hub-Treffer läuft trotzdem bei jedem Zugriff.
+struct TxCache {
+    map: std::collections::HashMap<String, Vec<u8>>,
+    order: std::collections::VecDeque<String>,
+    bytes: usize,
+}
+static TXC: std::sync::Mutex<Option<TxCache>> = std::sync::Mutex::new(None);
+const TXC_MAX_BYTES: usize = 16 << 20;
+const TXC_MAX_N: usize = 6000;
+
+fn txc_get(txid: &str) -> Option<Vec<u8>> {
+    let g = TXC.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref().and_then(|c| c.map.get(txid).cloned())
+}
+
+#[cfg(test)]
+pub fn clear_txc_for_tests() {
+    *TXC.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn txc_put(txid: &str, raw: &[u8]) {
+    if raw.len() > (1 << 20) {
+        return;
+    }
+    let mut g = TXC.lock().unwrap_or_else(|e| e.into_inner());
+    let c = g.get_or_insert_with(|| TxCache { map: Default::default(), order: Default::default(), bytes: 0 });
+    if c.map.contains_key(txid) {
+        return;
+    }
+    c.map.insert(txid.to_string(), raw.to_vec());
+    c.order.push_back(txid.to_string());
+    c.bytes += raw.len();
+    while c.bytes > TXC_MAX_BYTES || c.order.len() > TXC_MAX_N {
+        match c.order.pop_front() {
+            Some(old) => {
+                if let Some(v) = c.map.remove(&old) {
+                    c.bytes -= v.len();
+                }
+            }
+            None => break,
+        }
+    }
+}
+
+// --- Prüfung der Kanal-Signatur ---------------------------------------------------------------
+// Zählt, wie viele Signaturen gestimmt haben, nicht gestimmt haben oder nicht prüfbar waren (Kanal-Schlüssel nicht erreichbar).
+// Standard: nur zählen und ins Log schreiben. Mit LBRY_SIG_ENFORCE=1 werden Claims mit ungültiger Signatur abgewiesen.
+static SIG_OK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static SIG_BAD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static SIG_UNKNOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// (gültig, ungültig, nicht prüfbar) seit dem Start.
+pub fn sig_stats() -> (u64, u64, u64) {
+    use std::sync::atomic::Ordering::Relaxed;
+    (SIG_OK.load(Relaxed), SIG_BAD.load(Relaxed), SIG_UNKNOWN.load(Relaxed))
+}
+
+fn sig_enforce() -> bool {
+    std::env::var("LBRY_SIG_ENFORCE").map(|v| v.trim() == "1").unwrap_or(false)
+}
+
+type KeyCache = std::collections::HashMap<String, (std::time::Instant, Option<[u8; 33]>)>;
+static CHAN_KEYS: std::sync::Mutex<Option<KeyCache>> = std::sync::Mutex::new(None);
+const CHAN_KEY_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// Öffentlicher Schlüssel eines Kanals (über die Claim-ID vom Hub, Transaktion selbst geprüft). Ergebnis eine Stunde gemerkt.
+fn channel_key(c: &mut Conn, channel_id: &str) -> Option<[u8; 33]> {
+    {
+        let g = CHAN_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((t, k)) = g.as_ref().and_then(|m| m.get(channel_id)) {
+            if t.elapsed() < CHAN_KEY_TTL {
+                return *k;
+            }
+        }
+    }
+    let params = format!("{{\"claim_id\":{},\"page_size\":1}}", jstr(channel_id));
+    let key = (|| {
+        let o = c.outputs("blockchain.claimtrie.search", &params).ok()?;
+        let t = o.txos.first()?;
+        let id = t.txid();
+        let raw = match txc_get(&id) {
+            Some(r) => r,
+            None => {
+                let r = c.tx_hex(&id).ok()?;
+                txc_put(&id, &r);
+                r
+            }
+        };
+        let r = claim::verify_and_build(t, &raw).ok()?;
+        if r.info.kind != "channel" || r.claim_id != channel_id {
+            return None;
+        }
+        claim::channel_key_compressed(r.info.public_key.as_deref()?)
+    })();
+    let mut g = CHAN_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(Default::default);
+    if m.len() > 2000 {
+        m.clear();
+    }
+    m.insert(channel_id.to_string(), (std::time::Instant::now(), key));
+    key
+}
+
+// Ergebnis je Claim wird gemerkt: Jeder Claim wird nur einmal geprüft und nur einmal gezählt (die Oberfläche fragt dieselben Claims
+// immer wieder ab). Wert: 0 = nicht prüfbar (Schlüssel fehlt, nicht gemerkt), 1 = gültig, 2 = ungültig.
+static SIG_FORMS: [std::sync::atomic::AtomicU64; 6] = [
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+    std::sync::atomic::AtomicU64::new(0),
+];
+static SIG_LOGGED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static SIG_DONE: std::sync::Mutex<Option<std::collections::HashMap<String, bool>>> = std::sync::Mutex::new(None);
+
+/// Welche Form der Prüfsumme wie oft gepasst hat (Formen 1 bis 6, siehe `claim::signature_form`).
+pub fn sig_forms() -> [u64; 6] {
+    use std::sync::atomic::Ordering::Relaxed;
+    [SIG_FORMS[0].load(Relaxed), SIG_FORMS[1].load(Relaxed), SIG_FORMS[2].load(Relaxed), SIG_FORMS[3].load(Relaxed), SIG_FORMS[4].load(Relaxed), SIG_FORMS[5].load(Relaxed)]
+}
+
+/// Ergebnis: Some(true) gültig, Some(false) ungültig, None nicht prüfbar (unsigniert oder Schlüssel fehlt).
+fn check_sig(c: &mut Conn, r: &Resolved) -> Option<bool> {
+    let sd = r.sig.as_ref()?;
+    let cid = r.info.channel_id.as_deref()?;
+    let ck = format!("{}:{}", r.claim_id, r.txid);
+    if let Some(v) = SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&ck)) {
+        return Some(*v);
+    }
+    let Some(pk) = channel_key(c, cid) else {
+        SIG_UNKNOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        return None;
+    };
+    let form = claim::signature_form(sd, &pk, &r.pay_script);
+    // Nur Form 5 gilt als gültig: So prüft das Netz (Hub und alter Daemon, am 21.12.2026 an 600 fremden Claims belegt).
+    // Andere Formen werden nur mitgezählt (die alte Wallet-Form 1 hält das Netz für ungültig).
+    let ok = form == Some(5);
+    if let Some(f) = form {
+        SIG_FORMS[(f - 1) as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    if ok {
+        SIG_OK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    } else {
+        SIG_BAD.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // nur die ersten Fälle ins Log, sonst läuft es voll
+        let n = SIG_LOGGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if n < 10 {
+            match form {
+                Some(f) => log::warn!("Signatur nur nach Form {} (das Netz wertet sie als ungültig): Claim {} (Kanal {})", f, r.claim_id, cid),
+                None => log::warn!("Signatur stimmt nach keiner bekannten Form: Claim {} (Kanal {})", r.claim_id, cid),
+            }
+        }
+        // Die ersten drei Fälle mit allen öffentlichen Rohdaten, damit sich offline nachrechnen lässt, welche Prüfsumme das Netz benutzt
+        if n < 3 {
+            log::warn!(
+                "SIGDATA claim={} txid={} nout={} kanal={} pubkey={} chan_hash={} sig={} first_input={} first_vout={} pay={} message={}",
+                r.claim_id,
+                r.txid,
+                r.nout,
+                cid,
+                claim::to_hex(&pk),
+                claim::to_hex(&sd.chan_hash),
+                claim::to_hex(&sd.signature),
+                claim::to_hex(&sd.first_input),
+                sd.first_vout,
+                claim::to_hex(&r.pay_script),
+                claim::to_hex(&sd.message)
+            );
+        }
+    }
+    let mut g = SIG_DONE.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(Default::default);
+    if m.len() > 20000 {
+        m.clear();
+    }
+    m.insert(ck, ok);
+    Some(ok)
+}
+
+fn build(c: &mut Conn, txos: &[claim::Txo]) -> (Vec<Resolved>, usize) {
+    let mut items = Vec::new();
+    let mut rejected = 0;
+    // Fehlende Transaktionen in einem Zug holen (statt eine nach der anderen)
+    let mut got: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
+    let mut need: Vec<String> = Vec::new();
+    for t in txos {
+        let id = t.txid();
+        if txc_get(&id).is_none() && !need.contains(&id) {
+            need.push(id);
+        }
+    }
+    for chunk in need.chunks(24) {
+        let params: Vec<String> = chunk.iter().map(|id| format!("[{}]", jstr(id))).collect();
+        if let Ok(rs) = c.call_many("blockchain.transaction.get", &params) {
+            for (id, r) in chunk.iter().zip(rs) {
+                if let Some(raw) = r.ok().and_then(|j| j.as_str().and_then(|h| claim::from_hex(h).ok())) {
+                    got.insert(id.clone(), raw);
+                }
+            }
+        }
+    }
+    for t in txos {
+        let id = t.txid();
+        let raw = match txc_get(&id).or_else(|| got.get(&id).cloned()) {
+            Some(r) => Ok(r),
+            None => c.tx_hex(&id),
+        };
+        match raw.and_then(|raw| claim::verify_and_build(t, &raw).map(|r| (r, raw))) {
+            Ok((r, raw)) => {
+                txc_put(&id, &raw);
+                if check_sig(c, &r) == Some(false) && sig_enforce() {
+                    rejected += 1;
+                    continue;
+                }
+                items.push(r);
+            }
+            Err(_) => rejected += 1,
+        }
+    }
+    (items, rejected)
+}
+
+/// Geprüftes Ziel für Tip/Support: Name, Claim-ID und Zahlungsskript kommen aus der verifizierten Claim-Transaktion.
+pub struct TipTarget {
+    pub name: String,
+    pub claim_id: String,
+    pub pay_script: Vec<u8>,
+    pub amount: u64,
+    pub height: u32,
+    pub title: String,
+    pub kind: String,
+    pub fee: Option<claim::Fee>,
+}
+
+pub fn tip_target(name: &str, claim_id: &str) -> Result<TipTarget, String> {
+    let id = claim_id.trim().to_lowercase();
+    if id.len() != 40 || !id.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Claim-ID ungültig".into());
+    }
+    let name = name.trim();
+    // Mit Name: direkt auflösen. Ohne Name (z. B. aus der Bibliothek): über die Claim-ID suchen.
+    let items = if name.is_empty() {
+        let params = format!("{{\"claim_id\":{},\"page_size\":1}}", jstr(&id));
+        with_hub(|c, _| {
+            let o = c.outputs("blockchain.claimtrie.search", &params)?;
+            let txos: Vec<claim::Txo> = o.txos.iter().take(1).cloned().collect();
+            Ok(build(c, &txos).0)
+        })?
+    } else {
+        resolve(&format!("{name}#{id}"))?.items
+    };
+    let it = items.into_iter().find(|i| i.claim_id == id && (name.is_empty() || i.name == name)).ok_or("Claim nicht gefunden oder Prüfung fehlgeschlagen")?;
+    if crate::tx::p2pkh_hash(&it.pay_script).is_none() {
+        return Err("Der Claim gehört zu einer Adresse, die dieses Wallet nicht unterstützt (kein einfaches P2PKH)".into());
+    }
+    Ok(TipTarget { name: it.name, claim_id: it.claim_id, pay_script: it.pay_script, amount: it.amount, height: it.height, title: it.info.title, kind: it.info.kind, fee: it.info.fee })
+}
+
+/// Reposts eines Kanals: liefert die geteilten Original-Beiträge, neueste Reposts zuerst.
+pub fn channel_reposts(channel_id: &str, offset: u64) -> Result<Answer, String> {
+    let id = channel_id.trim().to_ascii_lowercase();
+    if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
+    }
+    let (ids, total) = with_hub(|c, _| {
+        let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"repost\",\"order_by\":[\"creation_height\"],\"offset\":{},\"page_size\":20}}", jstr(&id), offset.min(100_000));
+        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        let txos: Vec<claim::Txo> = o.txos.iter().take(20).cloned().collect();
+        let mut ids: Vec<String> = Vec::new();
+        for r in build(c, &txos).0 {
+            if let Some(i) = r.info.reposted_claim_id {
+                if !ids.contains(&i) {
+                    ids.push(i);
+                }
+            }
+        }
+        Ok((ids, o.total))
+    })?;
+    if ids.is_empty() {
+        return Ok(Answer { server: String::new(), items: Vec::new(), rejected: 0, notes: Vec::new(), total, offset });
+    }
+    let mut a = by_ids(&ids)?;
+    a.items.sort_by_key(|r| ids.iter().position(|i| *i == r.claim_id));
+    a.total = total;
+    a.offset = offset;
+    Ok(a)
+}
+
+/// Mehrere Claims über ihre Claim-IDs holen (für die Bibliothek: Einsatz und Datum nachtragen).
+pub fn by_ids(ids: &[String]) -> Result<Answer, String> {
+    let clean: Vec<String> = ids
+        .iter()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit()))
+        .take(30)
+        .collect();
+    if clean.is_empty() {
+        return Err("Keine gültigen Claim-IDs".into());
+    }
+    let list: Vec<String> = clean.iter().map(|s| jstr(s)).collect();
+    let params = format!("{{\"claim_ids\":[{}],\"page_size\":{}}}", list.join(","), clean.len());
+    with_hub(|c, addr| {
+        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        let (items, rejected) = build(c, &o.txos);
+        Ok(Answer {
+            server: addr.to_string(),
+            items,
+            rejected,
+            notes: Vec::new(),
+            total: o.total,
+            offset: 0,
+        })
+    })
+}
+
+/// Titel und Vorschaubilder ändern sich selten: Antworten für die Oberfläche drei Minuten merken statt jedes Mal den Hub zu fragen.
+static CLAIMS: std::sync::Mutex<Vec<(String, std::time::Instant, std::sync::Arc<Answer>)>> = std::sync::Mutex::new(Vec::new());
+const CLAIMS_TTL: Duration = Duration::from_secs(180);
+
+/// Wie `by_ids`, mit Zwischenspeicher. `f` baut die Ausgabe (die Angabe „schon geladen“ bleibt so immer frisch).
+pub fn by_ids_cached(ids: &[String], f: impl Fn(&Answer) -> String) -> Result<String, String> {
+    let key = ids.join(",").to_lowercase();
+    let hit = CLAIMS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|c| c.0 == key && c.1.elapsed() < CLAIMS_TTL).map(|c| c.2.clone());
+    if let Some(a) = hit {
+        return Ok(f(&a));
+    }
+    let a = std::sync::Arc::new(by_ids(ids)?);
+    let mut g = CLAIMS.lock().unwrap_or_else(|e| e.into_inner());
+    g.retain(|c| c.0 != key && c.1.elapsed() < CLAIMS_TTL);
+    if g.len() >= 100 {
+        g.remove(0);
+    }
+    g.push((key, std::time::Instant::now(), a.clone()));
+    drop(g);
+    Ok(f(&a))
+}
+
+/// Nach eigenen Änderungen auf der Kette: nichts Altes zeigen.
+pub fn claims_forget() {
+    CLAIMS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+pub fn resolve(url: &str) -> Result<Answer, String> {
+    let url = clean_url(url)?;
+    with_hub(|c, addr| {
+        let o = c.outputs("blockchain.claimtrie.resolve", &format!("[{}]", jstr(&url)))?;
+        let notes: Vec<String> = o.errors.iter().map(|(_, _, m)| m.clone()).collect();
+        let (items, rejected) = build(c, &o.txos);
+        Ok(Answer {
+            server: addr.to_string(),
+            items,
+            rejected,
+            notes,
+            total: o.total,
+            offset: 0,
+        })
+    })
+}
+
+/// Ergebnis der Namensprüfung für einen Kanalnamen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NameStatus {
+    pub server: String,
+    pub taken: bool,
+    pub claim_id: String,
+    pub amount: u64,
+    pub height: u32,
+}
+
+/// Reine Auswertung einer Hub-Antwort: vergeben, frei, oder nicht beurteilbar.
+fn name_status_from(server: &str, items: &[Resolved], rejected: usize) -> Result<NameStatus, String> {
+    if let Some(r) = items.first() {
+        return Ok(NameStatus { server: server.to_string(), taken: true, claim_id: r.claim_id.clone(), amount: r.amount, height: r.height });
+    }
+    if rejected > 0 {
+        return Err("Antwort des Servers nicht prüfbar, bitte später noch einmal versuchen".to_string());
+    }
+    Ok(NameStatus { server: server.to_string(), taken: false, claim_id: String::new(), amount: 0, height: 0 })
+}
+
+/// Ist `@name` schon vergeben? (Unbestätigte Claims im Mempool sieht der Hub nicht.)
+pub fn name_status(full_name: &str) -> Result<NameStatus, String> {
+    let a = resolve(full_name)?;
+    name_status_from(&a.server, &a.items, a.rejected)
+}
+
+/// `kind`: "" (alles), "stream" (nur Videos/Dateien) oder "channel" (nur Kanäle).
+pub fn search(text: &str, n: usize, kind: &str, order: &str) -> Result<Answer, String> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > 200 || text.chars().any(|c| c.is_control()) {
+        return Err("Suchtext leer oder ungültig".to_string());
+    }
+    let n = n.clamp(1, MAX_SEARCH);
+    with_hub(|c, addr| {
+        let ct = match kind {
+            "channel" | "stream" => format!(",\"claim_type\":\"{kind}\""),
+            _ => String::new(),
+        };
+        let ob = match order {
+            "effective_amount" | "support_amount" | "release_time" => format!(",\"order_by\":[\"{order}\"]"),
+            _ => String::new(),
+        };
+        let params = format!("{{\"text\":{},\"page_size\":{}{}{}}}", jstr(text), n, ct, ob);
+        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
+        let (items, rejected) = build(c, &txos);
+        Ok(Answer {
+            server: addr.to_string(),
+            items,
+            rejected,
+            notes: Vec::new(),
+            total: o.total,
+            offset: 0,
+        })
+    })
+}
+
+/// Rettungsliste: Streams mit der meisten Unterstützung (effective_amount, absteigend), veröffentlicht im Fenster
+/// `from` bis `to` (Unix-Sekunden). Nur Streams mit Quelle und gültiger Kanal-Signatur. Der Hub liefert je Anfrage
+/// höchstens `MAX_SEARCH` Treffer und nur die ersten rund 10.000 je Fenster, deshalb wird nach Zeitfenstern geschnitten.
+pub fn top_by_amount(from: u64, to: u64, offset: u64, n: usize) -> Result<Answer, String> {
+    let n = n.clamp(1, MAX_SEARCH);
+    let offset = offset.min(10_000);
+    with_hub(|c, addr| {
+        let params = format!(
+            "{{\"claim_type\":\"stream\",\"has_source\":true,\"has_channel_signature\":true,\"valid_channel_signature\":true,\"order_by\":[\"effective_amount\"],\"release_time\":[\">={}\",\"<{}\"],\"offset\":{},\"page_size\":{}}}",
+            from, to, offset, n
+        );
+        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
+        let (items, rejected) = build(c, &txos);
+        Ok(Answer {
+            server: addr.to_string(),
+            items,
+            rejected,
+            notes: Vec::new(),
+            total: o.total,
+            offset,
+        })
+    })
+}
+
+/// Videos eines Kanals, neueste zuerst, seitenweise. `channel_id` ist die 40-stellige Claim-ID.
+pub fn channel(channel_id: &str, offset: u64, n: usize) -> Result<Answer, String> {
+    channel_by(channel_id, offset, n, "release_time")
+}
+
+/// Wie `channel`, mit wählbarer Sortierung (neueste zuerst): "release_time" (Veröffentlichungsdatum
+/// laut Claim) oder "creation_height" (Zeitpunkt, an dem der Claim in die Kette kam).
+pub fn channel_by(channel_id: &str, offset: u64, n: usize, order: &str) -> Result<Answer, String> {
+    channel_page(channel_id, offset, n, order, 0)
+}
+
+/// Wie `channel_by`, mit Zeit-Cursor: `before` > 0 liefert nur Videos, die vor diesem Zeitpunkt
+/// (Unix-Sekunden, nur bei Sortierung nach Datum) veröffentlicht wurden. Damit lassen sich Kanäle
+/// jenseits der 10.000-Treffer-Grenze des Hubs vollständig durchblättern.
+pub fn channel_page(channel_id: &str, offset: u64, n: usize, order: &str, before: u64) -> Result<Answer, String> {
+    channel_page_t(channel_id, offset, n, order, before, "")
+}
+
+/// Wie `channel_page`, mit Dateityp-Filter im Hub ("document", "video", "audio", "image"; leer = alle).
+pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, before: u64, stype: &str) -> Result<Answer, String> {
+    let ty = match stype {
+        "document" | "video" | "audio" | "image" => format!(",\"stream_types\":[\"{stype}\"]"),
+        "files" => ",\"stream_types\":[\"binary\",\"software\",\"document\"]".to_string(),
+        _ => String::new(),
+    };
+    let id = channel_id.trim().to_ascii_lowercase();
+    if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
+    }
+    // "release_time_asc" = älteste zuerst (Hub: Aufsteigend mit Präfix ^); der Zeit-Cursor `before` zeigt dann nach vorn (">")
+    let asc = order == "release_time_asc";
+    let order = match order {
+        "creation_height" => "creation_height",
+        "effective_amount" => "effective_amount",
+        "support_amount" => "support_amount",
+        _ => "release_time",
+    };
+    let n = n.clamp(1, MAX_SEARCH);
+    let offset = offset.min(100_000);
+    with_hub(|c, addr| {
+        let cut = if before > 0 && order == "release_time" {
+            format!(",\"release_time\":\"{}{}\"", if asc { ">" } else { "<" }, before)
+        } else if order == "release_time" {
+            // Neueste zuerst: Claims mit weit in der Zukunft liegendem Datum kommen nicht nach oben
+            format!(",\"release_time\":\"<{}\"", crate::stats::now() + FUTURE_SLACK)
+        } else {
+            String::new()
+        };
+        let params = format!(
+            "{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{},\"order_by\":[\"{}{}\"],\"offset\":{},\"page_size\":{}{}}}",
+            jstr(&id),
+            ty,
+            if asc { "^" } else { "" },
+            order,
+            offset,
+            n,
+            cut
+        );
+        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
+        let (items, rejected) = build(c, &txos);
+        Ok(Answer {
+            server: addr.to_string(),
+            items,
+            rejected,
+            notes: Vec::new(),
+            total: o.total,
+            offset,
+        })
+    })
+}
+
+/// Anzahl der Beiträge je Dateityp in einem Kanal (für den Kanalkopf): gesamt, Video, Dokument (Texte), Audio, Bild.
+/// Das Ergebnis wird 10 Minuten zwischengespeichert, damit das Öffnen eines Kanals den Hub nicht jedes Mal fünfmal fragt.
+static CHTYPES: std::sync::Mutex<Vec<(String, std::time::Instant, String)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn channel_types(channel_id: &str) -> Result<String, String> {
+    let id = channel_id.trim().to_ascii_lowercase();
+    if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
+    }
+    if let Ok(g) = CHTYPES.lock() {
+        if let Some((_, t, j)) = g.iter().find(|(k, _, _)| *k == id) {
+            if t.elapsed() < Duration::from_secs(600) {
+                return Ok(j.clone());
+            }
+        }
+    }
+    let json = with_hub(|c, _| {
+        let count = |c: &mut Conn, types: &str| -> Result<u64, String> {
+            let ty = if types.is_empty() { String::new() } else { format!(",\"stream_types\":[{types}]") };
+            let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{ty},\"page_size\":1}}", jstr(&id));
+            Ok(c.outputs("blockchain.claimtrie.search", &params)?.total)
+        };
+        let total = count(c, "")?;
+        let video = count(c, "\"video\"")?;
+        let doc = count(c, "\"document\"")?;
+        let audio = count(c, "\"audio\"")?;
+        let image = count(c, "\"image\"")?;
+        Ok(format!("{{\"ok\":true,\"total\":{total},\"video\":{video},\"doc\":{doc},\"audio\":{audio},\"image\":{image}}}"))
+    })?;
+    if let Ok(mut g) = CHTYPES.lock() {
+        g.retain(|(k, t, _)| *k != id && t.elapsed() < Duration::from_secs(3600));
+        if g.len() > 200 {
+            g.clear();
+        }
+        g.push((id, std::time::Instant::now(), json.clone()));
+    }
+    Ok(json)
+}
+
+/// Unix-Zeit (UTC) für den 1. Januar 0:00 eines Jahres (ab 1970).
+pub fn jan1(year: i64) -> i64 {
+    let y = year - 1;
+    let days = 365 * (year - 1970) + (y / 4 - 1969 / 4) - (y / 100 - 1969 / 100) + (y / 400 - 1969 / 400);
+    days * 86400
+}
+
+/// Jahr (UTC) zu einer Unix-Zeit.
+pub fn year_of(ts: i64) -> i64 {
+    let mut y = 1970 + ts.max(0) / 31_556_952;
+    while jan1(y) > ts {
+        y -= 1;
+    }
+    while jan1(y + 1) <= ts {
+        y += 1;
+    }
+    y
+}
+
+/// Beiträge je Jahr (UTC) in einem Kanal, neueste Jahre zuerst: `{"ok":true,"total":N,"years":[[2026,12],[2025,40],…]}`.
+/// Ein Jahr wird als Differenz zweier Zählungen „Veröffentlicht ab …" bestimmt, so reicht ein einzelner Vergleich je Abfrage.
+/// Zwischengespeichert für 10 Minuten.
+static CHYEARS: std::sync::Mutex<Vec<(String, std::time::Instant, String)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn channel_years(channel_id: &str) -> Result<String, String> {
+    let id = channel_id.trim().to_ascii_lowercase();
+    if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
+    }
+    if let Ok(g) = CHYEARS.lock() {
+        if let Some((_, t, j)) = g.iter().find(|(k, _, _)| *k == id) {
+            if t.elapsed() < Duration::from_secs(600) {
+                return Ok(j.clone());
+            }
+        }
+    }
+    // Der Hub meldet höchstens 10.000 Treffer je Anfrage. Darum zählt jedes Jahr für sich (von Anfang des Jahres bis Anfang des
+    // nächsten); die Summe über alle Jahre ergibt die wahre Gesamtzahl. Ab 2016, weil es davor keine LBRY-Inhalte gibt.
+    let json = with_hub(|c, _| {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let y1 = year_of(now);
+        let mut parts = Vec::new();
+        let mut total: u64 = 0;
+        for y in (2016..=y1).rev() {
+            let params = format!(
+                "{{\"channel_ids\":[{}],\"claim_type\":\"stream\",\"release_time\":[\">={}\",\"<{}\"],\"page_size\":1}}",
+                jstr(&id),
+                jan1(y),
+                jan1(y + 1)
+            );
+            let n = c.outputs("blockchain.claimtrie.search", &params)?.total;
+            if n > 0 {
+                total += n as u64;
+                parts.push(format!("[{y},{n}]"));
+            }
+        }
+        Ok(format!("{{\"ok\":true,\"total\":{total},\"years\":[{}]}}", parts.join(",")))
+    })?;
+    if let Ok(mut g) = CHYEARS.lock() {
+        g.retain(|(k, t, _)| *k != id && t.elapsed() < Duration::from_secs(3600));
+        if g.len() > 200 {
+            g.clear();
+        }
+        g.push((id, std::time::Instant::now(), json.clone()));
+    }
+    Ok(json)
+}
+
+/// Themen-Schlagwörter säubern: klein, nur Buchstaben/Ziffern/Leerzeichen/Bindestrich, höchstens 5 je 30 Zeichen.
+pub fn clean_tags(raw: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in raw.split(',') {
+        let t: String = t.trim().to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-').take(30).collect();
+        let t = t.trim().to_string();
+        if !t.is_empty() && !out.contains(&t) {
+            out.push(t);
+        }
+        if out.len() == 5 {
+            break;
+        }
+    }
+    out
+}
+
+/// Parameter für den Entdecken-Feed (ohne Suchtext). `order`: "new", "trend" oder "top".
+/// `days` nur für "top" (0 = ganze Zeit). `lang`: Sprachcode wie "de" oder leer. Reine Funktion, für Tests.
+pub fn discover_params(order: &str, lang: &str, tags: &[String], days: u64, offset: u64, n: usize, now: u64) -> String {
+    discover_params_k("video", order, lang, tags, days, offset, n, now)
+}
+
+/// Dateitypen und Standard-Tags je Bereich. Gibt es keinen Eintrag, wird "video" genommen.
+/// Unsere Veröffentlichen-Funktion setzt für fast alles `binary`; Software und 3D werden deshalb über Tags gefunden.
+pub fn kind_filter(kind: &str) -> (&'static str, &'static [&'static str]) {
+    match kind {
+        "software" => ("\"software\",\"binary\"", &["software", "programm", "app", "apk", "installer", "tool", "foss", "opensource", "windows", "linux", "android"]),
+        "3d" => ("\"model\",\"binary\"", &["3d-print", "3d-druck", "3dprint", "3dprinting", "3d", "stl", "3mf", "3d-model"]),
+        "ai" => ("\"binary\",\"document\",\"software\"", &["ai", "ki", "llm", "gguf", "safetensors", "lora", "checkpoint", "stable-diffusion", "onnx", "dataset", "machine-learning", "ollama", "llama", "whisper", "comfyui"]),
+        "other" => ("\"binary\",\"document\",\"software\"", &[]),
+        "article" | "book" => ("\"document\"", &[]),
+        "reflector" => ("\"document\",\"binary\"", &["lbrynode-reflector"]),
+        "photo" => ("\"image\"", &[]),
+        "audio" => ("\"audio\"", &[]),
+        // Kurzvideos: nur Videos; die Länge wird in discover_params_k über "duration" begrenzt
+        "short" => ("\"video\"", &[]),
+        "comic" => ("\"document\",\"binary\"", &["comic", "comics", "manga", "cbz", "cbr", "comic-book"]),
+        _ => ("\"video\"", &[]),
+    }
+}
+
+/// Wie weit ein Veröffentlichungsdatum in der Zukunft liegen darf (Ankündigung): eine Woche.
+pub const FUTURE_SLACK: u64 = 7 * 86400;
+
+pub fn discover_params_k(kind: &str, order: &str, lang: &str, tags: &[String], days: u64, offset: u64, n: usize, now: u64) -> String {
+    let (types, default_tags) = kind_filter(kind);
+    let tags: Vec<String> = if tags.is_empty() { default_tags.iter().map(|t| t.to_string()).collect() } else { tags.to_vec() };
+    let tags = &tags[..];
+    let mut p = format!("{{\"claim_type\":\"stream\",\"stream_types\":[{types}],\"has_source\":true,\"has_channel_signature\":true,\"valid_channel_signature\":true,\"limit_claims_per_channel\":2");
+    match order {
+        "trend" => p.push_str(&format!(",\"order_by\":[\"trending_group\",\"trending_mixed\"],\"release_time\":\"<{}\"", now + FUTURE_SLACK)),
+        "top" => {
+            p.push_str(",\"order_by\":[\"effective_amount\"]");
+            if days > 0 {
+                p.push_str(&format!(",\"release_time\":[\">{}\",\"<{}\"]", now.saturating_sub(days.min(3650) * 86400), now + FUTURE_SLACK));
+            } else {
+                p.push_str(&format!(",\"release_time\":\"<{}\"", now + FUTURE_SLACK));
+            }
+        }
+        // neueste zuerst; Claims mit Datum in der Zukunft (beliebter Spam-Trick) bleiben draußen
+        _ => p.push_str(&format!(",\"order_by\":[\"release_time\"],\"release_time\":\"<{now}\"")),
+    }
+    if lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase()) {
+        p.push_str(&format!(",\"any_languages\":[\"{lang}\"]"));
+    }
+    if kind == "short" {
+        p.push_str(",\"duration\":\"<=90\"");
+    }
+    if !tags.is_empty() {
+        p.push_str(&format!(",\"any_tags\":[{}]", tags.iter().map(|t| jstr(t)).collect::<Vec<_>>().join(",")));
+    }
+    p.push_str(&format!(",\"offset\":{},\"page_size\":{}}}", offset.min(100_000), n.clamp(1, MAX_SEARCH)));
+    p
+}
+
+/// Feed ohne Abos: neueste, Trends oder beliebteste Videos, auf Wunsch nach Sprache und Thema gefiltert.
+pub fn discover(order: &str, lang: &str, tags: &str, days: u64, offset: u64) -> Result<Answer, String> {
+    discover_kind("video", order, lang, tags, days, offset)
+}
+
+/// Wie `discover`, aber für einen Dateibereich: "software", "3d", "other" (sonst Videos).
+pub fn discover_kind(kind: &str, order: &str, lang: &str, tags: &str, days: u64, offset: u64) -> Result<Answer, String> {
+    let n = 12usize;
+    let offset = offset.min(100_000);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let params = discover_params_k(kind, order, lang, &clean_tags(tags), days, offset, n, now);
+    with_hub(|c, addr| {
+        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
+        let (items, rejected) = build(c, &txos);
+        Ok(Answer { server: addr.to_string(), items, rejected, notes: Vec::new(), total: o.total, offset })
+    })
+}
+
+// ------------------------------------------------------------------ Wallet (nur Ansicht, Beobachter-Schlüssel)
+pub struct AddrBal {
+    pub chain: u32,
+    pub index: u32,
+    pub address: String,
+    /// Beträge in kleinsten Einheiten (1 LBC = 100 000 000).
+    pub confirmed: i64,
+    pub unconfirmed: i64,
+}
+
+pub struct WalletView {
+    pub server: String,
+    /// Nur benutzte Adressen (mit Verlauf).
+    pub addrs: Vec<AddrBal>,
+    pub next_receive: String,
+    pub scanned: usize,
+}
+
+const MAX_SCAN: u32 = 300;
+
+fn scan_account(
+    c: &mut Conn,
+    acct: &crate::lbrykeys::Account,
+) -> Result<(Vec<AddrBal>, String, usize), String> {
+    let mut used = Vec::new();
+    let mut next_receive = String::new();
+    let mut scanned = 0usize;
+    for (chain, gap) in [
+        (crate::lbrykeys::CHAIN_RECEIVE, 20u32),
+        (crate::lbrykeys::CHAIN_CHANGE, 6u32),
+    ] {
+        let mut empty = 0u32;
+        let mut index = 0u32;
+        while index < MAX_SCAN && empty < gap {
+            let key = acct.key(chain, index)?;
+            let address = crate::lbrykeys::address_from_public(&key.public);
+            let sh = crate::lbrykeys::electrum_scripthash(&crate::lbrykeys::script_for_public(
+                &key.public,
+            ));
+            let hist = c.call(
+                "blockchain.scripthash.get_history",
+                &format!("[{}]", jstr(&sh)),
+            )?;
+            scanned += 1;
+            let n = match &hist {
+                Json::Arr(a) => a.len(),
+                _ => 0,
+            };
+            if n > 0 {
+                empty = 0;
+                let b = c.call(
+                    "blockchain.scripthash.get_balance",
+                    &format!("[{}]", jstr(&sh)),
+                )?;
+                let num = |k: &str| b.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) as i64;
+                used.push(AddrBal {
+                    chain,
+                    index,
+                    address,
+                    confirmed: num("confirmed"),
+                    unconfirmed: num("unconfirmed"),
+                });
+            } else {
+                if chain == crate::lbrykeys::CHAIN_RECEIVE && next_receive.is_empty() {
+                    next_receive = address;
+                }
+                empty += 1;
+            }
+            index += 1;
+        }
+    }
+    Ok((used, next_receive, scanned))
+}
+
+/// Guthaben und benutzte Adressen eines Kontos aus seinem xpub. Der Server sieht dabei alle Adressen.
+pub fn wallet_view(xpub: &str) -> Result<WalletView, String> {
+    let acct = crate::lbrykeys::Account::from_xpub(xpub)?;
+    with_hub(|c, addr| {
+        let (addrs, next_receive, scanned) = scan_account(c, &acct)?;
+        Ok(WalletView {
+            server: addr.to_string(),
+            addrs,
+            next_receive,
+            scanned,
+        })
+    })
+}
+
+pub fn wallet_json(v: &WalletView) -> String {
+    let conf: i64 = v.addrs.iter().map(|a| a.confirmed).sum();
+    let unconf: i64 = v.addrs.iter().map(|a| a.unconfirmed).sum();
+    let items: Vec<String> = v
+        .addrs
+        .iter()
+        .map(|a| {
+            format!(
+                "{{\"chain\":{},\"index\":{},\"address\":{},\"confirmed\":{},\"unconfirmed\":{}}}",
+                a.chain,
+                a.index,
+                jstr(&a.address),
+                a.confirmed,
+                a.unconfirmed
+            )
+        })
+        .collect();
+    format!(
+        "{{\"ok\":true,\"server\":{},\"confirmed\":{},\"unconfirmed\":{},\"next_receive\":{},\"scanned\":{},\"addresses\":[{}]}}",
+        jstr(&v.server),
+        conf,
+        unconf,
+        jstr(&v.next_receive),
+        v.scanned,
+        items.join(",")
+    )
+}
+
+// ------------------------------------------------------------------ Wallet: Münzen holen und senden
+pub struct SpendContext {
+    pub server: String,
+    pub coins: Vec<crate::tx::Coin>,
+    pub change_address: String,
+    pub change_script: Vec<u8>,
+    /// Gebührensatz in Dewies pro Byte.
+    pub rate: u64,
+    pub fee_source: &'static str,
+}
+
+/// Eigener Support (gebundene Münze), den man zurückholen kann.
+#[derive(Clone)]
+pub struct SupportCoin {
+    pub coin: crate::tx::Coin,
+    pub name: String,
+    pub claim_id: String,
+    pub height: u32,
+}
+
+/// Ein eigener Claim-Ausgang (Stream, Kanal, Update), der an eine Adresse dieser Wallet geht.
+#[derive(Clone, Debug)]
+pub struct ClaimCoin {
+    pub coin: crate::tx::Coin,
+    pub name: String,
+    pub claim_id: String,
+    pub value: Vec<u8>,
+    pub height: u32,
+}
+
+/// Gebührensatz aus estimatefee (LBC pro kB), begrenzt; sonst fester Ersatzwert.
+fn fee_rate(c: &mut Conn) -> (u64, &'static str) {
+    const FALLBACK: u64 = 50;
+    match c
+        .call("blockchain.estimatefee", "[2]")
+        .ok()
+        .and_then(|r| r.as_f64())
+    {
+        Some(f) if f > 0.0 && f < 1.0 => {
+            let per_byte = (f * 100_000_000.0 / 1000.0).ceil() as u64;
+            (per_byte.clamp(5, 500), "Server")
+        }
+        _ => (FALLBACK, "Ersatzwert"),
+    }
+}
+
+/// Aktueller Gebührensatz für die Anzeige (Dewies je Byte). Höchstens einmal pro Minute beim Server erfragt.
+pub fn fee_json() -> String {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, u64, &'static str)>> = Mutex::new(None);
+    if let Ok(g) = CACHE.lock() {
+        if let Some((t, rate, src)) = *g {
+            if t.elapsed() < Duration::from_secs(60) {
+                return format!("{{\"ok\":true,\"rate\":{rate},\"source\":\"{src}\"}}");
+            }
+        }
+    }
+    match with_hub(|c, _| Ok(fee_rate(c))) {
+        Ok((rate, src)) => {
+            if let Ok(mut g) = CACHE.lock() {
+                *g = Some((Instant::now(), rate, src));
+            }
+            format!("{{\"ok\":true,\"rate\":{rate},\"source\":\"{src}\"}}")
+        }
+        Err(e) => error_json(&e),
+    }
+}
+
+/// Eigene ausgebbare Münzen (nur bestätigte, einfache Adressen). Wert und Skript werden NICHT dem Hub geglaubt,
+/// sondern aus der Vortransaktion gelesen, deren Hash zur ID passen muss.
+pub fn spend_context(xpub: &str) -> Result<SpendContext, String> {
+    spend_scan(xpub).map(|(c, _)| c)
+}
+
+/// Wie `spend_context`, liefert zusätzlich die eigenen Supports (Support-Ausgänge, die an eigene Adressen gehen).
+pub fn spend_scan(xpub: &str) -> Result<(SpendContext, Vec<SupportCoin>), String> {
+    spend_scan_all(xpub).map(|(c, s, _)| (c, s))
+}
+
+/// Wie `spend_scan`, liefert zusätzlich die eigenen Claim-Ausgänge (zum Löschen oder Ändern).
+pub fn spend_scan_all(xpub: &str) -> Result<(SpendContext, Vec<SupportCoin>, Vec<ClaimCoin>), String> {
+    let acct = crate::lbrykeys::Account::from_xpub(xpub)?;
+    with_hub(|c, addr| {
+        let (used, _next, _n) = scan_account(c, &acct)?;
+        let mut coins = Vec::new();
+        let mut supports = Vec::new();
+        let mut claims: Vec<ClaimCoin> = Vec::new();
+        for a in &used {
+            let key = acct.key(a.chain, a.index)?;
+            let script = crate::lbrykeys::script_for_public(&key.public);
+            let sh = crate::lbrykeys::electrum_scripthash(&script);
+            let r = c.call(
+                "blockchain.scripthash.listunspent",
+                &format!("[{}]", jstr(&sh)),
+            )?;
+            let Json::Arr(list) = r else { continue };
+            for u in list {
+                let (Some(txid), Some(pos), Some(height)) = (
+                    u.get("tx_hash")
+                        .and_then(|x| x.as_str())
+                        .map(|s| s.to_string()),
+                    u.get("tx_pos").and_then(|x| x.as_f64()),
+                    u.get("height").and_then(|x| x.as_f64()),
+                ) else {
+                    continue;
+                };
+                if height <= 0.0 {
+                    continue; // unbestätigt: nicht ausgeben
+                }
+                let raw = c.tx_hex(&txid)?;
+                let (value, sc) = crate::tx::coin_from_prev(&raw, &txid, pos as u32)?;
+                if sc != script {
+                    // Eigene Claims (Stream, Kanal, Update) merken; sie landen nie unter den freien Münzen
+                    if matches!(sc.first(), Some(0xb5) | Some(0xb7)) {
+                        if let Ok(cs) = claim::parse_claim_script(&sc) {
+                            if cs.pay == script {
+                                let cid = match cs.claim_id {
+                                    Some(mut id) => {
+                                        id.reverse();
+                                        claim::to_hex(&id)
+                                    }
+                                    None => claim::claim_id_hex(&crate::tx::txid_bytes(&txid)?, pos as u32),
+                                };
+                                claims.push(ClaimCoin {
+                                    coin: crate::tx::Coin { txid: txid.clone(), vout: pos as u32, value, script: sc.clone(), chain: a.chain, index: a.index },
+                                    name: cs.name.clone(),
+                                    claim_id: cid,
+                                    value: cs.value.clone(),
+                                    height: height as u32,
+                                });
+                            }
+                        }
+                    }
+                    // Eigene Supports merken (zum Zurückholen)
+                    if sc.first() == Some(&0xb6) {
+                        if let Ok(cs) = claim::parse_claim_script(&sc) {
+                            if cs.kind == claim::ScriptKind::Support && cs.pay == script {
+                                if let Some(mut id) = cs.claim_id {
+                                    id.reverse();
+                                    supports.push(SupportCoin {
+                                        coin: crate::tx::Coin { txid: txid.clone(), vout: pos as u32, value, script: sc.clone(), chain: a.chain, index: a.index },
+                                        name: cs.name.clone(),
+                                        claim_id: claim::to_hex(&id),
+                                        height: height as u32,
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+                coins.push(crate::tx::Coin {
+                    txid,
+                    vout: pos as u32,
+                    value,
+                    script: sc,
+                    chain: a.chain,
+                    index: a.index,
+                });
+            }
+        }
+        let next_change = used
+            .iter()
+            .filter(|a| a.chain == crate::lbrykeys::CHAIN_CHANGE)
+            .map(|a| a.index + 1)
+            .max()
+            .unwrap_or(0);
+        let ck = acct.key(crate::lbrykeys::CHAIN_CHANGE, next_change)?;
+        let (rate, fee_source) = fee_rate(c);
+        Ok((
+            SpendContext {
+                server: addr.to_string(),
+                coins,
+                change_address: crate::lbrykeys::address_from_public(&ck.public),
+                change_script: crate::lbrykeys::script_for_public(&ck.public),
+                rate,
+                fee_source,
+            },
+            supports,
+            claims,
+        ))
+    })
+}
+
+/// Sendet die fertige Transaktion; der Server muss dieselbe ID zurückmelden.
+pub fn broadcast(raw: &[u8]) -> Result<String, String> {
+    let want = crate::tx::txid_of(raw);
+    let r = with_hub(|c, _| {
+        let r = c.call(
+            "blockchain.transaction.broadcast",
+            &format!("[{}]", jstr(&claim::to_hex(raw))),
+        )?;
+        let got = r
+            .as_str()
+            .ok_or("broadcast: unerwartete Antwort")?
+            .to_lowercase();
+        if got != want {
+            return Err(format!("broadcast: Server meldet andere ID ({got})"));
+        }
+        Ok(want.clone())
+    });
+    if r.is_ok() {
+        crate::mine::sent(raw); // nur für die Anzeige „Meine Inhalte“
+    }
+    r
+}
+
+
+// ------------------------------------------------------------------ SPV: Header und Merkle-Beweise vom Hub
+struct ConnSource<'a> {
+    c: &'a mut Conn,
+}
+
+impl crate::spv_run::HeaderSource for ConnSource<'_> {
+    fn headers(&mut self, start: usize, count: usize) -> Result<Vec<u8>, String> {
+        let r = self.c.call("blockchain.block.headers", &format!("[{start},{count},0,false]"))?;
+        let hex = r.get("hex").and_then(|x| x.as_str()).ok_or("block.headers: Antwort ohne hex")?;
+        claim::from_hex(hex)
+    }
+
+    fn tip_height(&mut self) -> Result<usize, String> {
+        // wie das lbry-sdk: raw=true, dann kommt {"height":…, "hex":…}; ohne raw liefert der Hub zerlegte Felder
+        let r = self.c.call("blockchain.headers.subscribe", "[true]")?;
+        let r = match &r {
+            Json::Arr(a) if !a.is_empty() => a[0].clone(),
+            _ => r,
+        };
+        r.get("height")
+            .or_else(|| r.get("block_height"))
+            .and_then(|x| x.as_f64())
+            .map(|h| h as usize)
+            .ok_or_else(|| "headers.subscribe: keine Höhe".to_string())
+    }
+}
+
+/// Header synchronisieren (Dauer: beim ersten Mal einige Minuten, danach Sekunden).
+pub fn spv_sync(store: &crate::spv_run::Store, p: &crate::spv::Params, progress: &mut dyn FnMut(usize)) -> Result<crate::spv_run::SyncReport, String> {
+    with_hub_mut(|c, _| crate::spv_run::sync(store, p, &mut ConnSource { c }, progress))
+}
+
+impl Conn {
+    /// Merkle-Beweis: (Position, Zweig als Hex in Anzeige-Reihenfolge).
+    fn merkle(&mut self, txid: &str, height: i64) -> Result<(u64, Vec<String>), String> {
+        let r = self.call("blockchain.transaction.get_merkle", &format!("[{},{}]", jstr(txid), height))?;
+        let pos = r.get("pos").and_then(|x| x.as_f64()).ok_or("get_merkle: keine Position")? as u64;
+        let branch = match r.get("merkle") {
+            Some(Json::Arr(a)) => a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect::<Vec<_>>(),
+            _ => return Err("get_merkle: kein Zweig".into()),
+        };
+        Ok((pos, branch))
+    }
+}
+
+// ------------------------------------------------------------------ Wallet: Verlauf
+#[derive(Debug)]
+pub struct HistItem {
+    pub txid: String,
+    pub height: i64,
+    pub time: Option<u64>,
+    pub net: i64,
+    pub fee: Option<u64>,
+    pub kind: &'static str,
+    /// "ok" (Beweis geprüft), "fail" (Beweis passt nicht!), "nohdr" (Header noch nicht geladen), "none" (kein Beweis)
+    pub proof: &'static str,
+    pub confirmations: usize,
+}
+
+const MAX_HISTORY: usize = 100;
+
+/// Zeitstempel aus einem LBRY-Header (112 Byte: Version, vorheriger Hash, Merkle, Claimtrie, Zeit, Bits, Nonce).
+fn header_time(hex: &str) -> Option<u64> {
+    let b = claim::from_hex(hex).ok()?;
+    if b.len() < 104 {
+        return None;
+    }
+    Some(u32::from_le_bytes(b[100..104].try_into().ok()?) as u64)
+}
+
+/// Verlauf des Kontos: jede Transaktion wird geholt und ihr Hash gegen die ID geprüft; Beträge rechnen wir selbst.
+pub fn wallet_history(xpub: &str) -> Result<(String, Vec<HistItem>), String> {
+    let acct = crate::lbrykeys::Account::from_xpub(xpub)?;
+    with_hub(|c, addr| {
+        let (used, _n, _s) = scan_account(c, &acct)?;
+        let mut own: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
+        let mut entries: std::collections::BTreeMap<String, i64> =
+            std::collections::BTreeMap::new();
+        for a in &used {
+            let key = acct.key(a.chain, a.index)?;
+            let script = crate::lbrykeys::script_for_public(&key.public);
+            let sh = crate::lbrykeys::electrum_scripthash(&script);
+            own.insert(script);
+            if let Json::Arr(list) = c.call(
+                "blockchain.scripthash.get_history",
+                &format!("[{}]", jstr(&sh)),
+            )? {
+                for e in list {
+                    if let Some(id) = e.get("tx_hash").and_then(|x| x.as_str()) {
+                        let h = e.get("height").and_then(|x| x.as_f64()).unwrap_or(0.0) as i64;
+                        entries.insert(id.to_lowercase(), h);
+                    }
+                }
+            }
+        }
+        let items = history_items(c, &own, entries)?;
+        Ok((addr.to_string(), items))
+    })
+}
+
+
+/// Bereits geprüfte Beweise: (txid, Hash des Blocks).
+static PROVEN: std::sync::Mutex<Vec<(String, [u8; 32])>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+pub fn clear_proven_for_tests() {
+    PROVEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+/// Prüft, ob die Transaktion im Block `height` unserer eigenen, geprüften Header-Kette steckt.
+fn prove(c: &mut Conn, store: &crate::spv_run::Store, txid: &str, height: i64, tx: &crate::tx::Tx) -> (&'static str, usize) {
+    let h = height as usize;
+    let Some(header) = store.get(h) else { return ("nohdr", 0) };
+    let bh = crate::spv::block_hash(&header);
+    let conf = store.len().saturating_sub(h);
+    if PROVEN.lock().map(|v| v.iter().any(|(i, b)| i == txid && *b == bh)).unwrap_or(false) {
+        return ("ok", conf);
+    }
+    let raw_len = tx.serialize().len();
+    match c.merkle(txid, height).and_then(|(pos, branch)| crate::spv_run::check_proof(store, txid, raw_len, h, pos, &branch)) {
+        Ok(crate::spv_run::Proof::Verified(n)) => {
+            if let Ok(mut v) = PROVEN.lock() {
+                if v.len() > 2000 {
+                    v.clear();
+                }
+                v.push((txid.to_string(), bh));
+            }
+            ("ok", n)
+        }
+        Ok(crate::spv_run::Proof::NoHeader) => ("nohdr", 0),
+        Err(e) if e.contains("passt nicht") || e.contains("64 Byte") => ("fail", 0),
+        Err(_) => ("none", 0),
+    }
+}
+
+/// Holt die Transaktionen zu (ID -> Höhe), prüft ihre Hashes und wertet sie aus Sicht von `own` aus.
+fn history_items(
+    c: &mut Conn,
+    own: &std::collections::HashSet<Vec<u8>>,
+    entries: std::collections::BTreeMap<String, i64>,
+) -> Result<Vec<HistItem>, String> {
+    // neueste zuerst (unbestätigt, Höhe <= 0, ganz oben), begrenzt
+    let mut list: Vec<(String, i64)> = entries.into_iter().collect();
+    list.sort_by_key(|(_, h)| std::cmp::Reverse(if *h <= 0 { i64::MAX } else { *h }));
+    list.truncate(MAX_HISTORY);
+    let mut txs: Vec<(String, i64, crate::tx::Tx)> = Vec::new();
+    let mut known = crate::tx::Known::new();
+    for (id, h) in &list {
+        let raw = c.tx_hex(id)?;
+        if crate::tx::txid_of(&raw) != *id {
+            return Err(format!("Transaktion {id}: Hash passt nicht zur ID"));
+        }
+        let t = crate::tx::Tx::parse(&raw)?;
+        known.insert(crate::tx::txid_bytes(id)?, t.outputs.clone());
+        txs.push((id.clone(), *h, t));
+    }
+    let mut times: std::collections::HashMap<i64, Option<u64>> = std::collections::HashMap::new();
+    let mut header_ok = true;
+    let store = crate::spv_run::store();
+    let mut items = Vec::new();
+    for (id, h, t) in &txs {
+        let s = crate::tx::summarize(t, own, &known);
+        if s.kind == "Kauf" {
+            if let Some(cid) = crate::tx::purchase_id(t) {
+                crate::pay::note(&cid, id, (-s.net) as u64);
+            }
+        }
+        let own_time = if *h > 0 { store.get(*h as usize).map(|x| crate::spv::time(&x) as u64) } else { None };
+        let time = if own_time.is_some() {
+            own_time
+        } else if *h > 0 && header_ok {
+            *times.entry(*h).or_insert_with(|| {
+                match c.call("blockchain.block.header", &format!("[{h}]")) {
+                    Ok(r) => r.as_str().and_then(header_time),
+                    Err(_) => {
+                        header_ok = false;
+                        None
+                    }
+                }
+            })
+        } else {
+            None
+        };
+        let (proof, confirmations) = if *h > 0 { prove(c, &store, id, *h, t) } else { ("none", 0) };
+        items.push(HistItem { txid: id.clone(), height: *h, time, net: s.net, fee: s.fee, kind: s.kind, proof, confirmations });
+    }
+    Ok(items)
+}
+
+/// Einzelne Adresse ansehen (Guthaben und Verlauf), ohne Passwort und ohne Wallet.
+pub struct AddressView {
+    pub server: String,
+    pub address: String,
+    pub confirmed: i64,
+    pub unconfirmed: i64,
+    pub items: Vec<HistItem>,
+}
+
+pub fn address_view(input: &str) -> Result<AddressView, String> {
+    let address = crate::tx::normalize_address(input)?;
+    let script = crate::tx::script_for_address(&address)?;
+    let sh = crate::lbrykeys::electrum_scripthash(&script);
+    with_hub(|c, srv| {
+        let b = c.call(
+            "blockchain.scripthash.get_balance",
+            &format!("[{}]", jstr(&sh)),
+        )?;
+        let num = |k: &str| b.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) as i64;
+        let mut entries = std::collections::BTreeMap::new();
+        if let Json::Arr(list) = c.call(
+            "blockchain.scripthash.get_history",
+            &format!("[{}]", jstr(&sh)),
+        )? {
+            for e in list {
+                if let Some(id) = e.get("tx_hash").and_then(|x| x.as_str()) {
+                    entries.insert(
+                        id.to_lowercase(),
+                        e.get("height").and_then(|x| x.as_f64()).unwrap_or(0.0) as i64,
+                    );
+                }
+            }
+        }
+        let own: std::collections::HashSet<Vec<u8>> = [script.clone()].into_iter().collect();
+        let items = history_items(c, &own, entries)?;
+        Ok(AddressView {
+            server: srv.to_string(),
+            address: address.clone(),
+            confirmed: num("confirmed"),
+            unconfirmed: num("unconfirmed"),
+            items,
+        })
+    })
+}
+
+pub fn address_json(v: &AddressView) -> String {
+    let inner = history_json(&v.server, &v.items);
+    // history_json liefert {"ok":true,"server":..,"items":[..]}: Felder voranstellen
+    format!(
+        "{{\"ok\":true,\"address\":{},\"confirmed\":{},\"unconfirmed\":{},{}",
+        jstr(&v.address),
+        v.confirmed,
+        v.unconfirmed,
+        &inner[("{\"ok\":true,".len())..]
+    )
+}
+
+pub fn history_json(server: &str, items: &[HistItem]) -> String {
+    let rows: Vec<String> = items
+        .iter()
+        .map(|i| {
+            format!(
+                "{{\"txid\":{},\"height\":{},\"time\":{},\"net\":{},\"fee\":{},\"kind\":{},\"proof\":{},\"conf\":{}}}",
+                jstr(&i.txid),
+                i.height,
+                i.time
+                    .map(|t| t.to_string())
+                    .unwrap_or_else(|| "null".into()),
+                i.net,
+                i.fee
+                    .map(|f| f.to_string())
+                    .unwrap_or_else(|| "null".into()),
+                jstr(i.kind),
+                jstr(i.proof),
+                i.confirmations
+            )
+        })
+        .collect();
+    format!(
+        "{{\"ok\":true,\"server\":{},\"items\":[{}]}}",
+        jstr(server),
+        rows.join(",")
+    )
+}
+
+// ------------------------------------------------------------------ JSON für die Oberfläche
+fn short(s: &str, n: usize) -> String {
+    if s.chars().count() <= n {
+        s.to_string()
+    } else {
+        let t: String = s.chars().take(n).collect();
+        format!("{t}…")
+    }
+}
+
+pub fn item_json(r: &Resolved, local: bool) -> String {
+    let tags: Vec<String> = r.info.tags.iter().take(8).map(|t| jstr(t)).collect();
+    format!(
+        "{{\"claim_id\":{},\"name\":{},\"kind\":{},\"title\":{},\"description\":{},\"url\":{},\"short_url\":{},\
+\"channel_id\":{},\"sd_hash\":{},\"file_name\":{},\"size\":{},\"media_type\":{},\"duration\":{},\
+\"height\":{},\"videos\":{},\"controlling\":{},\"amount\":{},\"effective_amount\":{},\"thumbnail\":{},\"tags\":[{}],\"local\":{},\"release_time\":{},\"cover\":{},\"website\":{},\"email\":{},\"refs\":[{}],\"fee\":{},\"repost_of\":{},\"file_hash\":{},\"license\":{},\"sig\":{}}}",
+        jstr(&r.claim_id),
+        jstr(&r.name),
+        jstr(&r.info.kind),
+        jstr(&short(&r.info.title, 200)),
+        jstr(&short(&r.info.description, if r.info.media_type.starts_with("text/") { 4000 } else { 3000 })),
+        jstr(&r.meta.canonical_url),
+        jstr(&r.meta.short_url),
+        jstr(r.info.channel_id.as_deref().unwrap_or("")),
+        jstr(&r.info.sd_hash),
+        jstr(&r.info.file_name),
+        r.info.size,
+        jstr(&r.info.media_type),
+        r.info.duration,
+        r.height,
+        r.meta.claims_in_channel,
+        r.meta.is_controlling,
+        r.amount,
+        r.meta.effective_amount,
+        jstr(&r.info.thumbnail_url),
+        tags.join(","),
+        local,
+        r.info.release_time,
+        jstr(&r.info.cover_url),
+        jstr(&r.info.website_url),
+        jstr(&r.info.email),
+        r.info.collection_ids.iter().take(500).map(|i| jstr(i)).collect::<Vec<_>>().join(","),
+        claim::Fee::json(r.info.fee.as_ref()),
+        jstr(r.info.reposted_claim_id.as_deref().unwrap_or("")),
+        jstr(&r.info.file_hash),
+        jstr(&short(&r.info.license, 80)),
+        // Kanal-Signatur, vom Node selbst nachgerechnet: 1 gültig, 0 ungültig, -1 nicht prüfbar
+        match SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&format!("{}:{}", r.claim_id, r.txid))) {
+            Some(true) => 1,
+            Some(false) => 0,
+            None => -1,
+        }
+    )
+}
+
+pub fn answer_json(a: &Answer, have: &dyn Fn(&str) -> bool) -> String {
+    let items: Vec<String> = a
+        .items
+        .iter()
+        .map(|r| item_json(r, r.info.sd_hash.len() == 96 && have(&r.info.sd_hash)))
+        .collect();
+    let notes: Vec<String> = a.notes.iter().map(|n| jstr(n)).collect();
+    format!(
+        "{{\"ok\":true,\"server\":{},\"total\":{},\"offset\":{},\"rejected\":{},\"notes\":[{}],\"items\":[{}]}}",
+        jstr(&a.server),
+        a.total,
+        a.offset,
+        a.rejected,
+        notes.join(","),
+        items.join(",")
+    )
+}
+
+pub fn error_json(msg: &str) -> String {
+    format!("{{\"ok\":false,\"error\":{}}}", jstr(msg))
+}
+
+#[cfg(test)]
+#[path = "hub/tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "hub/speed_tests.rs"]
+mod speed_tests;

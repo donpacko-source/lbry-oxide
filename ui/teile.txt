@@ -1,0 +1,160 @@
+# Reihenfolge der Teile von src/ui.html (siehe bauen.py)
+html html/00-kopf.html 0
+css css/01-haupt.css 0
+js js/sprache/02-lang.js 0
+js js/sprache/03-sprache-lader.js 0
+extern js/sprache/03-sprache-en.js assets/i18n-en.js
+html html/04-tags.html 0
+js js/start/05-lo.js 0
+js js/start/06-s1.js 0
+html html/07-seite.html 0
+js js/08-kern/01-pausieren.js
+js+ js/08-kern/02-setcache.js
+js+ js/08-kern/03-netcache.js
+js+ js/08-kern/03b-nachladen.js
+js+ js/08-kern/04-status-kopf.js
+js+ js/08-kern/05-bibliothek.js
+js+ js/08-kern/06-bibliothek-kopf-reiter-uebersicht.js
+js+ js/08-kern/07-livestream-von-odysee-aus.js
+js+ js/08-kern/08-entdecken-feed-ohne-abos.js
+js+ js/08-kern/09-pc-bereich-software-dateien.js
+js+ js/08-kern/10-artikel-lesen-text-beitraege.js
+js+ js/08-kern/11-medien-entdecken.js
+js+ js/08-kern/12-foto-vollbild.js
+js+ js/08-kern/14-pc-seite.js
+js+ js/08-kern/15-pc-filter-betriebssystem-art.js
+js+ js/08-kern/15b-release-angaben.js
+js+ js/08-kern/16-sammlungen-lokal-mit-links.js
+js+ js/08-kern/17-neue-version-erkennen-claim.js
+js+ js/08-kern/18-bibliotheken-pc-und-medien.js
+js+ js/08-kern/19-themen-chips.js
+js+ js/08-kern/20-live-vorschlaege.js
+js+ js/08-kern/20b-weiterschauen.js
+js+ js/08-kern/21-abos.js
+js+ js/08-kern/22-wallet.js
+js+ js/08-kern/23-kanal.js
+js+ js/08-kern/24-mein-kanal-kopf-abschnitte.js
+js+ js/08-kern/25-kanalprofil-lesen-banner-beschreibung.js
+js+ js/08-kern/26-empfehlungen-lokal-kostenlos-nur.js
+js+ js/08-kern/27-meine-inhalte-auflisten-und.js
+js+ js/08-kern/28-meine-inhalte-titel-beschreibung.js
+js+ js/08-kern/29-netz-ring-bekannte-kontakte.js
+js+ js/08-kern/30-globus-grobe-umrisse-der.js
+js+ js/08-kern/31-ring-zeichnen.js
+js+ js/08-kern/32-netz-ansichten-im-dialog.js
+js+ js/08-kern/33-block-karte-am-player.js
+js+ js/08-kern/34-quellen-box-am-player.js
+js+ js/08-kern/35-mini-player-zeit-play.js
+js+ js/08-kern/36-mini-player-eigenes-aussehen.js
+js+ js/08-kern/37-herzschlag-welche-lokalen-videos.js
+js+ js/08-kern/38-beitraege-text-posts-als.js
+js+ js/08-kern/39-veroeffentlichen.js
+js+ js/08-kern/40-veroeffentlichen-vorschaubild-sprache-lizenz.js
+js+ js/08-kern/41-kommentare.js
+js+ js/08-kern/42-ressourcen.js
+js+ js/08-kern/46-fuer-nerds-last-und.js
+js+ js/08-kern/48-hochladen.js
+js+ js/08-kern/49-shorts-hochkant-feed.js
+js+ js/08-kern/50-seiten-wischen-wuerfel-karussell.js
+js+ js/08-kern/51-layout-reiter.js
+js+ js/08-kern/52-white-v1.js
+js+ js/08-kern/53-abdunkelung.js
+js+ js/08-kern/54-energie.js
+js+ js/08-kern/55-server-einstellungen.js
+js+ js/08-kern/56-mini-player-klein.js
+js+ js/08-kern/57-player-laden.js
+js+ js/08-kern/58-player-umschalter.js
+js+ js/08-kern/59-ansicht-der-videolisten.js
+js+ js/08-kern/60-blobs-live-sehen-fortschritt.js
+js+ js/08-kern/61-teilen-gast-zugang.js
+js+ js/08-kern/62-lbc-symbol-vor-jede.js
+js+ js/08-kern/63-status-chips-details-beim.js
+js+ js/08-kern/64-verlauf-zurueck-taste-adressen.js
+js+ js/08-kern/65-vorladen-verweilt-der-zeiger.js
+js+ js/08-kern/67-player-extras-geschwindigkeit-tastatur.js
+js+ js/08-kern/68-app-installation-pwa-service.js n
+js+ js/08-kern/69-anonym.js
+js+ js/08-kern/70-schriftart.js
+js js/schichten/09-menu-v2.js n
+js js/schichten/12-idbox-v1.js n
+js js/schichten/17-raw-v1.js n
+js js/player/24b0-kapitel.js n
+js js/creator/24d-bezahlen-reposts-v1.js n
+js js/wallet/26-wallet-tabs-v1.js n
+js js/schichten/27-polish-v1.js n
+js js/einstellungen/28-einstellungen-v1.js n
+js js/einstellungen/29-roles-v1.js n
+html html/31-abstand.html 0
+js js/schichten/32-caps-v1.js n
+js js/schichten/33-viewdel-v1.js n
+css css/34-zusatz.css n
+js js/schichten/35-discmore-v1.js n
+js js/player/36-playonly-v1.js n
+js js/schichten/37-face-v1.js n
+js js/schichten/38-face-v2.js n
+js js/bruecke/41-brmove-v1.js n
+js js/schichten/42-allk-v1.js n
+js js/schichten/43-prem-v1.js n
+js js/player/44-pbtn-v1.js n
+js js/sprache/45-i18n-start.js n
+js js/schichten/46-bell-v1.js n
+js js/feed/47-channel-new-v1.js n
+js js/feed/48-feed-diag.js n
+js js/feed/49-feed-v1.js 0
+html html/50-ende.html 0
+# lazy <datei> <gruppe>: kommt nach src/assets/ui-<gruppe>.js und wird erst bei Bedarf geladen (window.teil, 03b-nachladen.js)
+lazy js/08-kern/47a-handel.js handel
+lazy js/08-kern/47b-handel-visuell.js handel
+lazy js/08-kern/47c-portfolio.js handel
+lazy js/08-kern/47d-trend.js handel
+lazy js/creator/24f-youtube-v1.js youtube
+lazy js/creator/24c-studio-schnitt-v1.js studio
+lazy js/creator/24e-aufnahme-v1.js studio
+lazy js/wallet/27-kette-v1.js kette
+lazy js/feed/49b-feed-karte-v1.js feedkarte
+# Bereiche, die erst beim ersten Öffnen kommen (LZT und Platzhalter in 03b-nachladen.js)
+lazy js/creator/10-start.js creator
+lazy js/creator/11-creator-groups-v1.js creator
+lazy js/creator/14-creator-v1.js creator
+lazy js/creator/15-creator-v2.js creator
+lazy js/creator/16-creator-v3.js creator
+lazy js/schichten/18-creator-v4.js creator
+lazy js/schichten/19-creator-v5.js creator
+lazy js/schichten/20-creator-v6.js creator
+lazy js/schichten/21-creator-v7.js creator
+lazy js/schichten/22-creator-v8.js creator
+lazy js/schichten/23-creator-v9.js creator
+lazy js/schichten/24-creator-v10.js creator
+lazy js/creator/24a-studio-grafik-v1.js creator
+lazy js/creator/24b-creator-studio-v1.js creator
+lazy js/creator/24g-youtube-karte-v1.js creator
+lazy js/creator/24h-release-v1.js creator
+lazy js/creator/24p-hochladen-v1.js creator
+lazy js/creator/24q-offen-v1.js creator
+lazy js/creator/24r-inhalte-v1.js creator
+lazy js/creator/24i-software-karte-v1.js creator
+lazy js/creator/24j-software-v1.js software
+lazy js/creator/24l-readme-v1.js software
+lazy js/creator/24m-quellcode-v1.js software
+lazy js/creator/24n-spiegel-v1.js software
+lazy js/creator/24o-software-start-v1.js software
+lazy js/creator/24k-ordner-v1.js ordner
+lazy js/08-kern/43-speicher-aufschluesselung-und-abgabe.js netz
+lazy js/08-kern/43b-bestandspruefung.js netz
+lazy js/08-kern/43c-seltenes.js netz
+lazy js/08-kern/43d-bestandsliste.js netz
+lazy js/08-kern/44-bruecke-iroh.js netz
+lazy js/08-kern/45-roleapply-v1.js netz
+lazy js/08-kern/47-reflector-netz.js netz
+lazy js/08-kern/66-datenverkehr-summen-tage-monate.js netz
+lazy js/schichten/10-wege-v1.js netz
+lazy js/schichten/25-census-v1.js netz
+lazy js/schichten/30-scene-v1.js netz
+lazy js/schichten/30b-seeder-v1.js netz
+lazy js/bruecke/39-brcard-v1.js netz
+lazy js/bruecke/40-brchip-v1.js netz
+lazy js/08-kern/13-zip-lokal-lesen-epub.js leser
+lazy js/08-kern/13b-release-ansicht.js leser
+lazy js/08-kern/13c-projektseite.js leser
+lazy js/08-kern/13d-code.js leser
+lazy js/08-kern/13e-diskussion.js leser

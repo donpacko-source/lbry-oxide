@@ -1,0 +1,1 @@
+/*LO*/try{if(localStorage.getItem('lo')==='1')document.documentElement.classList.add('lo')}catch(e){}

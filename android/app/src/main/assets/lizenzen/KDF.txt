@@ -1,0 +1,16 @@
+Komodo DeFi Framework (KDF), Version v3.0.0-beta, Lizenz: GPL-3.0 (Text in GPL-3.0.txt)
+Quellcode: https://github.com/KomodoPlatform/komodo-defi-framework (Tag v3.0.0-beta)
+
+KDF liegt dieser App als eigenes Programm bei (libkdfrun.so) und läuft als getrennter Prozess. Es ist die offizielle Android-Bibliothek
+kdf_d56a7bc-android-aarch64.zip (SHA-256 1f2303240131ce11dec0afa67a014dd8753c1d3989faa9c701996f09c3e7b595), unverändert, zusammengebunden
+mit einem kleinen Startprogramm. Das Startprogramm steht ebenfalls unter GPL-3.0, sein Quelltext und das Bau-Skript liegen im Ordner
+android/kdf des Projekts (kdfrun.c, bauen.sh).
+
+----
+
+Komodo DeFi Framework (KDF), version v3.0.0-beta, licence: GPL-3.0 (text in GPL-3.0.txt)
+Source code: https://github.com/KomodoPlatform/komodo-defi-framework (tag v3.0.0-beta)
+
+KDF ships with this app as a separate program (libkdfrun.so) and runs as its own process. It is the official Android library named above,
+unmodified, linked with a small launcher. The launcher is under GPL-3.0 as well; its source and the build script are in android/kdf
+(kdfrun.c, bauen.sh).

@@ -1,0 +1,182 @@
+name: Android-App ohne Webfenster (Probe)
+
+# Baut die eigene Android-App aus android/ (Kotlin, Node als Bibliothek, KDF als eigenes Programm). Sie steht neben der bisherigen App
+# (Kennung org.lbrynode.probe). Danach bedient ein Prüflauf die App auf einem Emulator und legt Bilder und Messwerte ins Protokoll.
+on:
+  push:
+    branches: ["android-app"]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_V: "27.2.12479018"
+
+jobs:
+  kotlin:
+    name: Kotlin übersetzen (schnelle Kontrolle)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - working-directory: android
+        run: gradle --no-daemon -q :app:compileReleaseKotlin
+
+  apk:
+    name: Probe-APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fertige APKs aus dem Zwischenspeicher (wenn sich nur der Prüflauf geändert hat)
+        id: out
+        uses: actions/cache@v4
+        with:
+          path: out
+          key: out-1-${{ hashFiles('src/**', 'lbry-dht/**', 'Cargo.toml', 'android/node/**', 'android/kdf/**', 'android/app/**', 'android/*.kts', 'android/gradle.properties') }}
+
+      - uses: actions/setup-java@v4
+        if: steps.out.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Node-Bibliothek aus dem Zwischenspeicher
+        id: jni
+        if: steps.out.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: android/libs-node
+          key: jni-2-${{ hashFiles('src/**', 'lbry-dht/**', 'Cargo.toml', 'android/node/**') }}
+
+      - name: KDF aus dem Zwischenspeicher
+        id: kdf
+        if: steps.out.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: android/libs-kdf
+          key: kdf-1-${{ hashFiles('android/kdf/**') }}
+
+      - name: NDK
+        if: steps.out.outputs.cache-hit != 'true' && (steps.jni.outputs.cache-hit != 'true' || steps.kdf.outputs.cache-hit != 'true')
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "ndk;$NDK_V" > /dev/null
+
+      - name: KDF als Programm binden
+        if: steps.out.outputs.cache-hit != 'true' && steps.kdf.outputs.cache-hit != 'true'
+        run: android/kdf/bauen.sh "$ANDROID_HOME/ndk/$NDK_V" android/libs-kdf
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.out.outputs.cache-hit != 'true' && steps.jni.outputs.cache-hit != 'true'
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.out.outputs.cache-hit != 'true' && steps.jni.outputs.cache-hit != 'true'
+        with:
+          workspaces: android/node
+
+      - uses: taiki-e/install-action@v2
+        if: steps.out.outputs.cache-hit != 'true' && steps.jni.outputs.cache-hit != 'true'
+        with:
+          tool: cargo-ndk
+
+      - name: Node als Bibliothek bauen
+        if: steps.out.outputs.cache-hit != 'true' && steps.jni.outputs.cache-hit != 'true'
+        working-directory: android/node
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_V"
+          cargo ndk -t arm64-v8a -t x86_64 --platform 24 -o ../libs-node build --release
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.out.outputs.cache-hit != 'true'
+        with:
+          gradle-version: "8.9"
+
+      - name: App bauen
+        if: steps.out.outputs.cache-hit != 'true'
+        working-directory: android
+        run: |
+          L=app/src/main/jniLibs
+          mkdir -p $L ../out
+          cp -r libs-node/* $L/
+          # Für den Emulator (x86_64) liegt dieselbe arm64-Datei bei, er übersetzt sie beim Ausführen
+          cp libs-kdf/libkdfrun.so $L/arm64-v8a/; cp libs-kdf/libkdfrun.so $L/x86_64/
+          ls -la $L/*
+          gradle --no-daemon -q :app:assembleRelease
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk ../out/lbry-probe.apk
+          cp app/build/outputs/apk/release/app-x86_64-release.apk ../out/emulator.apk
+          ls -la ../out; sha256sum ../out/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lbry-probe-apk
+          path: out/lbry-probe.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nur-fuer-den-emulator
+          path: out/emulator.apk
+          retention-days: 1
+
+  pruefen:
+    name: Auf dem Emulator bedienen
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [eins, zwei, drei]
+    env:
+      TEIL: ${{ matrix.teil }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nur-fuer-den-emulator
+          path: out
+
+      - name: Vorbereiten
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/lib/android/sdk/ndk
+          df -h / | tail -1; nproc; free -m | sed -n 2p
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q ffmpeg netcat-openbsd > /dev/null
+          ffmpeg -v error -f lavfi -i testsrc2=s=1280x720:r=30:d=40 -f lavfi -i sine=f=330:d=40 -c:v libx264 -preset veryfast -pix_fmt yuv420p -c:a aac -shortest out/test.mp4; ls -la out
+          pip install --break-system-packages pillow > /dev/null 2>&1 || pip install pillow
+
+      - name: Prüflauf
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          # Der Node lässt immer 2 GB für das System frei, deshalb nicht zu klein
+          disk-size: 10000M
+          emulator-boot-timeout: 400
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
+          script: python3 android/pruefen.py out/emulator.apk

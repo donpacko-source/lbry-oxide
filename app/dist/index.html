@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LBRY Oxide</title>
+<style>
+  html,body{height:100%;margin:0;background:#0b1620;color:#9fb3c2;font:16px system-ui,sans-serif}
+  body{display:grid;place-items:center;text-align:center}
+  .ring{width:46px;height:46px;border:4px solid #1c3142;border-top-color:#19c9b8;border-radius:50%;margin:0 auto 18px;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+  small{display:block;margin-top:10px;opacity:.7}
+</style>
+</head>
+<body>
+<div>
+  <div class="ring"></div>
+  <div id="t">The node is starting …</div>
+  <small id="s"></small>
+</div>
+<script>
+  // Wartet, bis der Node auf 127.0.0.1:5580 antwortet, und öffnet dann seine Oberfläche in diesem Fenster.
+  var URL_UI = "http://127.0.0.1:5580/";
+  var t0 = Date.now(), tries = 0;
+  function probe() {
+    tries++;
+    fetch(URL_UI, { mode: "no-cors", cache: "no-store" }).then(function () {
+      location.replace(URL_UI);
+    }).catch(function () {
+      var s = Math.round((Date.now() - t0) / 1000);
+      document.getElementById("s").textContent = s + " s";
+      if (s > 90) {
+        document.getElementById("t").textContent = "The node does not answer.";
+        document.getElementById("s").textContent = "Close the app and open it again. If it stays like this, please report it with your device model.";
+      }
+      setTimeout(probe, 700);
+    });
+  }
+  probe();
+</script>
+</body>
+</html>

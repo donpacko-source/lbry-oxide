@@ -1,0 +1,1 @@
+/*S1*/document.documentElement.classList.add('s1')

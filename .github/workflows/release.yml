@@ -1,0 +1,193 @@
+name: Release
+
+# Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, dazu den Windows-Installer.
+# Von Hand unter Actions gestartet: Die Dateien liegen danach als Artefakte am Lauf.
+# Mit einem Tag wie "v0.7.4": Es entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release".
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  BIN: lbry-oxide
+
+jobs:
+  programm:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            ext: ""
+          - name: linux-arm64
+            os: ubuntu-22.04
+            target: aarch64-unknown-linux-gnu
+            ext: ""
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            ext: ".exe"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust installieren
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cross-Compiler für ARM64
+        if: matrix.name == 'linux-arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+          echo "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+          echo "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc" >> "$GITHUB_ENV"
+
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Bauen
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Tests (nur wo das Ziel auch läuft; ein Fehler bricht das Paket nicht ab)
+        if: matrix.name != 'linux-arm64'
+        continue-on-error: true
+        run: cargo test --release --locked --target ${{ matrix.target }}
+
+      - name: Kurz starten (antwortet der Node, und mit welcher Version?)
+        shell: bash
+        run: |
+          set -euo pipefail
+          B="target/${{ matrix.target }}/release/$BIN${{ matrix.ext }}"
+          V=""
+          if [ "${{ matrix.name }}" = linux-arm64 ]; then
+            sudo apt-get install -y -q qemu-user-static > /dev/null
+            V="qemu-aarch64-static -L /usr/aarch64-linux-gnu"
+          fi
+          mkdir -p probe
+          LBRY_HUBS=127.0.0.1:1 LBRY_PRICE=off LBRY_NO_BROWSER=1 $V "$B" --data-dir probe --ui-port 5777 5333 > probe.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:5777/api/resources > r.json && break; sleep 2; done
+          head -c 400 r.json; echo
+          curl -sf http://127.0.0.1:5777/ | wc -c
+          kill %1 || true
+
+      - name: Paket packen
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)"/\1/')
+          DIR="$BIN-$VER-${{ matrix.name }}"
+          mkdir -p "dist/$DIR/assets"
+          cp "target/${{ matrix.target }}/release/$BIN${{ matrix.ext }}" README.md README.de.md LICENSE "dist/$DIR/"
+          cp -r docs "dist/$DIR/"
+          cp -r assets/screenshots "dist/$DIR/assets/"
+          cd dist
+          if [ "${{ matrix.ext }}" = ".exe" ]; then
+            7z a "$BIN-${{ matrix.name }}.zip" "$DIR" > /dev/null
+          else
+            tar czf "$BIN-${{ matrix.name }}.tar.gz" "$DIR"
+          fi
+
+      - name: Hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  installer:
+    name: windows-installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Tauri-Werkzeug installieren
+        working-directory: app
+        run: npm install
+
+      - name: Symbole erzeugen
+        working-directory: app
+        run: npm run tauri -- icon src-tauri/icon.png
+
+      - name: Bauen
+        working-directory: app
+        run: npm run tauri -- build --bundles nsis
+
+      - name: Fester Dateiname
+        shell: bash
+        run: |
+          mkdir -p dist && cp app/src-tauri/target/release/bundle/nsis/*.exe "dist/$BIN-windows-setup.exe" && ls -la dist
+
+      - name: Hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*.exe
+          if-no-files-found: error
+
+      # Still installieren, starten und nachsehen, ob der Node darin antwortet
+      - name: Kurz starten
+        shell: bash
+        continue-on-error: true
+        run: |
+          "dist/$BIN-windows-setup.exe" //S || true
+          sleep 5
+          E=$(find "$LOCALAPPDATA" "/c/Program Files" -iname "lbry-app.exe" -o -iname "LBRY Oxide.exe" 2>/dev/null | grep -vi uninst | head -1)
+          echo "installiert: $E"
+          "$E" > app.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://127.0.0.1:5580/api/resources > r.json && break; sleep 2; done
+          head -c 400 r.json; echo; tail -5 app.log
+
+  release:
+    name: Entwurf für das Release
+    needs: [programm, installer]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dateien
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd dateien && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          D="https://github.com/${{ github.repository }}/blob/main/docs"
+          cat > notizen.md <<EOF
+          Early version: the node runs every day on the maintainer's devices, but much of it is still in test. Keep wallet amounts small and keep your 12 words.
+
+          | File | For |
+          |---|---|
+          | \`$BIN-windows-setup.exe\` | Windows 10 and 11, installer |
+          | \`$BIN-windows-x86_64.zip\` | Windows, without installation |
+          | \`$BIN-linux-x86_64.tar.gz\` | Linux PC or server |
+          | \`$BIN-linux-arm64.tar.gz\` | Raspberry Pi (64-bit) and other ARM64 devices |
+
+          The files are not signed, so Windows shows a warning. The checksums are in \`SHA256SUMS\`.
+
+          [Handbook]($D/HANDBOOK.md) · [Handbuch (deutsch)]($D/HANDBUCH.md)
+          EOF
+          gh release create "$TAG" dateien/* --repo "${{ github.repository }}" --draft --title "LBRY Oxide ${TAG#v}" --notes-file notizen.md

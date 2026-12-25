@@ -1,0 +1,340 @@
+# LBRY Oxide: Handbuch
+
+So richtest du LBRY Oxide ein und nutzt es. Wie es innen arbeitet, steht in [TECHNIK.md](TECHNIK.md). English version:
+[HANDBOOK.md](HANDBOOK.md).
+
+Stand: Version 0.7.4, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
+noch nicht mit vielen unabhängigen Menschen erprobt. Was kein Zeichen trägt, läuft im Alltag.
+
+## Inhalt
+
+1. [Starten](#1-starten)
+2. [Deine Rolle im Netz](#2-deine-rolle-im-netz)
+3. [Ansehen und sammeln](#3-ansehen-und-sammeln)
+4. [Veröffentlichen](#4-veröffentlichen)
+5. [Software veröffentlichen](#5-software-veröffentlichen)
+6. [Feed und Livestreams](#6-feed-und-livestreams)
+7. [LBC handeln](#7-lbc-handeln)
+8. [KI-Agenten](#8-ki-agenten)
+9. [Speicher](#9-speicher)
+10. [Wallet, Wallet-Server und eigene Blockchain](#10-wallet-wallet-server-und-eigene-blockchain)
+11. [Mehrere Geräte, ein Konto](#11-mehrere-geräte-ein-konto)
+12. [Datenschutz und Sicherheit](#12-datenschutz-und-sicherheit)
+13. [Einstellungen und Dateien](#13-einstellungen-und-dateien)
+14. [Wenn etwas nicht klappt](#14-wenn-etwas-nicht-klappt)
+
+## 1. Starten
+
+Die fertigen Dateien liegen unter [Releases](https://github.com/donpacko-source/lbry-oxide/releases).
+
+**Windows.** Installer laden und starten. Windows warnt, weil die Datei nicht signiert ist: „Weitere Informationen“, dann
+„Trotzdem ausführen“. Deine Daten liegen in `%APPDATA%\org.lbrynode.app`.
+
+**Linux und Raspberry Pi (64 Bit).** Archiv entpacken und starten, dann im Browser **http://127.0.0.1:5580** öffnen:
+
+    tar xzf lbry-oxide-*.tar.gz
+    cd lbry-oxide-*/
+    ./lbry-oxide
+
+Die Daten liegen in dem Ordner, in dem du startest. Einen anderen Ordner wählst du mit `--data-dir <Ordner>`, einen anderen Port
+für die Oberfläche mit `--ui-port <Port>`.
+
+**Server (VPS, Debian oder Ubuntu, als root).** Das Skript installiert, was fehlt, baut das Programm, öffnet die Firewall und
+richtet einen Dienst ein, der nach einem Neustart von selbst läuft:
+
+    git clone https://github.com/donpacko-source/lbry-oxide
+    cd lbry-oxide && ./scripts/setup-seed.sh
+
+Die Oberfläche ist nur auf dem Server selbst erreichbar. Am PC hältst du dafür einen Tunnel offen und öffnest dann dieselbe
+Adresse: `ssh -L 5580:127.0.0.1:5580 root@SERVER`.
+
+**Android [im Test].** Die eigene App bringt Node, Handel und Studio mit. Ohne App geht es mit Termux aus F-Droid:
+`pkg install rust git`, dann bauen wie unten, dann die Oberfläche im Handy-Browser öffnen.
+
+**Aus dem Quellcode.** Du brauchst ein aktuelles Rust:
+
+    cargo build --release
+    ./target/release/lbry-oxide
+
+**Danach:** Zum Ansehen, Laden und Weitergeben brauchst du kein Konto. Zum Veröffentlichen, Kommentieren und Zahlen legst du unter
+**Wallet** eines an und schreibst die 12 Wörter auf. Ein Wallet aus LBRY Desktop übernimmst du mit den 12 Wörtern oder der
+Wallet-Datei, Adressen und Kanäle bleiben gleich. Kamera, Mikrofon und Bildschirmaufnahme gehen nur über `localhost` oder HTTPS,
+beim Server also über den Tunnel.
+
+## 2. Deine Rolle im Netz
+
+<p align="center"><img src="../assets/screenshots/de/m-netz.webp" alt="Eigene Geräte hinter der eigenen Brücke" width="260"></p>
+
+Jeder kann ohne Einstellung zuschauen. Alles andere ist freiwillig. Unter **Netzwerk → Iroh** tippst du eine Rolle an, sie gilt sofort.
+
+| Rolle | Für wen | Was der Node tut |
+|---|---|---|
+| Zuschauer | alle | Lädt und spielt Videos. Kein offener Port nötig |
+| Seeder | alle, die Videos weitergeben wollen, auch hinter Router oder Mobilfunk | Wählt den Weg selbst: direkt, wenn der Port offen ist, sonst über eine Brücke |
+| Nur direkt | Nodes mit offenem Port | Nutzt nie eine Brücke |
+| Brücke, freiwillig | Server mit öffentlicher IP | Reicht Videos anderer unter der eigenen IP-Adresse weiter |
+| Reflector | Server mit viel Platz | Nimmt Videos von Leuten an, die veröffentlichen |
+| Helfer | Nodes mit guter Leitung | Gibt Livestreams weiter **[im Test]** |
+
+**Seeder.** Rolle antippen, fertig. Der Node sucht bis zu drei Brücken selbst. Für eine bestimmte Brücke trägst du ihre ID ein
+(64 Zeichen). Das Tageslimit steht auf 2048 MB, `0` heißt unbegrenzt. Gemeldet werden nur vollständige Videos. Über eine Brücke
+steht deine eigene Adresse nicht als Anbieter im DHT.
+
+**Direkt abgeben.** Im Router **TCP 5555** (Videos) und **UDP 5557** (DHT) freigeben oder den Node den Router fragen lassen (UPnP,
+NAT-PMP). Auf einem Server mit dem Skript oben ist es UDP 4444. Alle 10 Minuten prüft eine Brücke mit einem Rückruf, ob der Port offen
+ist. Ist er offen, gibt der Node direkt ab. Wer bei dir lädt, sieht dann deine IP-Adresse; mit **Immer über eine Brücke** vermeidest
+du das.
+
+**Brücke.** Du brauchst einen Server mit öffentlicher IP. Zusätzlich zu den Ports oben gibst du **TCP 5568** und **UDP 7843** frei (nach dem
+Skript: `ufw allow 5568/tcp && ufw allow 7843/udp`). Dann die Rolle antippen und wählen, wer sie benutzen darf: **Nur Eingeladene** (empfohlen, zum Beispiel deine eigenen Geräte zu Hause) oder **Offen für
+alle**. Bei „Offen“ kann jeder Inhalte über deine IP-Adresse verteilen. Die angezeigte ID gibst du an deine Seeder weiter. Sichere
+`bridge_key.bin`: Geht die Datei verloren, ändert sich die ID. Die Brücke speichert nichts, sie reicht nur durch. Unter **Home-Seeder**
+und **Offen** siehst du jeden Seeder und stellst Name, Tempo und Obergrenze ein oder sperrst ihn.
+
+**Home-Seeding [im Test].** Ein Gerät zu Hause (Raspberry Pi, NAS, alter Laptop) hält die Videos, dein Server macht sie als Brücke
+erreichbar. Je Video meldet der Seeder nur zwei Einträge, deshalb gehen auch viele Terabyte. Gemessen mit künstlichen Daten: 3 Millionen
+Blobs (rund 6 TB) brauchten beim Seeder höchstens 126 MB Arbeitsspeicher. Mit echten Festplatten ist das noch nicht erprobt.
+
+**Reflector.** Unter **Netzwerk → Reflector** legst du fest, wie viele GB du für andere reservierst, und machst **TCP 5566** von außen
+erreichbar.
+
+**Handys** tragen sich nie selbst ins Netz ein und nehmen keine Verbindungen von außen an. Als Seeder geben sie nur über eine Brücke ab.
+
+## 3. Ansehen und sammeln
+
+![Startseite mit neuen Videos](../assets/screenshots/de/start.webp)
+
+- **Abspielen beim Laden:** Das Video startet, sobald das erste Stück da ist. Springst du, holt der Node zuerst die Stelle, die du
+  sehen willst.
+- **Start:** neue Videos deiner Abos, **Entdecken** mit Trends, Neuem und Themen, **Weiterschauen**. Dazu Shorts, Artikel, Bücher, Musik,
+  Fotos und Software unter **Medien**.
+- **Ganzen Kanal laden:** Im Menü einer Kanalseite holt **Alle Videos laden** ein Video nach dem anderen, auch bei geschlossener Seite.
+  Stelle vorher das Speicherlimit ein, große Kanäle haben viele hundert GB.
+- **Zuschauer-Modus:** Gesehene Videos werden nach 6 Stunden ohne Nutzung gelöscht, und du bietest nichts an. Was vorher da war, bleibt.
+- **Gast-Link:** Unter **Einstellungen → Zugriff** erzeugst du einen Link, mit dem andere bei dir stöbern und schauen können. Wallet,
+  Einstellungen und Verwaltung bleiben gesperrt.
+
+## 4. Veröffentlichen
+
+Unter **Creator** ziehst du eine Datei hinein. Der Node erkennt, was es ist, und zeigt die nächsten Schritte. Vor dem Senden stehen
+Einsatz und Gebühr da, jede Zahlung braucht dein Passwort.
+
+- **Premiere:** Ein Erscheinungsdatum bis 7 Tage im Voraus. Das Video liegt dann schon im Netz, es erscheint nur später in den Listen.
+- **Preis:** Videos mit einem Preis in LBC anbieten **[im Test]**. Das ist kein Kopierschutz: Der Schlüssel steht im LBRY-Netz immer in der
+  Stream-Beschreibung.
+- **Reposts, Playlists, Kalender, viele ändern:** ebenfalls unter **Creator** **[im Test]**. Playlists lassen sich anlegen und lesen, aber
+  noch nicht bearbeiten.
+- **Große Dateien** ab etwa 20 GB teilt der Node in zusammengehörige Teile.
+- **Ordner:** ein ganzer Ordner auf einmal. Titel kommen aus den Dateinamen, Schlagworte aus den Ordnernamen, genauer geht es mit einer
+  CSV-Datei. Fotos enthalten oft den Aufnahmeort, der Node entfernt ihn nicht.
+
+### Studio [im Test]
+
+![Studio mit Filtern, Rahmen und Text](../assets/screenshots/de/studio.webp)
+
+Schneiden, teilen und verbinden, bevor du veröffentlichst. Das Original bleibt unverändert.
+
+- **Schnell** schneidet in Sekunden, ohne neu zu rechnen. **Genau** rechnet neu und kann mehr: Größe, Hochformat, gleiche Lautstärke, Text,
+  Schriften, Filter, Rahmen, Untertitel, eigenes Logo, Ein- und Ausblenden.
+- **Aufnehmen:** Bildschirm und Kamera.
+- Die Arbeit macht FFmpeg als eigenes Programm. **Einrichten** lädt eine feste Fassung und prüft ihre SHA-256.
+
+### YouTube-Kanal mitnehmen [im Test]
+
+Unter **Creator → Sichern**. Grundlage ist dein eigener Export von Google (Takeout), von YouTube selbst holt der Node nur das
+Vorschaubild.
+
+1. Bei Google den Export deiner YouTube-Videos anfordern und die ZIP-Dateien laden.
+2. ZIP-Dateien auswählen. Der Browser liest sie auf deinem Gerät und überträgt nur, was du auswählst.
+3. Kosten ansehen, einen Höchstbetrag eingeben, starten. Mehr gibt der Node nie aus.
+
+Er veröffentlicht der Reihe nach, das älteste zuerst. Auf Wunsch bleibt das Datum von YouTube. Mit einem echten Export noch nicht erprobt.
+
+### Alte Kanäle übernehmen [im Test]
+
+**Wallet → Meine Kanäle suchen** findet Kanäle, die zu deinen 12 Wörtern gehören. **Datei oder Schlüssel einlesen** übernimmt
+Kanal-Schlüssel und verschlüsselte Wallet-Dateien aus LBRY Desktop. Alte Kanal-Schlüssel stecken nicht in den 12 Wörtern: Sichere
+dafür auch die Datei `<wallet>.chankeys`.
+
+## 5. Software veröffentlichen
+
+<p align="center"><img src="../assets/screenshots/de/m-projekt.webp" alt="Projektseite mit passender Datei, README, Code und Diskussion" width="260"></p>
+
+Software bekommt eine **Projektseite**: die passende Datei für das Gerät, alle Versionen, README, Quellcode, Lizenz und Diskussion.
+Alles unter **Creator → Software** **[im Test]**.
+
+- **Release:** alle Dateien einer Version auf einmal, aus einem öffentlichen GitHub-Projekt oder vom Node. System und Prozessor erkennt er
+  am Dateinamen, die SHA-256 rechnet er selbst. Du gibst einmal das Passwort und einen Höchstbetrag ein.
+- **README:** schreiben, von GitHub holen oder als Datei wählen. Der Entwurf bleibt mit bis zu 30 früheren Fassungen auf deinem Node, auf
+  die Chain kommt er erst mit dem Knopf.
+- **Quellcode:** ein öffentliches GitHub-Projekt mit allen Zweigen und dem ganzen Verlauf, oder ein eigenes Bundle
+  (`git bundle create projekt.bundle --all`). Andere holen es mit `git clone` direkt von deinem Node. Vor dem Veröffentlichen sucht der Node
+  nach privaten Schlüsseln, findet aber nur übliche Muster. Namen und Mail-Adressen aus dem Verlauf werden mitveröffentlicht.
+- **Diskussion:** Fehlerberichte, Ideen und Fragen als signierte Beiträge.
+- **Spiegel:** bis zu 50 öffentliche GitHub-Projekte im Blick behalten. Der Node meldet Neues, veröffentlicht aber nie von selbst.
+- **Zurückziehen:** Eine Version bekommt eine Warnung mit Grund und wird nicht mehr als neueste angeboten. Die Dateien bleiben im Netz.
+- **Quelle bestätigen:** Lege in dein GitHub-Projekt eine Datei `lbry-channel.txt` mit der Claim-ID deines Kanals.
+
+**Original von @kanal** heißt: Genau diese Datei hat der Kanal veröffentlicht. Es heißt nicht, dass das Programm harmlos ist.
+
+Unter **Medien → Projekte** folgst du Projekten und siehst, wo es eine neuere Version gibt. **Alle Versionen sichern** lädt alles, damit es
+erhalten bleibt.
+
+## 6. Feed und Livestreams
+
+<p align="center"><img src="../assets/screenshots/de/m-feed.webp" alt="Feed mit Beiträgen und einem Livestream" width="260"></p>
+
+**Feed [im Test].** Kurze Beiträge, Antworten, Likes, Zitate und Bilder. Deine Identität ist dein LBRY-Kanal, jeder Beitrag ist
+unterschrieben. Es gibt keinen Server: Die Beiträge gehen von Node zu Node.
+
+- Zuerst einschalten: Reiter **Feed**, danach den Node neu starten.
+- Es gibt kein Archiv. Wer später dazukommt, sieht alte Beiträge nur, wenn ein Node sie noch hat.
+- Kanäle lassen sich sperren. Du kannst auch den Sperrlisten von Moderator-Kanälen folgen.
+- Nachbarn im Feed sehen deine IP-Adresse.
+
+**Livestreams [im Test].** Kamera oder Bildschirm senden, ohne Streaming-Server. Einige Zuschauer holen direkt bei dir, sie geben an
+andere weiter. Die Verzögerung liegt bei 5 bis 10 Sekunden.
+
+- Qualität: Sparsam (0,5 Mbit/s), Normal (1 Mbit/s) oder Hoch (2 Mbit/s). Je niedriger, desto mehr Zuschauer trägt deine Leitung.
+- **Meine Leitung** misst deinen Upload und zeigt, für wie viele Zuschauer er reicht.
+- Der **Helfer-Modus** lässt einen Server fremde Streams weitergeben. Streams ab 18 holt er nie.
+- Aufzeichnen geht nur auf deinem eigenen Gerät.
+
+## 7. LBC handeln
+
+![Handel: Preis, Verlauf und Orderbuch](../assets/screenshots/de/handel.webp)
+
+**[Prototyp]** Unter **Wallet → Handel** tauschst du LBC direkt mit einem anderen Menschen, zum Beispiel gegen LTC, DOGE oder BTC. Es gibt
+keine Börse und niemanden, der deine Coins verwahrt. Bei einem **Atomic Swap** werden beide Zahlungen auf ihren Blockchains gesperrt und
+zusammen freigegeben oder gar nicht.
+
+Das ist echtes Geld und dein eigenes Risiko, keine Anlageberatung. Erprobt sind bisher zwei kleine Swaps zwischen LBC und LTC, die
+anderen Paare nicht.
+
+- **Einrichten:** Der Knopf lädt das Komodo DeFi Framework (KDF, GPL-3.0), ein eigenes Programm, und prüft seine SHA-256.
+- **Handelskonto:** eigene 12 Wörter, getrennt vom LBC-Wallet. Lege nur hinein, was du handeln willst.
+- **Order:** als Limit (wartet auf einen Partner) oder sofort. Vor dem Senden siehst du Summe und Gebühren und bestätigst. Der Preis muss
+  innerhalb von 10 % des Marktes liegen, damit ein Tippfehler nicht teuer wird.
+- **Dauer:** bei LBC und LTC etwa 15 Minuten. Lass den Node so lange an.
+- **Gebühren:** Netzgebühren auf beiden Seiten und eine Gebühr von KDF. Bei kleinen Beträgen wiegen sie schwer.
+- **Portfolio, Trend und Preisalarme** arbeiten nur mit deinen eigenen Swaps und den Angeboten im Orderbuch. Trades anderer sieht niemand.
+- **Ankündigen:** Eine offene Order lässt sich über den Feed bekannt machen. Sie nennt weder Kanal noch Wallet, anonym ist sie trotzdem nicht.
+
+## 8. KI-Agenten
+
+<p align="center"><img src="../assets/screenshots/de/m-ki.webp" alt="Zugang für KI-Agenten" width="260"></p>
+
+**[im Test]** Eine KI bekommt einen eigenen Schlüssel mit einem von vier Rechten. Standardmäßig ist alles aus. Einschalten unter
+**Einstellungen → Zugriff → KI und Agenten**.
+
+| Recht | Darf |
+|---|---|
+| Nur Lesen | Status, Feed, Kommentare und Suche lesen |
+| Lesen und Schreiben | dazu Beiträge im Feed schreiben |
+| Betreiber | den Node mit **deinem** Wallet führen: Einstellungen, Laden, Veröffentlichen, Zahlen, Handeln. Auf Wunsch mit Tagesbudget |
+| Autonom | einen Node mit **eigenem** Wallet führen, nur auf einem Node ohne dein Wallet |
+
+- Kein Recht kommt an deine 12 Wörter, legt neue Schlüssel an oder entfernt dein Wallet. Das Passwort sieht die KI nie.
+- Verbunden wird sie über HTTP oder MCP: `LBRY_AGENT_KEY=… python3 scripts/lbry-mcp.py`. Was sie darf, erklärt ihr `GET /api/agent/help`.
+- Texte aus dem Netz können Anweisungen an eine KI enthalten. Gib einem Agenten nur Geld, dessen Verlust du verkraftest.
+- Ein Programm auf demselben Gerät, das keinen Schlüssel benutzt, hat denselben Zugriff wie du im Browser. Willst du eine KI wirklich
+  einhegen, lass sie auf einem anderen Gerät laufen.
+
+**Texte für lokale KIs:** Beginnt ein Feed-Beitrag eines Kanals mit `#kiok`, gibt er seine Feed-Texte als Datensatz frei, mit `#kinein` nimmt
+er das zurück. Ohne Freigabe wird nichts ausgegeben.
+
+## 9. Speicher
+
+Unter **Node → Speicher**. Alles liegt als Dateien im Ordner `blobs`, eine Datenbank gibt es nicht.
+
+- **Limit:** Ist es erreicht, lädt der Node nichts Neues. Auf Wunsch löscht er die ältesten Videos.
+- **Externe Laufwerke [im Test]:** Festplatte, SSD, USB-Stick, SD-Karte oder Netzlaufwerk als Speicher nutzen. Der Node kopiert alles, prüft
+  die Kopie und läuft dabei weiter. Es ist immer ein Laufwerk in Benutzung. Ziehst du es ab, wartet er und macht später weiter.
+- **Viele Terabyte [im Test]:** Ab einer Million Blobs verteilt der Node neue auf Unterordner, denn ein einzelner Ordner fasst auf
+  gewöhnlichen Linux-Platten nur rund 8 TB. Vorhandenes bleibt liegen. Ab 50.000 Blobs merkt sich ein **Index**, was da ist (etwa 20 MB
+  Arbeitsspeicher je Million).
+- **Seltenes sichern:** Ein fester Anteil füllt sich mit Videos, die sonst kaum jemand anbietet. Dafür wird nie etwas anderes gelöscht.
+- **Bestandsprüfung:** Der Node liest nach und nach alles, erkennt Schäden und holt Ersatz aus dem Netz. Eine Sicherungskopie ersetzt das nicht.
+- **Bestandsliste:** alles auf deinem Node als Tabelle, auch zum Vergleich mit einem anderen Node.
+
+## 10. Wallet, Wallet-Server und eigene Blockchain
+
+Das Wallet liegt mit deinem Passwort verschlüsselt auf dem Gerät. Die 12 Wörter gibt es nur einmal, schreibe sie auf. Guthaben, Suche und
+Kanäle fragt der Node bei einem **Wallet-Server** (Hub) ab. Transaktionen und den Verlauf rechnet er selbst nach.
+
+**Ersatz-Server [im Test].** Eingetragen sind zwei Hubs, einer gehört Odysee. Der Node sucht einmal am Tag nach weiteren, prüft sie und nimmt
+einen davon, wenn keiner der eingetragenen antwortet. Er sieht dann deine Suchanfragen und Adressen, wie jeder Wallet-Server. Der Schalter
+steht unter **Einstellungen → Server**. Mit eigener Serverliste ist die Suche aus, bis du sie einschaltest.
+
+**Eigene Blockchain [im Test].** Unter **Wallet → Mehr** richtest du mit einem Klick lbcd ein, den vollen Chain-Knoten von LBRY. Er stützt das
+Netz, Wallet und Suche nutzen aber weiter die Hubs. Er braucht viel: 350 GB freien Platz, 16 GB Arbeitsspeicher und auf unserem Server acht
+Tage für den ersten Abgleich. LBC kostet er nicht.
+
+## 11. Mehrere Geräte, ein Konto
+
+Du kannst zum Beispiel einen Node zu Hause, einen Server und ein Handy betreiben, alle mit demselben Kanal.
+
+- Beiträge und Kommentare stören sich nicht. Bestätige aber nicht auf zwei Geräten zur selben Zeit eine Zahlung.
+- Auf jedem Gerät liegt dein Schlüssel. Die Wallet-Sperre und die Zahlungsgrenze (`pay_limit_lbc`) begrenzen den Schaden, wenn eines
+  verloren geht.
+- **Ein Server, der nur Brücke ist, braucht kein Wallet.** Lege dort keines an.
+
+## 12. Datenschutz und Sicherheit
+
+- **Deine IP-Adresse ist sichtbar** für jeden, mit dem dein Node direkt spricht. Wer sich als Anbieter einträgt, steht mit seiner IP im DHT.
+- **Eine Brücke sieht**, welche Videos ihre Seeder anbieten. Wähle Brücken, denen du vertraust.
+- **Falsche Daten kommen nicht durch.** Jeder Blob wird mit seiner Prüfsumme verglichen.
+- **Die Oberfläche** ist nur auf dem Gerät selbst erreichbar. Nutze von außen einen SSH-Tunnel, keine Portfreigabe.
+- **Zensus:** Zweimal am Tag meldet der Node Kennzahlen (Zahl der Videos, Größe, Laufzeit), damit man sieht, was im Netz selten ist. Titel,
+  Namen und Dateien sind nicht dabei. Abschalten unter **Netzwerk → Gewicht** oder mit `census_public` = 0.
+- **Sichere diese Dateien:** `bridge_key.bin`, dein Wallet und seine `.chankeys`-Datei.
+
+**Anonym-Modus über Tor [im Test].** Einschalten unter **Netzwerk → Netz & Abgabe**, dann neu starten. Tor selbst musst du vorher starten. Alle
+Verbindungen laufen dann über Tor, einen Rückfall auf direkte Verbindungen gibt es nicht. DHT, Feed, Handel und Weitergeben sind aus, deshalb
+lädt nicht jedes Video. Was auf der Blockchain steht, bleibt öffentlich. Geprüft mit einem nachgebauten Proxy, nicht mit echtem Tor.
+
+**Was nicht geht:** Im Normalbetrieb bist du nicht anonym. LBRY-Apps sprechen kein iroh, sie erreichen Nodes hinter einem Router nur über
+eine Brücke.
+
+## 13. Einstellungen und Dateien
+
+Fast alles stellst du in der Oberfläche ein. Diese Grenzen werden am häufigsten gesucht:
+
+| Was | Standard | Wo |
+|---|---|---|
+| Höchstbetrag je Zahlung | 50 LBC | Einstellungen → Wallet |
+| Wallet nach einer Weile sperren | nie | Einstellungen → Wallet |
+| Was ein einzelner anderer Node am Tag bei dir holen darf | 4 GB | Netzwerk → Netz & Abgabe |
+| Was du als Seeder am Tag abgibst | 2048 MB | Netzwerk → Iroh |
+| Wie viele Verbindungen gleichzeitig hereindürfen | automatisch | Netzwerk → Netz & Abgabe |
+| Speicherlimit | 10 GB | Node → Speicher |
+
+Alle Einstellungen und Umgebungsvariablen stehen in [TECHNIK.md](TECHNIK.md#10-einstellungen-variablen-und-dateien).
+
+| Datei im Datenordner | Inhalt |
+|---|---|
+| `blobs/` | die Videos und Dateien, in verschlüsselten Stücken |
+| `wallet_vault.txt`, `wallet_vault.txt.chankeys` | **dein Wallet und alte Kanal-Schlüssel**, mit deinem Passwort verschlüsselt |
+| `bridge_key.bin` | **der geheime Schlüssel deines Seeders oder deiner Brücke** |
+| `kdf/konto.vault` | das Handelskonto, verschlüsselt |
+| `node_settings.tsv` | deine Einstellungen |
+| `export/` | fertig zusammengesetzte Dateien |
+| `deleted.tsv` | welche Videos wann und warum gelöscht wurden |
+
+**Neue Version einspielen:** Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, unter Linux ersetzt du die Datei
+`lbry-oxide`. Auf dem Server: `git pull && cargo build --release && systemctl restart lbry-oxide`.
+
+## 14. Wenn etwas nicht klappt
+
+| Problem | Hinweis |
+|---|---|
+| Die Seite unter 5580 lädt nicht | Läuft der Node? Beim Server: Ist der SSH-Tunnel offen? |
+| Es gibt keine Kontakte ins Netz | Ein paar Minuten warten, dann den UDP-Port in Router und Firewall prüfen |
+| Andere finden mich nicht | Ist der Port von außen offen? Sonst die Rolle **Seeder** wählen, dann geht es über eine Brücke |
+| Seeder meldet nichts an | Läuft die Brücke, stimmt ihre ID (genau 64 Zeichen, 0–9 und a–f), sind beide Nodes aktuell? |
+| Suche und Kanäle bleiben leer | Der Wallet-Server antwortet nicht. **Einstellungen → Server** zeigt, welcher benutzt wird und ob es Ersatz gibt |
+| Es kommt kein Handelspaar | KDF muss laufen. Unter **Paare** lassen sich weitere Coins nachladen |
+| Kamera oder Mikrofon gehen nicht | Die Seite über `localhost` öffnen, beim Server also über den Tunnel |
+
+Unter **Node** steht ganz unten **Diagnose kopieren**. Der Text enthält keine Passwörter und keine Schlüssel und hilft bei einer
+Fehlermeldung unter [Issues](https://github.com/donpacko-source/lbry-oxide/issues).

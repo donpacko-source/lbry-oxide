@@ -1,0 +1,2 @@
+-keep class org.lbrynode.droid.NodeLib { *; }
+-dontwarn org.slf4j.**
