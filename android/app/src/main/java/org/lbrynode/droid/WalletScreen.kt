@@ -766,7 +766,8 @@ private fun ColumnScope.History() {
     chainLine()?.let { Hint(it, Modifier.padding(top = 6.dp, bottom = 6.dp), raw = true) }
     Wal.hist?.let { Rows(it) }
     Hint(
-        "Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, prüft er mit einem Merkle-Beweis gegen seine eigene Header-Kette. Der Server könnte dir aber Transaktionen verschweigen; das lässt sich erst mit einem eigenen Vollknoten ausschließen.",
+        if (Wal.spv?.optBoolean("enabled") != true) "Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, sagt ihm auf dem Handy nur der Wallet-Server. Um das selbst zu prüfen, müsste die App rund 480 MB laden."
+        else "Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, prüft er mit einem Merkle-Beweis gegen seine eigene Header-Kette. Der Server könnte dir aber Transaktionen verschweigen; das lässt sich erst mit einem eigenen Vollknoten ausschließen.",
         Modifier.padding(top = 12.dp),
     )
     Line(16.dp)

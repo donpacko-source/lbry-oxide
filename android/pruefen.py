@@ -1216,7 +1216,7 @@ def melden():
         shot("x3_" + w)
     adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity", "--es", "area", "abos")
     time.sleep(3)
-    b = find("LBRY NODE")
+    b = find("LBRY OXIDE")
     print("GLOCKE", b)
     if b:
         tap(b[0] + 160, b[1])

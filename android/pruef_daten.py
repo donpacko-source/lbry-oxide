@@ -32,13 +32,13 @@ def wallet(path):
                     addresses=[dict(chain=0, index=0, confirmed=1000000000, unconfirmed=0, address='bQxT7mPd3kLs9VnYw2RzHc8uJe5fAg4KtN'), dict(chain=1, index=3, confirmed=234567890, unconfirmed=0, address='bUxT7mPd3kLs9VnYw2RzHc8uJe5fAg4KtM')])
     if path == '/api/wallet/history':
         return dict(ok=True, server='hub', items=[
-            dict(kind='Empfangen', net=1000000000, fee=None, height=1700000, time=now - 86400, conf=540, proof='ok', txid='ab' * 32),
+            dict(kind='Empfangen', net=1000000000, fee=None, height=1700000, time=now - 86400, conf=540, proof='nohdr', txid='ab' * 32),
             dict(kind='Tip gesendet', net=-5012300, fee=12300, height=1700100, time=now - 40000, conf=250, proof='nohdr', txid='cd' * 32),
             dict(kind='Gesendet', net=-200012300, fee=12300, height=0, time=0, conf=0, proof='', txid='ef' * 32)])
     if path == '/api/wallet/sent':
         return dict(ok=True, sent=[dict(time=now - 90000, amount=200000000, fee=12300, to='bQxT7mPd3kLs9VnYw2RzHc8uJe5fAg4KtN', txid='ef' * 32)])
     if path == '/api/spv':
-        return dict(enabled=True, syncing=False, height=1700640, tip_age=300, checkpointed_until=1600000)
+        return dict(enabled=False, syncing=False, height=-1, tip_age=-1, checkpointed_until=1600000)
     if path == '/api/supports':
         return dict(ok=True, supports=[dict(name='mein-video', value=150000000, claim_id='9f' * 20, height=1699000, txid='aa' * 32, vout=0)])
     return None

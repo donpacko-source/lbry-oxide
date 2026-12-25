@@ -87,7 +87,7 @@ fun Head() {
             }
             Row(Modifier.padding(top = 3.dp).height(24.dp).tap { openArea("node") }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).background(Store.dot, CircleShape))
-                T("LBRY NODE", 9.5f, 700, p.mut, Modifier.padding(start = 7.dp), ls = .3f)
+                T("LBRY OXIDE", 9.5f, 700, p.mut, Modifier.padding(start = 7.dp), ls = .3f)
                 Box(
                     Modifier.padding(start = 10.dp).size(32.dp, 24.dp).clip(CircleShape).background(p.card).border(1.dp, p.bd, CircleShape)
                         .tap { if (Bell.show) Bell.show = false else Bell.open() },

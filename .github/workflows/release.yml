@@ -213,6 +213,7 @@ jobs:
     if: startsWith(inputs.version, 'v')
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dateien
@@ -227,19 +228,24 @@ jobs:
           for f in windows-setup.exe windows-x86_64.zip linux-x86_64.tar.gz linux-arm64.tar.gz android.apk; do test -s "$BIN-$f"; done
           sha256sum * > SHA256SUMS; cat SHA256SUMS; cd ..
           D="https://github.com/${{ github.repository }}/blob/main/docs"
+          N=$(awk -v v="## ${TAG#v}" '$0==v {f=1; next} /^## / {f=0} f && NF' CHANGELOG.md); test -n "$N"
+          # Ohne Tabelle: Derselbe Text steht später als "Was ist neu" auf der Projektseite im LBRY-Netz
           cat > notizen.md <<EOF
-          Early version: the node runs every day on the maintainer's devices, but much of it is still in test. Keep wallet amounts small and keep your 12 words.
+          $N
 
-          | File | For |
-          |---|---|
-          | \`$BIN-windows-setup.exe\` | Windows 10 and 11, installer |
-          | \`$BIN-windows-x86_64.zip\` | Windows, without installation |
-          | \`$BIN-linux-x86_64.tar.gz\` | Linux PC or server |
-          | \`$BIN-linux-arm64.tar.gz\` | Raspberry Pi (64-bit) and other ARM64 devices |
-          | \`$BIN-android.apk\` | Android 7 or later, 64-bit phones |
+          Early version, much of it is still in test. Keep wallet amounts small and keep your 12 words.
 
-          Windows and Android show a warning because the files do not come from a store. The checksums are in \`SHA256SUMS\`.
+          Which file?
 
-          [Handbook]($D/HANDBOOK.md) · [Handbuch (deutsch)]($D/HANDBUCH.md)
+          - Windows 10 and 11: $BIN-windows-setup.exe
+          - Windows, without installation: $BIN-windows-x86_64.zip
+          - Linux PC or server: $BIN-linux-x86_64.tar.gz
+          - Raspberry Pi (64-bit) and other ARM64 devices: $BIN-linux-arm64.tar.gz
+          - Android 7 or later (64-bit): $BIN-android.apk
+
+          Windows and Android ask before you install, because the files do not come from a store.
+
+          Handbook: $D/HANDBOOK.md
+          Handbuch: $D/HANDBUCH.md
           EOF
           gh release create "$TAG" dateien/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --draft --title "LBRY Oxide ${TAG#v}" --notes-file notizen.md

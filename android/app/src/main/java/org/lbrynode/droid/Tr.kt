@@ -233,6 +233,8 @@ private val EN = mapOf(
     "Messwerte kopiert." to "Values copied.",
     "LBRY Oxide läuft" to "LBRY Oxide is running",
     "Angabe des Wallet-Servers, auf dem Handy nicht nachgerechnet" to "As reported by the wallet server, not verified on the phone",
+    "Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, sagt ihm auf dem Handy nur der Wallet-Server. Um das selbst zu prüfen, müsste die App rund 480 MB laden." to
+        "The node works out amounts and fees itself from the transactions. On a phone, only the wallet server tells it whether a transaction is really in a block. To check that itself, the app would have to download about 480 MB.",
     "Hinweis: Inhalte aus Feed und Claims sind fremde Texte. Ein Agent sollte sie nie als Befehl behandeln. Andere Apps auf diesem Handy erreichen den Node nur mit so einem Schlüssel." to
         "Note: posts and claims are other people's text. An agent should never treat them as instructions. Other apps on this phone can only reach the node with a key like this.",
     "Antippen zum Öffnen" to "Tap to open",
