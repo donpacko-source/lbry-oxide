@@ -2,10 +2,9 @@ name: Release
 
 # Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, dazu den Windows-Installer.
 # Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.4"
-# (oder mit einem Tag dieses Namens) entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release".
+# entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release", dabei setzt GitHub auch den Tag.
+# Ein Tag startet absichtlich keinen Bau: Sonst legt das Veröffentlichen gleich den nächsten Entwurf an.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
@@ -167,7 +166,7 @@ jobs:
   release:
     name: Entwurf für das Release
     needs: [programm, installer]
-    if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.version, 'v')
+    if: startsWith(inputs.version, 'v')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
@@ -177,8 +176,9 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.version || github.ref_name }}
+          TAG: ${{ inputs.version }}
         run: |
+          if gh api "repos/${{ github.repository }}/releases/tags/$TAG" > /dev/null 2>&1; then echo "$TAG ist schon veröffentlicht."; exit 1; fi
           (cd dateien && sha256sum * > SHA256SUMS && cat SHA256SUMS)
           D="https://github.com/${{ github.repository }}/blob/main/docs"
           cat > notizen.md <<EOF
