@@ -786,7 +786,7 @@ wallet server; time limits on all hub calls; limits per session, per IP and per 
 - **Program packages:** `scripts/build-release.sh` (Linux x86-64 and ARM64) and `scripts/build-release.ps1` (Windows) put an archive with a checksum into `dist/`.
   `.github/workflows/release.yml` does the same on GitHub.
 - **Windows app:** see [app/README.md](../app/README.md). **Android app:** source in [`android/`](../android), built by `.github/workflows/android.yml`.
-  The permanent signature is added in `release.yml`, from three secrets of the GitHub project. An app you build yourself has a different one, so it cannot be
+  The permanent signature is added in `release.yml`, from a secret of the GitHub project. An app you build yourself has a different one, so it cannot be
   installed over the published one.
 - **Encrypted connections** need no `curl`. The node brings its own HTTPS client (`src/net/http.rs`).
 

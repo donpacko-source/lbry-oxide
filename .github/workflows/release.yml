@@ -1,8 +1,8 @@
 name: Release
 
 # Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, den Windows-Installer und die Android-App.
-# Die Android-App bekommt ihre feste Unterschrift im Schritt "apk" aus drei Geheimnissen des Projekts (ANDROID_KEYSTORE_BASE64,
-# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS). Fehlen sie, unterschreibt ein Lauf ohne Version nur zur Probe, und ein Release bricht ab.
+# Die Android-App bekommt ihre feste Unterschrift im Schritt "apk" aus dem Geheimnis ANDROID_KEY des Projekts: "Passwort:Schlüsseldatei",
+# die Datei (PKCS12, Name "lbry") in Base64. Fehlt es, unterschreibt ein Lauf ohne Version nur zur Probe, und ein Release bricht ab.
 # Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.5"
 # entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release", dabei setzt GitHub auch den Tag.
 # Ein Tag startet absichtlich keinen Bau: Sonst legt das Veröffentlichen gleich den nächsten Entwurf an.
@@ -180,24 +180,25 @@ jobs:
           name: zwischenstand-ohne-feste-unterschrift
       - name: Unterschreiben
         env:
-          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY: ${{ secrets.ANDROID_KEY }}
           TAG: ${{ inputs.version }}
         run: |
           umask 077; K="$RUNNER_TEMP/k.p12"; trap 'rm -f "$K"' EXIT
-          if [ -n "$KS" ]; then
-            printf %s "$KS" | base64 -d > "$K"; echo "Feste Unterschrift"
+          KEY=$(printf %s "$KEY" | tr -d ' \t\r\n')
+          if [ -n "$KEY" ]; then
+            export PW="${KEY%%:*}"; echo "::add-mask::$PW"
+            printf %s "${KEY#*:}" | base64 -d > "$K" && openssl pkcs12 -in "$K" -passin env:PW -nokeys -out /dev/null || { echo "::error::ANDROID_KEY ist unvollständig oder falsch eingefügt."; exit 1; }
+            echo "Feste Unterschrift"
           elif [ -n "$TAG" ]; then
-            echo "::error::Der Schlüssel für die Android-App ist nicht eingetragen."; exit 1
+            echo "::error::Der Schlüssel für die Android-App (ANDROID_KEY) ist nicht eingetragen."; exit 1
           else
             echo "::warning::Kein Schlüssel eingetragen: Diese Datei ist nur zur Probe unterschrieben, bitte nicht weitergeben."
-            export PW=probelauf; AL=lbry
+            export PW=probelauf
             openssl req -x509 -newkey rsa:3072 -sha256 -days 2 -nodes -subj "/CN=Probe" -keyout k.pem -out c.pem 2>/dev/null
             openssl pkcs12 -export -name lbry -inkey k.pem -in c.pem -out "$K" -passout env:PW; rm k.pem c.pem
           fi
           T=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); mkdir -p dist
-          "$T/apksigner" sign --ks "$K" --ks-type PKCS12 --ks-key-alias "$AL" --ks-pass env:PW --v4-signing-enabled false --out "dist/$BIN-android.apk" app.apk
+          "$T/apksigner" sign --ks "$K" --ks-type PKCS12 --ks-key-alias lbry --ks-pass env:PW --v4-signing-enabled false --out "dist/$BIN-android.apk" app.apk
           "$T/zipalign" -c 4 "dist/$BIN-android.apk"; "$T/apksigner" verify --verbose --print-certs "dist/$BIN-android.apk" | grep -E "^Verif|certificate (DN|SHA-256)|Number"
           chmod 644 dist/*; ls -la dist
 

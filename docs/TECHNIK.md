@@ -797,7 +797,7 @@ Passwort; Start auch ohne Wallet-Server; Zeitlimits bei allen Hub-Aufrufen; Limi
 - **Programmpakete:** `scripts/build-release.sh` (Linux x86-64 und ARM64) und `scripts/build-release.ps1` (Windows) legen ein Archiv mit Prüfsumme in `dist/`. Dasselbe
   macht `.github/workflows/release.yml` bei GitHub.
 - **Windows-App:** siehe [app/README.md](../app/README.md). **Android-App:** Quelltext in [`android/`](../android), gebaut von `.github/workflows/android.yml`.
-  Die feste Unterschrift kommt erst in `release.yml` dazu, aus drei Geheimnissen des GitHub-Projekts. Eine selbst gebaute App hat eine andere und lässt sich
+  Die feste Unterschrift kommt erst in `release.yml` dazu, aus einem Geheimnis des GitHub-Projekts. Eine selbst gebaute App hat eine andere und lässt sich
   deshalb nicht über die veröffentlichte installieren.
 - **Verschlüsselte Verbindungen** brauchen kein `curl`. Der Node bringt seinen eigenen HTTPS-Client mit (`src/net/http.rs`).
 
