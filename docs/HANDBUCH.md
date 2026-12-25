@@ -48,8 +48,10 @@ richtet einen Dienst ein, der nach einem Neustart von selbst läuft:
 Die Oberfläche ist nur auf dem Server selbst erreichbar. Am PC hältst du dafür einen Tunnel offen und öffnest dann dieselbe
 Adresse: `ssh -L 5580:127.0.0.1:5580 root@SERVER`.
 
-**Android [im Test].** Die eigene App bringt Node, Handel und Studio mit. Ohne App geht es mit Termux aus F-Droid:
-`pkg install rust git`, dann bauen wie unten, dann die Oberfläche im Handy-Browser öffnen.
+**Android 7 oder neuer, 64 Bit [im Test].** `lbry-oxide-android.apk` laden und öffnen. Android fragt beim ersten Mal, ob dein Browser
+Apps installieren darf, das erlaubst du. Node, Handel und Studio sind in der App. Damit der Node im Hintergrund weiterläuft, erlaube das
+unter **Einstellungen → Handy & Akku**. **Beim Deinstallieren löscht Android alles, auch das Wallet. Schreib vorher die 12 Wörter auf.**
+Ohne App geht es mit Termux aus F-Droid: `pkg install rust git`, dann bauen wie unten und die Oberfläche im Handy-Browser öffnen.
 
 **Aus dem Quellcode.** Du brauchst ein aktuelles Rust:
 
@@ -322,8 +324,8 @@ Alle Einstellungen und Umgebungsvariablen stehen in [TECHNIK.md](TECHNIK.md#10-e
 | `export/` | fertig zusammengesetzte Dateien |
 | `deleted.tsv` | welche Videos wann und warum gelöscht wurden |
 
-**Neue Version einspielen:** Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, unter Linux ersetzt du die Datei
-`lbry-oxide`. Auf dem Server: `git pull && cargo build --release && systemctl restart lbry-oxide`.
+**Neue Version einspielen:** Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, unter Android installierst du
+die neue Datei über die alte App, unter Linux ersetzt du die Datei `lbry-oxide`. Auf dem Server: `git pull && cargo build --release && systemctl restart lbry-oxide`.
 
 **Unter Windows deinstallieren:** Setze das Häkchen „Lösche die Anwendungsdaten“ nicht, wenn du den Node noch einmal nutzen willst. Es löscht auch Wallet und Videos.
 

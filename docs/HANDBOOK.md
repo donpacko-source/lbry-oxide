@@ -48,8 +48,10 @@ service that starts by itself after a reboot:
 The interface can only be reached on the server itself. Keep a tunnel open on your PC and use the same address there:
 `ssh -L 5580:127.0.0.1:5580 root@SERVER`.
 
-**Android [in test].** The app of its own brings node, trading and studio along. Without the app it works with Termux from F-Droid:
-`pkg install rust git`, then build as below and open the interface in the phone's browser.
+**Android 7 or later, 64-bit [in test].** Download `lbry-oxide-android.apk` and open it. The first time, Android asks whether your browser may
+install apps; allow it. Node, trading and studio are in the app. To keep the node running in the background, allow that under
+**Settings → Phone & battery**. **Uninstalling deletes everything, including the wallet. Write down the 12 words first.** Without the app it
+works with Termux from F-Droid: `pkg install rust git`, then build as below and open the interface in the phone's browser.
 
 **From source.** You need a current Rust:
 
@@ -305,7 +307,8 @@ All settings and environment variables are in [TECHNICAL.md](TECHNICAL.md#10-set
 | `export/` | finished files |
 | `deleted.tsv` | which videos were deleted, when and why |
 
-**Installing a new version:** your data always stays. On Windows run the new installer, on Linux replace the file `lbry-oxide`. On the server:
+**Installing a new version:** your data always stays. On Windows run the new installer, on Android install the new file over the old app, on Linux replace
+the file `lbry-oxide`. On the server:
 `git pull && cargo build --release && systemctl restart lbry-oxide`.
 
 **Uninstalling on Windows:** do not tick “Delete the application data” if you want to use the node again. It also deletes wallet and videos.

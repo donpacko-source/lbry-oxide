@@ -55,14 +55,15 @@ bleiben nutzbar, und LBRY-Apps können bei dir laden.
 | Linux (64 Bit) | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-x86_64.tar.gz) |
 | Raspberry Pi und andere ARM64-Geräte | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-arm64.tar.gz) |
 | Server | [Einrichtung mit einem Skript](docs/HANDBUCH.md#1-starten) |
-| Android | eigene App im Test, noch keine öffentliche Datei |
+| Android 7 oder neuer (64 Bit), *im Test* | [App (.apk)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-android.apk) |
 
-Die Dateien sind nicht signiert, deshalb warnt Windows beim Start. Prüfsummen und ältere Versionen: [Releases](https://github.com/donpacko-source/lbry-oxide/releases).
+Die Dateien kommen nicht aus einem Store, deshalb fragen Windows und Android vor dem Start oder der Installation nach. Prüfsummen und ältere Versionen: [Releases](https://github.com/donpacko-source/lbry-oxide/releases).
 
 ## Loslegen
 
-1. **Starten.** Unter Windows den Installer ausführen. Unter Linux das Archiv entpacken und `./lbry-oxide` starten.
-2. **Öffnen.** Die Windows-App zeigt die Oberfläche selbst, sonst im Browser **http://127.0.0.1:5580** aufrufen.
+1. **Starten.** Unter Windows den Installer ausführen. Unter Linux das Archiv entpacken und `./lbry-oxide` starten. Unter Android die Datei öffnen
+   und dem Browser erlauben, Apps zu installieren.
+2. **Öffnen.** Die Apps für Windows und Android zeigen die Oberfläche selbst, sonst im Browser **http://127.0.0.1:5580** aufrufen.
 3. **Ansehen.** Dafür brauchst du kein Konto. Willst du mithelfen, tippe unter **Netzwerk** auf **Seeder**, der Node findet den Weg selbst.
 
 Zum Veröffentlichen und Kommentieren legst du unter **Wallet** ein Konto an oder übernimmst dein altes mit den 12 Wörtern.
