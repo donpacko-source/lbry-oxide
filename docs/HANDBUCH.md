@@ -324,6 +324,8 @@ Alle Einstellungen und Umgebungsvariablen stehen in [TECHNIK.md](TECHNIK.md#10-e
 **Neue Version einspielen:** Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, unter Linux ersetzt du die Datei
 `lbry-oxide`. Auf dem Server: `git pull && cargo build --release && systemctl restart lbry-oxide`.
 
+**Unter Windows deinstallieren:** Setze das Häkchen „Lösche die Anwendungsdaten“ nicht, wenn du den Node noch einmal nutzen willst. Es löscht auch Wallet und Videos.
+
 ## 14. Wenn etwas nicht klappt
 
 | Problem | Hinweis |

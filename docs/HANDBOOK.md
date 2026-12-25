@@ -307,6 +307,8 @@ All settings and environment variables are in [TECHNICAL.md](TECHNICAL.md#10-set
 **Installing a new version:** your data always stays. On Windows run the new installer, on Linux replace the file `lbry-oxide`. On the server:
 `git pull && cargo build --release && systemctl restart lbry-oxide`.
 
+**Uninstalling on Windows:** do not tick “Delete the application data” if you want to use the node again. It also deletes wallet and videos.
+
 ## 14. When something does not work
 
 | Problem | Hint |
