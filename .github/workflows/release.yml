@@ -1,14 +1,16 @@
 name: Release
 
-# Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, dazu den Windows-Installer.
-# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.4"
+# Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, den Windows-Installer und die Android-App.
+# Die Android-App bekommt ihre feste Unterschrift im Schritt "apk" aus drei Geheimnissen des Projekts (ANDROID_KEYSTORE_BASE64,
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS). Fehlen sie, unterschreibt ein Lauf ohne Version nur zur Probe, und ein Release bricht ab.
+# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.5"
 # entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release", dabei setzt GitHub auch den Tag.
 # Ein Tag startet absichtlich keinen Bau: Sonst legt das Veröffentlichen gleich den nächsten Entwurf an.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release als Entwurf anlegen, zum Beispiel v0.7.4 (leer: nur bauen)"
+        description: "Release als Entwurf anlegen, zum Beispiel v0.7.5 (leer: nur bauen)"
         type: string
         default: ""
 
@@ -163,9 +165,51 @@ jobs:
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:5580/api/resources > r.json && break; sleep 2; done
           head -c 400 r.json; echo; tail -5 app.log
 
+  android:
+    name: Android
+    uses: ./.github/workflows/android.yml
+
+  # Eigener Schritt ohne fremde Werkzeuge: Nur hier ist der geheime Schlüssel zu sehen
+  apk:
+    name: Android-App unterschreiben
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zwischenstand-ohne-feste-unterschrift
+      - name: Unterschreiben
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TAG: ${{ inputs.version }}
+        run: |
+          umask 077; K="$RUNNER_TEMP/k.p12"; trap 'rm -f "$K"' EXIT
+          if [ -n "$KS" ]; then
+            printf %s "$KS" | base64 -d > "$K"; echo "Feste Unterschrift"
+          elif [ -n "$TAG" ]; then
+            echo "::error::Der Schlüssel für die Android-App ist nicht eingetragen."; exit 1
+          else
+            echo "::warning::Kein Schlüssel eingetragen: Diese Datei ist nur zur Probe unterschrieben, bitte nicht weitergeben."
+            export PW=probelauf; AL=lbry
+            openssl req -x509 -newkey rsa:3072 -sha256 -days 2 -nodes -subj "/CN=Probe" -keyout k.pem -out c.pem 2>/dev/null
+            openssl pkcs12 -export -name lbry -inkey k.pem -in c.pem -out "$K" -passout env:PW; rm k.pem c.pem
+          fi
+          T=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); mkdir -p dist
+          "$T/apksigner" sign --ks "$K" --ks-type PKCS12 --ks-key-alias "$AL" --ks-pass env:PW --v4-signing-enabled false --out "dist/$BIN-android.apk" app.apk
+          "$T/zipalign" -c 4 "dist/$BIN-android.apk"; "$T/apksigner" verify --verbose --print-certs "dist/$BIN-android.apk" | grep -E "^Verif|certificate (DN|SHA-256)|Number"
+          chmod 644 dist/*; ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-app
+          path: dist/*.apk
+          if-no-files-found: error
+
   release:
     name: Entwurf für das Release
-    needs: [programm, installer]
+    needs: [programm, installer, apk]
     if: startsWith(inputs.version, 'v')
     runs-on: ubuntu-22.04
     steps:
@@ -179,7 +223,9 @@ jobs:
           TAG: ${{ inputs.version }}
         run: |
           if gh api "repos/${{ github.repository }}/releases/tags/$TAG" > /dev/null 2>&1; then echo "$TAG ist schon veröffentlicht."; exit 1; fi
-          (cd dateien && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          cd dateien; for f in *; do case "$f" in "$BIN"-*) ;; *) rm -v "$f" ;; esac; done
+          for f in windows-setup.exe windows-x86_64.zip linux-x86_64.tar.gz linux-arm64.tar.gz android.apk; do test -s "$BIN-$f"; done
+          sha256sum * > SHA256SUMS; cat SHA256SUMS; cd ..
           D="https://github.com/${{ github.repository }}/blob/main/docs"
           cat > notizen.md <<EOF
           Early version: the node runs every day on the maintainer's devices, but much of it is still in test. Keep wallet amounts small and keep your 12 words.
@@ -190,8 +236,9 @@ jobs:
           | \`$BIN-windows-x86_64.zip\` | Windows, without installation |
           | \`$BIN-linux-x86_64.tar.gz\` | Linux PC or server |
           | \`$BIN-linux-arm64.tar.gz\` | Raspberry Pi (64-bit) and other ARM64 devices |
+          | \`$BIN-android.apk\` | Android 7 or later, 64-bit phones |
 
-          The files are not signed, so Windows shows a warning. The checksums are in \`SHA256SUMS\`.
+          Windows and Android show a warning because the files do not come from a store. The checksums are in \`SHA256SUMS\`.
 
           [Handbook]($D/HANDBOOK.md) · [Handbuch (deutsch)]($D/HANDBUCH.md)
           EOF

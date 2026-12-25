@@ -39,7 +39,7 @@ class NodeService : Service() {
         @Suppress("DEPRECATION")
         val nb = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "node") else Notification.Builder(this)
         @Suppress("DEPRECATION")
-        val n = nb.setContentTitle(tr("LBRY Oxide Probe läuft"))
+        val n = nb.setContentTitle(tr("LBRY Oxide läuft"))
             .setContentText(tr("Antippen zum Öffnen"))
             .setSmallIcon(R.drawable.ic_stat)
             .setContentIntent(open)

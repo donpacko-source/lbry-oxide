@@ -51,8 +51,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 
@@ -861,7 +859,7 @@ object Draft {
             msg = tr("Bild wird geladen") + " … ${ok + no + 1} / ${l.size}"
             try {
                 val b = withContext(Dispatchers.IO) {
-                    val h = URL(Api.BASE + "/api/thumb?u=" + Api.enc(u)).openConnection() as HttpURLConnection
+                    val h = Api.open(Api.BASE + "/api/thumb?u=" + Api.enc(u))
                     try {
                         h.connectTimeout = 8_000
                         h.readTimeout = 60_000

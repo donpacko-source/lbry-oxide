@@ -3,7 +3,7 @@
 So richtest du LBRY Oxide ein und nutzt es. Wie es innen arbeitet, steht in [TECHNIK.md](TECHNIK.md). English version:
 [HANDBOOK.md](HANDBOOK.md).
 
-Stand: Version 0.7.4, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
+Stand: Version 0.7.5, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
 noch nicht mit vielen unabhängigen Menschen erprobt. Was kein Zeichen trägt, läuft im Alltag.
 
 ## Inhalt
@@ -284,7 +284,8 @@ Du kannst zum Beispiel einen Node zu Hause, einen Server und ein Handy betreiben
 - **Deine IP-Adresse ist sichtbar** für jeden, mit dem dein Node direkt spricht. Wer sich als Anbieter einträgt, steht mit seiner IP im DHT.
 - **Eine Brücke sieht**, welche Videos ihre Seeder anbieten. Wähle Brücken, denen du vertraust.
 - **Falsche Daten kommen nicht durch.** Jeder Blob wird mit seiner Prüfsumme verglichen.
-- **Die Oberfläche** ist nur auf dem Gerät selbst erreichbar. Nutze von außen einen SSH-Tunnel, keine Portfreigabe.
+- **Die Oberfläche** ist nur auf dem Gerät selbst erreichbar. Nutze von außen einen SSH-Tunnel, keine Portfreigabe. Auf dem Handy antwortet der
+  Node nur der App selbst, andere Apps kommen ohne Schlüssel nicht heran.
 - **Zensus:** Zweimal am Tag meldet der Node Kennzahlen (Zahl der Videos, Größe, Laufzeit), damit man sieht, was im Netz selten ist. Titel,
   Namen und Dateien sind nicht dabei. Abschalten unter **Netzwerk → Gewicht** oder mit `census_public` = 0.
 - **Sichere diese Dateien:** `bridge_key.bin`, dein Wallet und seine `.chankeys`-Datei.

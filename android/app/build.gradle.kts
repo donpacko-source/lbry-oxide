@@ -8,16 +8,18 @@ android {
     namespace = "org.lbrynode.droid"
     compileSdk = 34
     defaultConfig {
-        // Eigene Kennung: Die Probe steht neben der bisherigen App, mit eigenem Datenordner.
-        applicationId = "org.lbrynode.probe"
+        // Bleibt für immer so: An Kennung und Unterschrift erkennt Android, dass eine neue Version zur installierten App gehört.
+        applicationId = "org.lbryoxide.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 11
-        versionName = "0.7.4"
+        versionCode = 12
+        versionName = "0.7.5"
         buildConfigField("long", "BUILT", "${System.currentTimeMillis() / 1000}L")
     }
     buildTypes {
         release {
+            // Nur der Testschlüssel des Baurechners. Die feste Unterschrift kommt erst danach in einem eigenen Schritt dazu (release.yml),
+            // so bekommt kein Bauwerkzeug den geheimen Schlüssel zu sehen.
             signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true

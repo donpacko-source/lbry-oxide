@@ -806,7 +806,7 @@ private fun Rows(l: List<JSONObject>) {
             if (h > 0) when (x.optString("proof")) {
                 "ok" -> T("✓ " + tr("Beweis geprüft") + ", ${nf(x.optLong("conf"))} " + tr("Bestätigungen"), 13.5f, 400, modifier = Modifier.padding(top = 3.dp), raw = true)
                 "fail" -> T("⚠ Beweis passt NICHT zum Block – dieser Eintrag ist nicht vertrauenswürdig", 13.5f, 600, BAD, Modifier.padding(top = 3.dp), lh = 19f)
-                "nohdr" -> T("Header werden noch geladen, noch nicht geprüft", 13.5f, 400, p.mut, Modifier.padding(top = 3.dp))
+                "nohdr" -> T("Angabe des Wallet-Servers, auf dem Handy nicht nachgerechnet", 13.5f, 400, p.mut, Modifier.padding(top = 3.dp))
                 "none" -> T("kein Beweis vom Server, ungeprüft", 13.5f, 400, p.mut, Modifier.padding(top = 3.dp))
             }
             val id = x.optString("txid")

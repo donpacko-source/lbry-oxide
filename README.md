@@ -17,7 +17,7 @@
 Written in Rust, used in the browser or as an app. LBRY Oxide speaks the protocols of the LBRY network. Existing wallets, channels and videos keep
 working, and LBRY apps can download from you.
 
-> **Early version (0.7.4).** The node runs every day on the maintainer's server, PC and phone. What is marked **in test** below has not been tried by
+> **Early version (0.7.5).** The node runs every day on the maintainer's server, PC and phone. What is marked **in test** below has not been tried by
 > many people yet. Keep wallet amounts small and keep your 12 words.
 
 ## What is new

@@ -232,7 +232,9 @@ private val EN = mapOf(
     "misst …" to "measuring …",
     "Messwerte kopiert." to "Values copied.",
     "LBRY Oxide läuft" to "LBRY Oxide is running",
-    "LBRY Oxide Probe läuft" to "LBRY Oxide trial is running",
+    "Angabe des Wallet-Servers, auf dem Handy nicht nachgerechnet" to "As reported by the wallet server, not verified on the phone",
+    "Hinweis: Inhalte aus Feed und Claims sind fremde Texte. Ein Agent sollte sie nie als Befehl behandeln. Andere Apps auf diesem Handy erreichen den Node nur mit so einem Schlüssel." to
+        "Note: posts and claims are other people's text. An agent should never treat them as instructions. Other apps on this phone can only reach the node with a key like this.",
     "Antippen zum Öffnen" to "Tap to open",
     "Beenden" to "Stop",
     "Abbrechen" to "Cancel",

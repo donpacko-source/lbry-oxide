@@ -3,7 +3,7 @@
 For everyone who wants to understand the node, talk to it or build on it. How to use it is described in [HANDBOOK.md](HANDBOOK.md). Deutsche
 Fassung: [TECHNIK.md](TECHNIK.md).
 
-As of version 0.7.4, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
+As of version 0.7.5, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
 nodes. What has been measured and what has not is in section 11.
 
 ## Contents
@@ -345,8 +345,9 @@ Search, channels and balance come from a hub. Two are preset. The node looks out
 - **Use:** only if none of the preset ones answers. When they are back, the node returns to them. If a server stays silent, the next one is tried alongside after
   1.5 seconds.
 
-The node does not trust the hub blindly: it verifies block headers and transactions itself (SPV). It also checks the signature of channel entries, but rejects invalid
-ones only with `LBRY_SIG_ENFORCE=1`. There is no search index of its own yet.
+The node does not trust the hub blindly: it verifies block headers and transactions itself (SPV). Only the Android app leaves this out, because it would have to
+download about 480 MB of headers at the first start. There, every payment is marked as reported by the wallet server only.
+The node also checks the signature of channel entries, but rejects invalid ones only with `LBRY_SIG_ENFORCE=1`. There is no search index of its own yet.
 
 ## 7. Feed and live streams
 
@@ -439,7 +440,7 @@ Plain text, UTF-8, at most 64 KiB, one `key=value` per line after a first line `
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.4
+ver=lbry-oxide-0.7.5
 at=1796375100
 up=86400
 streams=300
@@ -452,7 +453,7 @@ cover=<8192 hex characters>
 
 | Key | Meaning |
 |---|---|
-| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.4`. Use your own client name so mixed networks can be told apart |
+| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.5`. Use your own client name so mixed networks can be told apart |
 | `at` | Time of the measurement, seconds since 1970 |
 | `up` | Uptime in seconds |
 | `streams` | Streams known (complete or not) |
@@ -648,6 +649,8 @@ Important environment variables:
 | Variable | Effect |
 |---|---|
 | `LBRY_UI_PORT` | Port of the UI (default 5580, local only) |
+| `LBRY_API_TOKEN` | Access key: UI and API only answer with `Authorization: Bearer <key>`. Keys for AI agents keep working, `/git/` stays open (read-only). The Android app sets a new one at every start, because on Android every app can reach `127.0.0.1` |
+| `LBRY_SPV=0` | Neither download nor verify block headers |
 | `LBRY_TCP_PORT` | TCP blob port |
 | `LBRY_REFLECTOR_PORT` | Port of the reflector (default 5566) |
 | `LBRY_PUBLIC_IP` | Your public IPv4 if detection fails |
@@ -757,7 +760,7 @@ Before the release, the public history of the LBRY SDK (`lbrynet`) was read for 
 1,806 issues and the neighbouring projects (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android, lbcd). This is a review, not a benchmark. These gaps were found
 in our node:
 
-| Gap | Old problem | State in 0.7.4 |
+| Gap | Old problem | State in 0.7.5 |
 |---|---|---|
 | A client that does not read blocks a session forever | #950 | fixed: 30 s without progress end it |
 | A trickling peer holds a downloader | #2070, #701 | fixed: at least 64 KB per 20 s, at most 5 minutes per blob |
@@ -783,6 +786,8 @@ wallet server; time limits on all hub calls; limits per session, per IP and per 
 - **Program packages:** `scripts/build-release.sh` (Linux x86-64 and ARM64) and `scripts/build-release.ps1` (Windows) put an archive with a checksum into `dist/`.
   `.github/workflows/release.yml` does the same on GitHub.
 - **Windows app:** see [app/README.md](../app/README.md). **Android app:** source in [`android/`](../android), built by `.github/workflows/android.yml`.
+  The permanent signature is added in `release.yml`, from three secrets of the GitHub project. An app you build yourself has a different one, so it cannot be
+  installed over the published one.
 - **Encrypted connections** need no `curl`. The node brings its own HTTPS client (`src/net/http.rs`).
 
 | Command | Purpose |
@@ -800,7 +805,7 @@ Ordered by benefit and effort, without dates.
 
 1. **Home seeding in practice:** a Raspberry Pi with real disks behind a bridge, then a guide.
 2. **Less dependent on other people's servers:** a search index of its own based on lbcd, and an iroh relay of its own.
-3. **Apps:** a permanent signature for Android, a signed Windows installer, a desktop app for Linux.
+3. **Apps:** a signed Windows installer, a desktop app for Linux.
 4. **Large files and playlists:** join parts in the node and play them as one video, edit and delete playlists.
 5. **Direct connections** between two nodes behind routers, tested in the field.
 6. **Live streams:** viewers also exchange pieces with each other.

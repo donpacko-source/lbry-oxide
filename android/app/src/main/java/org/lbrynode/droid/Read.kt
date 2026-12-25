@@ -54,8 +54,6 @@ import kotlinx.coroutines.withContext
 import org.w3c.dom.Element
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLDecoder
 import java.util.zip.ZipFile
 import javax.xml.parsers.DocumentBuilderFactory
@@ -88,7 +86,7 @@ object Files {
         if (!j.optBoolean("ok")) throw IOException(j.optString("error", "Fehler"))
         withContext(Dispatchers.IO) {
             val t = File(dir(c), x.sd + ".teil")
-            val h = URL(url(x)).openConnection() as HttpURLConnection
+            val h = Api.open(url(x))
             try {
                 h.connectTimeout = 8_000
                 h.readTimeout = 120_000

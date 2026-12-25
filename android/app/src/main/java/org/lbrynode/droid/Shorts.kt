@@ -62,7 +62,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -73,8 +72,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Shorts: gleiche Auswahl, gleiche Reihenfolge und gleiches Vorladen wie auf der Webseite. */
 @OptIn(UnstableApi::class)
@@ -260,7 +257,7 @@ object Shorts {
             Store.scope.launch {
                 withContext(Dispatchers.IO) {
                     try {
-                        val c = URL(url(x)).openConnection() as HttpURLConnection
+                        val c = Api.open(url(x))
                         try {
                             c.connectTimeout = 4_000
                             c.readTimeout = 25_000
@@ -292,7 +289,7 @@ object Shorts {
 
         private fun make(): Tube {
             val e = ExoPlayer.Builder(app)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(8_000).setReadTimeoutMs(60_000)))
+                .setMediaSourceFactory(DefaultMediaSourceFactory(Api.source(8_000, 60_000)))
                 .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(3_000, 12_000, 500, 1_000).setTargetBufferBytes(6 * 1024 * 1024).build())
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
                 .build()

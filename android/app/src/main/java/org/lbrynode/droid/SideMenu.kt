@@ -150,7 +150,7 @@ fun SideMenu() {
             Box(Modifier.fillMaxWidth().height(1.dp).background(p.bd))
             Row(Modifier.padding(10.dp, 10.dp, 10.dp, 2.dp).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).background(Store.dot, CircleShape))
-                T("LBRY Oxide Probe", 11.5f, 400, p.mut, Modifier.padding(start = 8.dp))
+                T("LBRY Oxide", 11.5f, 400, p.mut, Modifier.padding(start = 8.dp))
             }
         }
     }

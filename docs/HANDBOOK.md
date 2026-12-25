@@ -3,7 +3,7 @@
 How to set up LBRY Oxide and use it. How it works inside is described in [TECHNICAL.md](TECHNICAL.md). Deutsche Fassung:
 [HANDBUCH.md](HANDBUCH.md).
 
-As of version 0.7.4, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
+As of version 0.7.5, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
 tried with many independent people. Everything without a mark is in everyday use.
 
 ## Contents
@@ -268,7 +268,8 @@ You can, for example, run a node at home, a server and a phone, all with the sam
 - **Your IP address is visible** to everyone your node talks to directly. Whoever is listed as a provider is in the DHT with their IP.
 - **A bridge sees** which videos its seeders offer. Choose bridges you trust.
 - **Wrong data does not get through.** Every blob is compared with its checksum.
-- **The interface** can only be reached on the device itself. From outside, use an SSH tunnel, not port forwarding.
+- **The interface** can only be reached on the device itself. From outside, use an SSH tunnel, not port forwarding. On a phone the node only answers the
+  app itself, other apps cannot get in without a key.
 - **Census:** twice a day the node reports figures (number of videos, size, uptime), so that it becomes visible what is rare in the network. Titles, names and files are
   not included. Turn it off under **Network → Weight** or with `census_public` = 0.
 - **Back up these files:** `bridge_key.bin`, your wallet and its `.chankeys` file.

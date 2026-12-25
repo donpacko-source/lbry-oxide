@@ -808,7 +808,8 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
         crate::hub::claims_forget();
     }
     // Zugangsschlüssel (nur wenn gesetzt). Einmaliger Einstieg: /?token=... setzt ein Cookie und leitet auf / um.
-    if !guest && agent_bearer.is_none() {
+    // /git/ gibt nur veröffentlichten Quellcode zum Lesen heraus, und `git clone` kann den Schlüssel nicht mitschicken.
+    if !guest && agent_bearer.is_none() && !path.starts_with("/git/") {
         if let Some(tok) = api_token() {
             if !token_ok(&req, tok) {
                 if method == "GET" && query_param(path, "token").map(|t| ct_eq(&t, tok)).unwrap_or(false) {

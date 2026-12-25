@@ -1,16 +1,56 @@
 package org.lbrynode.droid
 
+import android.content.Context
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import coil.Coil
+import coil.ImageLoader
+import coil.ImageLoaderFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.SecureRandom
 
 /** Dieselbe Schnittstelle, die auch die Webseite benutzt: der Node auf 127.0.0.1. */
 object Api {
-    const val BASE = "http://127.0.0.1:${NodeLib.UI_PORT}"
+    val BASE = "http://127.0.0.1:${NodeLib.UI_PORT}"
+
+    /**
+     * Zugangsschlüssel, bei jedem Start neu. Auf Android kann jede App 127.0.0.1 ansprechen. Der Node antwortet nur mit diesem Schlüssel,
+     * sonst könnte eine fremde App ihn bedienen, solange die Wallet offen ist.
+     */
+    val key: String = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    /** Kopfzeile mit dem Schlüssel. Sie geht nur an den eigenen Node, nie an eine Adresse im Netz. */
+    fun auth(u: String): Map<String, String> = if (u.startsWith("$BASE/")) mapOf("Authorization" to "Bearer $key") else emptyMap()
+
+    fun open(u: String): HttpURLConnection = (URL(u).openConnection() as HttpURLConnection).apply { auth(u).forEach { (k, v) -> setRequestProperty(k, v) } }
+
+    /** Datenquelle für die Player */
+    fun source(connect: Int, read: Int): DataSource.Factory =
+        ResolvingDataSource.Factory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(connect).setReadTimeoutMs(read)) { it.withAdditionalHeaders(auth(it.uri.toString())) }
+
+    /** Bilder lädt Coil, auch die liegen beim Node. */
+    fun pictures(c: Context) {
+        val app = c.applicationContext
+        Coil.setImageLoader(
+            ImageLoaderFactory {
+                ImageLoader.Builder(app).okHttpClient {
+                    OkHttpClient.Builder().addInterceptor { x ->
+                        val r = x.request().newBuilder()
+                        auth(x.request().url.toString()).forEach { (k, v) -> r.header(k, v) }
+                        x.proceed(r.build())
+                    }.build()
+                }.build()
+            },
+        )
+    }
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
@@ -32,7 +72,7 @@ object Api {
 
     private suspend fun raw(method: String, path: String, body: String?, timeout: Int, type: String = "application/json", data: ByteArray? = body?.toByteArray(), trade: Boolean = false): String =
         withContext(Dispatchers.IO) {
-            val c = URL(BASE + path).openConnection() as HttpURLConnection
+            val c = open(BASE + path)
             try {
                 c.requestMethod = method
                 c.connectTimeout = 4_000

@@ -416,7 +416,8 @@ object Posters {
                 withContext(Dispatchers.IO) {
                     val r = MediaMetadataRetriever()
                     try {
-                        r.setDataSource("${Api.BASE}/file/$sd", HashMap())
+                        val u = "${Api.BASE}/file/$sd"
+                        r.setDataSource(u, Api.auth(u))
                         val d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 2_000
                         val at = minOf(1_000L, d / 4) * 1000
                         val b = if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480) else r.getFrameAtTime(at)

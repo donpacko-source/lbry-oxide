@@ -1,18 +1,17 @@
-name: Android-App ohne Webfenster (Probe)
+name: Android-App
 
-# Baut die eigene Android-App aus android/ (Kotlin, Node als Bibliothek, KDF als eigenes Programm). Sie steht neben der bisherigen App
-# (Kennung org.lbrynode.probe). Danach bedient ein Prüflauf die App auf einem Emulator und legt Bilder und Messwerte ins Protokoll.
+# Baut die Android-App aus android/ (Kotlin, Node als Bibliothek, KDF als eigenes Programm). Von Hand gestartet bedient danach ein Prüflauf
+# die App auf einem Emulator und legt Bilder und Messwerte ins Protokoll. release.yml ruft denselben Bau auf und unterschreibt das Ergebnis.
+# Vor einem Release also zuerst diesen Ablauf starten: Der Release-Ablauf selbst wiederholt den Prüflauf nicht.
 on:
-  push:
-    branches: ["android-app"]
-    paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-probe-${{ github.ref }}
+  group: android-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -36,7 +35,7 @@ jobs:
         run: gradle --no-daemon -q :app:compileReleaseKotlin
 
   apk:
-    name: Probe-APK
+    name: App bauen
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -47,7 +46,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: out
-          key: out-1-${{ hashFiles('src/**', 'lbry-dht/**', 'Cargo.toml', 'android/node/**', 'android/kdf/**', 'android/app/**', 'android/*.kts', 'android/gradle.properties') }}
+          key: out-2-${{ hashFiles('src/**', 'lbry-dht/**', 'Cargo.toml', 'android/node/**', 'android/kdf/**', 'android/app/**', 'android/*.kts', 'android/gradle.properties') }}
 
       - uses: actions/setup-java@v4
         if: steps.out.outputs.cache-hit != 'true'
@@ -120,15 +119,21 @@ jobs:
           cp libs-kdf/libkdfrun.so $L/arm64-v8a/; cp libs-kdf/libkdfrun.so $L/x86_64/
           ls -la $L/*
           gradle --no-daemon -q :app:assembleRelease
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk ../out/lbry-probe.apk
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk ../out/app.apk
           cp app/build/outputs/apk/release/app-x86_64-release.apk ../out/emulator.apk
-          ls -la ../out; sha256sum ../out/*
+
+      - name: Nachsehen, was drin ist
+        run: |
+          T=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); ls -la out; sha256sum out/*
+          "$T/aapt2" dump badging out/app.apk | grep -E "^package|^application-label:|dkVersion|^native-code|^uses-permission"
+          mkdir -p x && unzip -q -o out/app.apk 'lib/*' -d x && for f in x/lib/*/*.so; do echo "$f $(stat -c %s "$f") Seitengröße: $(readelf -lW "$f" | awk '/LOAD/ {print $NF}' | sort -u | tr '\n' ' ')"; done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: lbry-probe-apk
-          path: out/lbry-probe.apk
+          name: zwischenstand-ohne-feste-unterschrift
+          path: out/app.apk
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/upload-artifact@v4
         with:
@@ -138,6 +143,7 @@ jobs:
 
   pruefen:
     name: Auf dem Emulator bedienen
+    if: github.workflow == 'Android-App'
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 60

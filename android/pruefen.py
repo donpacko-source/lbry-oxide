@@ -4,7 +4,8 @@ import base64, html, http.server, io, json, os, re, subprocess, sys, threading, 
 import pruef_daten
 from PIL import Image, ImageDraw, ImageFilter
 
-PKG = "org.lbrynode.probe"
+PKG = "org.lbryoxide.app"
+PORT = "5780"
 # Der Prüflauf ist auf zwei Rechner verteilt (siehe android.yml). NUR: solange an etwas gebaut wird, nur diesen Teil prüfen
 TEILE = {"eins": ("wallet", "handel", "bild", "software"), "zwei": ("bereiche", "studio", "kdf"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
 KURZ = dict()
@@ -131,8 +132,16 @@ def crash():
         print(e[-3000:])
 
 
+def bitte(path, data=None, **h):
+    """Anfrage an den Node der App. Er antwortet nur mit dem Schlüssel, den die App bei jedem Start neu in ihren privaten Ordner legt (lesen kann ihn hier nur Root)."""
+    k = adb("shell", "cat", f"/data/data/{PKG}/files/app.key").split()
+    if k[:1] != [PORT]:
+        print("   SCHLÜSSEL", k[:1])
+    return urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=data, headers={"Authorization": "Bearer " + "".join(k[1:2]), **h})
+
+
 def api(path, post=None, t=90):
-    r = urllib.request.Request("http://127.0.0.1:5680" + path, data=None if post is None else post.encode(), method="GET" if post is None else "POST")
+    r = bitte(path, None if post is None else post.encode())
     try:
         return json.loads(urllib.request.urlopen(r, timeout=t).read().decode())
     except Exception as e:
@@ -141,7 +150,7 @@ def api(path, post=None, t=90):
 
 def kdf():
     """Handel: Coin-Liste laden, KDF ohne Konto starten (Wegwerf-Schlüssel, kein Guthaben), Orderbuch lesen, beenden."""
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     print("KDF vorher", json.dumps(api("/api/kdf/status"))[:400])
     print("KDF einrichten", api("/api/kdf/install", ""))
     for _ in range(40):
@@ -212,7 +221,7 @@ def result(old, secs):
         shot("s_fehler")
         return None
     print("   fertig nach", round(time.time() - t0), "s:", new)
-    b = urllib.request.urlopen("http://127.0.0.1:5680/api/studio/src?name=" + urllib.parse.quote(new[0]), timeout=120).read()
+    b = urllib.request.urlopen(bitte("/api/studio/src?name=" + urllib.parse.quote(new[0])), timeout=120).read()
     open("out/erg.mp4", "wb").write(b)
     print("   Verzeichnis vorn:", 0 < b.find(b"moov") < b.find(b"mdat"), "Größe", len(b))
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,bit_rate:stream=codec_name,width,height,r_frame_rate,nb_frames,duration,sample_rate,channels:stream_side_data=rotation", "-of", "compact", "out/erg.mp4"], capture_output=True, text=True)
@@ -412,8 +421,8 @@ class Falsch(http.server.BaseHTTPRequestHandler):
         elif a is not None:
             b = json.dumps(a).encode()
         else:
-            h = {k: v for k, v in self.headers.items() if k.lower() in ("content-type", "range", "x-trade")}
-            r = urllib.request.Request("http://127.0.0.1:5680" + weg, data=body if self.command == "POST" else None, method=self.command, headers=h)
+            h = {k: v for k, v in self.headers.items() if k.lower() in ("content-type", "range", "x-trade", "authorization")}
+            r = urllib.request.Request(f"http://127.0.0.1:{PORT}" + weg, data=body if self.command == "POST" else None, method=self.command, headers=h)
             try:
                 with urllib.request.urlopen(r, timeout=90) as z:
                     b, code, typ = z.read(), z.status, z.headers.get("Content-Type", typ)
@@ -435,7 +444,7 @@ def falsch(an, wer=""):
     """Die Abfragen der App über diesen Rechner leiten (nur im Emulator, die App selbst weiß davon nichts). Leer: wieder direkt."""
     adb("root")
     time.sleep(2)
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     adb("shell", "iptables", "-t", "nat", "-F", "OUTPUT")
     Falsch.an = tuple(an)
     Falsch.wer = wer
@@ -446,7 +455,7 @@ def falsch(an, wer=""):
         threading.Thread(target=falsch.s.serve_forever, daemon=True).start()
     uid = adb("shell", "stat", "-c", "%u", "/data/data/" + PKG).strip()
     adb("shell", "echo 1 > /proc/sys/net/ipv4/conf/all/route_localnet")
-    print("UMLEITUNG", uid, adb("shell", "iptables", "-t", "nat", "-A", "OUTPUT", "-p", "tcp", "-d", "127.0.0.1", "--dport", "5680", "-m", "owner", "--uid-owner", uid, "-j", "DNAT", "--to-destination", "10.0.2.2:9999", "2>&1"),
+    print("UMLEITUNG", uid, adb("shell", "iptables", "-t", "nat", "-A", "OUTPUT", "-p", "tcp", "-d", "127.0.0.1", "--dport", PORT, "-m", "owner", "--uid-owner", uid, "-j", "DNAT", "--to-destination", "10.0.2.2:9999", "2>&1"),
           adb("shell", "iptables", "-t", "nat", "-A", "POSTROUTING", "-p", "tcp", "--dport", "9999", "-j", "MASQUERADE", "2>&1"))
 
 
@@ -691,7 +700,7 @@ def bundle():
     subprocess.run("""rm -rf out/repo && mkdir -p out/repo/src && cd out/repo && printf '# Blob Werkzeug\\n\\nQuellcode zum Werkzeug.\\n' > README.md && printf 'fn main() {\\n    println!("Hallo Blobs");\\n}\\n' > src/main.rs && echo MIT > LICENSE
 git init -q -b main . && git config user.email t@example.org && git config user.name Test && git add -A && git commit -qm "Erster Stand" && echo mehr >> README.md && git add -A && git commit -qm "README ergaenzt" && git tag v1.2.0 && git bundle create ../werkzeug.bundle --all""", shell=True, check=True)
     d = open("out/werkzeug.bundle", "rb").read()
-    r = urllib.request.Request("http://127.0.0.1:5680/api/upload/put?name=werkzeug.bundle", data=d, headers={"Origin": "http://127.0.0.1:5680"})
+    r = bitte("/api/upload/put?name=werkzeug.bundle", d)
     print("BUNDLE", urllib.request.urlopen(r, timeout=60).read()[:200])
 
 
@@ -710,7 +719,7 @@ def waehle(name):
 
 def software():
     """Software: entdecken, Projektseite, Quellcode, Diskussion und alles zum Veröffentlichen, mit erdachten Daten."""
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     bundle()
     falsch(("/api/", "/file/"), "soft")
     neu()
@@ -895,7 +904,7 @@ ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:r=30:d=40 -f lavfi -i sine=f=4
     f.takt, f.t0 = 240 / len(f.st), time.time() - 20
     LIVE["f" * 64] = f
     print("LIVE, Stücke", len(f.st), "je", round(f.takt, 2), "s")
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     api("/api/settings", '{"feed":"1"}')
     for r in ("CAMERA", "RECORD_AUDIO"):
         adb("shell", "pm", "grant", PKG, "android.permission." + r)
@@ -1062,7 +1071,7 @@ ffmpeg -v error -y -f lavfi -i testsrc2=s=640x360:r=30:d=40 -f lavfi -i sine=f=4
 
 def artikel():
     """Artikel öffnen, darunter müssen die Kommentare stehen."""
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     falsch(("/api/", "/file/"), "text")
     neu()
     area("medien", 8)
@@ -1098,7 +1107,7 @@ def zeichen():
     """Das Logo in allen Stilen: stehend, drehend, hell und in der Seitenleiste."""
     adb("root")
     time.sleep(3)
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     neu()
     kopf("w1_steht")
     for st in ("klass",):
@@ -1154,7 +1163,7 @@ def melden():
     """Benachrichtigungen: nur wenn die App nicht zu sehen ist, von allen Arten, und ein Tipp führt an die richtige Stelle."""
     adb("root")
     time.sleep(3)
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     falsch(("/api/",), "creator")
     leer = {"/api/feed/notes": dict(ok=True, notes=[]), "/api/plive/list": dict(ok=True, items=[]), "/api/subs": dict(ok=True, subs=[], now=0), "/api/feed": dict(ok=True, posts=[]), "/api/comments": dict(ok=True, items=[])}
@@ -1189,7 +1198,7 @@ def melden():
     time.sleep(3)
     shot("x1_leiste")
     if len(l) > 3:
-        press("technikkanal.*|LBRY Oxide Probe", 5)
+        press("technikkanal.*|LBRY Oxide", 5)
         shot("x2_gruppe")
         print("NACH TIPP", texts(16))
         adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity", "--es", "bell", "video", "--es", "chan", "d5" * 20, "--es", "title", "technikkanal")
@@ -1222,7 +1231,7 @@ def melden():
 
 def ecke():
     """Studio: Bildschirm mit der Kamera in der Ecke aufnehmen und das Ergebnis ansehen."""
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     for r in ("CAMERA", "RECORD_AUDIO"):
         adb("shell", "pm", "grant", PKG, "android.permission." + r)
     neu()
@@ -1248,7 +1257,7 @@ def ecke():
 
 def passwort():
     """Passwort vergessen: Wegwerf-Wallet anlegen, mit den Wörtern ein neues Passwort setzen."""
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     if api("/api/wallet/state").get("exists"):
         return print("PASSWORT: Es gibt schon ein Wallet, übersprungen")
     w = api("/api/wallet/create", '{"pw":"erstes passwort 1"}')["phrase"]
@@ -1291,7 +1300,7 @@ def starts():
     """Kaltstart messen und nachsehen, womit der Hauptfaden dabei beschäftigt ist."""
     adb("root")
     time.sleep(3)
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     for i in range(3):
         adb("shell", "am", "force-stop", PKG)
         time.sleep(3)
@@ -1851,6 +1860,9 @@ def studio():
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 time.sleep(45)
 print(adb("shell", "wm", "size"), adb("shell", "wm", "density"))
+print(adb("root"))
+time.sleep(4)
+adb("wait-for-device")
 adb("shell", "cmd", "uimode", "night", "yes")
 print(adb("install", "-r", sys.argv[1], t=180))
 adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
@@ -1864,11 +1876,18 @@ time.sleep(35)
 shot("b_start40s")
 mem("start")
 print("TEXTE", [n[0] for n in nodes() if n[0]][:40])
+adb("forward", "tcp:" + PORT, "tcp:" + PORT)
+for w in ("/api/status", "/api/wallet/state", "/"):
+    try:
+        print("OHNE SCHLÜSSEL", w, urllib.request.urlopen(f"http://127.0.0.1:{PORT}{w}", timeout=20).status, "!!! OFFEN")
+    except Exception as e:
+        print("OHNE SCHLÜSSEL", w, e)
+print("MIT SCHLÜSSEL", str(api("/api/status"))[:160], flush=True)
 if NUR:
     # Kurzer Lauf, solange an einem Teil gebaut wird
     adb("root")
     time.sleep(3)
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     for k in NUR.split():
         globals()[k]()
     ended()
@@ -1887,7 +1906,7 @@ if d:
     tap(d[0] + 250, d[1] - 150)
     time.sleep(6)
     shot("d_player6s")
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     for i in range(3):
         time.sleep(8)
         st = api("/api/streams")
@@ -1905,7 +1924,7 @@ if d:
             break
     adb("root")
     time.sleep(3)
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     print("PLATZ", adb("shell", "df", "-h", "/data").strip().splitlines()[-1:])
     print("NODELOG\n" + "\n".join(z for z in adb("shell", "cat", f"/data/data/{PKG}/files/node/node.log").splitlines() if "s_gl" not in z)[-3500:])
     print("GERADE", adb("shell", "nc", "-w", "4", "-z", "51.210.0.109", "5567", "&&", "echo", "offen", "||", "echo", "zu").strip())
@@ -1928,7 +1947,7 @@ for h in ("51.210.0.109", "51.81.57.64"):
     print("BLOBSERVER von diesem Rechner aus", h, (r.stderr or r.stdout).strip()[-120:])
 try:
     b = open("out/test.mp4", "rb").read()
-    r = urllib.request.Request("http://127.0.0.1:5680/api/upload/put?name=test.mp4", data=b, method="POST")
+    r = bitte("/api/upload/put?name=test.mp4", b)
     print("EIGENES VIDEO", urllib.request.urlopen(r, timeout=60).read()[:200])
     print("  vorbereiten", json.dumps(api("/api/upload/prepare?name=test.mp4", ""))[:200])
     sd = None
@@ -1959,7 +1978,7 @@ try:
     im.save("out/logo.png")
     adb("root")
     time.sleep(3)
-    adb("forward", "tcp:5680", "tcp:5680")
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     d = f"/data/data/{PKG}/files"
     adb("shell", "am", "force-stop", PKG)
     adb("push", "out/logo.png", d + "/studio_logo.png")

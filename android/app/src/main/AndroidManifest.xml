@@ -25,7 +25,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="LBRY Oxide Probe"
+        android:label="LBRY Oxide"
         android:networkSecurityConfig="@xml/net"
         android:supportsRtl="true"
         android:theme="@style/App">

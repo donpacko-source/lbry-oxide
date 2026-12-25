@@ -454,7 +454,7 @@ object Pub {
     val source: String get() = Api.BASE + "/file/" + sd + "?live=1" + if (size > 0) "&size=$size" else ""
 
     private fun head(): ByteArray? = try {
-        val c = URL(source).openConnection() as HttpURLConnection
+        val c = Api.open(source)
         c.setRequestProperty("Range", "bytes=0-524287")
         c.connectTimeout = 4_000
         c.readTimeout = 20_000
@@ -482,7 +482,7 @@ object Pub {
             withContext(Dispatchers.IO) {
                 val r = MediaMetadataRetriever()
                 try {
-                    r.setDataSource(source, HashMap())
+                    r.setDataSource(source, Api.auth(source))
                     fun g(k: Int) = r.extractMetadata(k)?.toLongOrNull() ?: 0
                     val turn = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0L
                     val a = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH).toInt()
@@ -698,7 +698,7 @@ object Cover {
             val b = withContext(Dispatchers.IO) {
                 val r = MediaMetadataRetriever()
                 try {
-                    r.setDataSource(u, HashMap())
+                    r.setDataSource(u, Api.auth(u))
                     if (Build.VERSION.SDK_INT >= 27) r.getScaledFrameAtTime(t * 1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST, 1920, 1920) else r.getFrameAtTime(t * 1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST)
                 } catch (e: Exception) {
                     null

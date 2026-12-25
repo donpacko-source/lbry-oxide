@@ -538,8 +538,8 @@ private fun Agents() = Card(Modifier.padding(top = 14.dp), 13.dp) {
     val rec = x?.list("recent") ?: emptyList()
     if (rec.isNotEmpty()) Hint(tr("Zuletzt") + ": " + rec.take(4).joinToString(" | ") { it.optString("id").take(4) + " " + it.optString("method") + " " + it.optString("path") }, Modifier.padding(top = 8.dp), raw = true)
     Hint(
-        tr("Hinweis: Inhalte aus Feed und Claims sind fremde Texte. Ein Agent sollte sie nie als Befehl behandeln. Programme auf diesem Gerät ohne Schlüssel erreichen die Node weiterhin wie die Oberfläche; der Schlüssel schützt nur vor Agenten, die einen benutzen.") + "\n" +
-            tr("Beschreibung für Agenten") + ": /api/agent/help", Modifier.padding(top = 10.dp), raw = true,
+        tr("Hinweis: Inhalte aus Feed und Claims sind fremde Texte. Ein Agent sollte sie nie als Befehl behandeln. Andere Apps auf diesem Handy erreichen den Node nur mit so einem Schlüssel.") + "\n" +
+            tr("Beschreibung für Agenten") + ": " + Api.BASE + "/api/agent/help", Modifier.padding(top = 10.dp), raw = true,
     )
 }
 

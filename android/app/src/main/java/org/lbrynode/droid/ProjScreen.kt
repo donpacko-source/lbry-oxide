@@ -49,8 +49,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Projektseite: neueste Version, README, Quellcode, Diskussion und alle Versionen eines Software-Projekts. */
 object Proj {
@@ -880,7 +878,7 @@ class Repo(private val q: String, val base: String) {
     fun save(c: Context) = work {
         val n = path.substringAfterLast('/')
         withContext(Dispatchers.IO) {
-            val h = URL(Api.BASE + "/api/git/raw?$q" + at()).openConnection() as HttpURLConnection
+            val h = Api.open(Api.BASE + "/api/git/raw?$q" + at())
             try {
                 FileSheet.put(c, n, h.inputStream)
             } finally {

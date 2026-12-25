@@ -15,7 +15,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -133,7 +132,7 @@ object Play {
 
     private fun load(x: Item, pos: Long, start: Boolean = true) {
         val p = exo ?: ExoPlayer.Builder(app)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultHttpDataSource.Factory().setConnectTimeoutMs(8_000).setReadTimeoutMs(120_000)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(Api.source(8_000, 120_000)))
             // Weniger im Arbeitsspeicher puffern: Das Video liegt ohnehin schon beim Node auf dem Handy
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(12_000, 30_000, 700, 1_500).setTargetBufferBytes(16 * 1024 * 1024).build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)

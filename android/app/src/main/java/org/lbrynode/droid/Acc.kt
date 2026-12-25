@@ -122,8 +122,6 @@ object Acc {
         }
         lo = j.optString("lo") == "1"
         active = j.optString("ch")
-        // Frühere Probe: Diese beiden standen noch beim Konto
-        for (k in listOf("hide", "shpre")) j.optString(k).let { if (it.isNotEmpty() && Prefs.get(k).isEmpty()) Prefs.set(k, it) }
     }
 
     /** Ausgeblendete Themen und Kanäle aus den Einstellungen. */

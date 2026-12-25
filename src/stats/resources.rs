@@ -324,7 +324,7 @@ mod tests {
     #[test]
     fn version_lesbar() {
         let (v, t) = super::version();
-        // "m104" (Update-Paket) oder "0.7.4" (veröffentlichte Fassung)
+        // "m104" (Update-Paket) oder "0.7.5" (veröffentlichte Fassung)
         let zahl = |x: &str| x.parse::<u32>().is_ok();
         assert!(v.strip_prefix('m').is_some_and(zahl) || (v.split('.').count() == 3 && v.split('.').all(zahl)), "{v}");
         assert!(t > 1_700_000_000);

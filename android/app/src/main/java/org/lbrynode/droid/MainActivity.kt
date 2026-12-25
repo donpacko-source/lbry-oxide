@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
         Lang.load(this)
         BuildInfo.load(this)
         Droid.start(this)
+        Api.pictures(this)
         NodeLib.launch(this)
         Play.init(this)
         Store.init(this)

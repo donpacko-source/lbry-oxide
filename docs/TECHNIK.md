@@ -3,7 +3,7 @@
 Für alle, die den Node verstehen, mit ihm sprechen oder an ihm bauen wollen. Die Bedienung steht im [HANDBUCH.md](HANDBUCH.md). English
 version: [TECHNICAL.md](TECHNICAL.md).
 
-Stand: Version 0.7.4, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
+Stand: Version 0.7.5, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
 unabhängigen Nodes erprobt. Was gemessen ist und was nicht, steht in Abschnitt 11.
 
 ## Inhalt
@@ -349,8 +349,9 @@ Suche, Kanäle und Guthaben kommen von einem Hub. Zwei sind eingetragen. Der Nod
 - **Einsatz:** nur, wenn keiner der eingetragenen antwortet. Sind sie wieder da, geht es dort weiter. Schweigt ein Server, versucht es nach
   1,5 Sekunden der nächste nebenher.
 
-Der Node vertraut dem Hub nicht blind: Block-Header und Transaktionen rechnet er selbst nach (SPV). Die Signatur von Kanal-Einträgen prüft er ebenfalls,
-weist ungültige aber erst mit `LBRY_SIG_ENFORCE=1` ab. Einen eigenen Suchindex gibt es noch nicht.
+Der Node vertraut dem Hub nicht blind: Block-Header und Transaktionen rechnet er selbst nach (SPV). Nur die Android-App lässt das aus, weil sie dafür
+beim ersten Start rund 480 MB Header laden müsste. Dort steht bei jeder Zahlung, dass sie nur vom Wallet-Server gemeldet ist.
+Die Signatur von Kanal-Einträgen prüft der Node ebenfalls, weist ungültige aber erst mit `LBRY_SIG_ENFORCE=1` ab. Einen eigenen Suchindex gibt es noch nicht.
 
 ## 7. Feed und Livestreams
 
@@ -448,7 +449,7 @@ Reiner Text, UTF-8, höchstens 64 KiB, je Zeile ein `key=value` nach einer erste
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.4
+ver=lbry-oxide-0.7.5
 at=1796375100
 up=86400
 streams=300
@@ -461,7 +462,7 @@ cover=<8192 Hex-Zeichen>
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.4`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
+| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.5`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
 | `at` | Zeitpunkt der Messung, Sekunden seit 1970 |
 | `up` | Laufzeit in Sekunden |
 | `streams` | Bekannte Streams (vollständig oder nicht) |
@@ -660,6 +661,8 @@ Wichtige Umgebungsvariablen:
 | Variable | Wirkung |
 |---|---|
 | `LBRY_UI_PORT` | Port der Oberfläche (Standard 5580, nur lokal erreichbar) |
+| `LBRY_API_TOKEN` | Zugangsschlüssel: Oberfläche und API antworten nur noch mit `Authorization: Bearer <Schlüssel>`. KI-Schlüssel gelten weiter, `/git/` bleibt offen (nur lesen). Die Android-App setzt ihn bei jedem Start neu, weil dort jede App `127.0.0.1` ansprechen kann |
+| `LBRY_SPV=0` | Block-Header weder laden noch prüfen |
 | `LBRY_REFLECTOR_PORT` | Port des Reflectors (Standard 5566) |
 | `LBRY_PUBLIC_IP` | Eigene öffentliche IPv4, wenn die Erkennung nicht klappt |
 | `LBRY_DHT_ANNOUNCE=0` | Nicht im DHT ankündigen. `1` = immer ankündigen, auch wenn die Prüfung sagt, dass niemand durchkommt |
@@ -767,7 +770,7 @@ Vor der Veröffentlichung wurde die öffentliche Geschichte des LBRY-SDK (`lbryn
 439 Fix-Commits seit v0.30, 187 ältere Commits, alle 1.806 Issues und die Nachbarprojekte (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android,
 lbcd). Das ist eine Durchsicht, kein Benchmark. Diese Lücken fanden sich bei uns:
 
-| Lücke | Altes Problem | Stand in 0.7.4 |
+| Lücke | Altes Problem | Stand in 0.7.5 |
 |---|---|---|
 | Ein Client, der nicht liest, blockiert eine Sitzung für immer | #950 | behoben: 30 s ohne Fortschritt beenden sie |
 | Ein tröpfelnder Peer hält einen Lader fest | #2070, #701 | behoben: mindestens 64 KB je 20 s, höchstens 5 Minuten je Blob |
@@ -794,6 +797,8 @@ Passwort; Start auch ohne Wallet-Server; Zeitlimits bei allen Hub-Aufrufen; Limi
 - **Programmpakete:** `scripts/build-release.sh` (Linux x86-64 und ARM64) und `scripts/build-release.ps1` (Windows) legen ein Archiv mit Prüfsumme in `dist/`. Dasselbe
   macht `.github/workflows/release.yml` bei GitHub.
 - **Windows-App:** siehe [app/README.md](../app/README.md). **Android-App:** Quelltext in [`android/`](../android), gebaut von `.github/workflows/android.yml`.
+  Die feste Unterschrift kommt erst in `release.yml` dazu, aus drei Geheimnissen des GitHub-Projekts. Eine selbst gebaute App hat eine andere und lässt sich
+  deshalb nicht über die veröffentlichte installieren.
 - **Verschlüsselte Verbindungen** brauchen kein `curl`. Der Node bringt seinen eigenen HTTPS-Client mit (`src/net/http.rs`).
 
 | Befehl | Zweck |
@@ -811,7 +816,7 @@ Reihenfolge nach Nutzen und Aufwand, ohne Termine.
 
 1. **Home-Seeding in der Praxis:** Raspberry Pi mit echten Festplatten hinter einer Brücke, danach eine Anleitung.
 2. **Unabhängiger von fremden Servern:** ein eigener Suchindex auf Basis von lbcd und ein eigener iroh-Relay.
-3. **Apps:** feste Signatur für Android, signierter Windows-Installer, Desktop-App für Linux.
+3. **Apps:** signierter Windows-Installer, Desktop-App für Linux.
 4. **Große Dateien und Playlists:** Teile im Node zusammensetzen und als ein Video abspielen, Playlists bearbeiten und löschen.
 5. **Direkte Verbindungen** zwischen zwei Nodes hinter Routern im Feld testen.
 6. **Livestreams:** Zuschauer tauschen auch untereinander Stücke.

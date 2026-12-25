@@ -48,7 +48,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
@@ -65,8 +64,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** Der Stream ist vorbei oder nicht mehr zu bekommen */
 private class Over(m: String) : IOException(m)
@@ -168,7 +165,7 @@ private class Pieces(private val sess: String) : BaseDataSource(true) {
     }
 
     private fun call(path: String): Pair<Int, ByteArray> {
-        val c = URL(Api.BASE + path).openConnection() as HttpURLConnection
+        val c = Api.open(Api.BASE + path)
         try {
             c.connectTimeout = 4_000
             c.readTimeout = 20_000
@@ -431,7 +428,7 @@ object OdLive {
                 say = tr("Abspielen nicht möglich: ") + e.errorCodeName + tr(". Mögliche Ursache: Odysee gibt den Stream nur auf odysee.com frei. Nutze dann den Link unten.")
             }
         })
-        val h = DefaultHttpDataSource.Factory().setConnectTimeoutMs(8_000).setReadTimeoutMs(30_000)
+        val h = Api.source(8_000, 30_000)
         p.setMediaSource(HlsMediaSource.Factory(h).createMediaSource(MediaItem.fromUri(Api.BASE + "/api/livehls?u=" + Api.enc(l.url))))
         p.prepare()
         exo = p

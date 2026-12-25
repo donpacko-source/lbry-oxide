@@ -67,8 +67,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.text.DateFormat
 import java.util.Date
 import java.util.zip.ZipFile
@@ -440,7 +438,7 @@ object FileSheet {
     suspend fun save(c: Context, x: Item, tell: (String) -> Unit) {
         val name = x.file.ifBlank { x.name.ifBlank { x.sd.take(12) } }.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120)
         withContext(Dispatchers.IO) {
-            val h = URL(Files.url(x)).openConnection() as HttpURLConnection
+            val h = Api.open(Files.url(x))
             try {
                 h.connectTimeout = 8_000
                 h.readTimeout = 120_000
