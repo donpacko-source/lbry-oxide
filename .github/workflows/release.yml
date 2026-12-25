@@ -246,6 +246,8 @@ jobs:
 
           Windows and Android ask before you install, because the files do not come from a store.
 
+          The Android app contains the Komodo DeFi Framework 3.0.0-beta (GPL-3.0). Source code: https://github.com/KomodoPlatform/komodo-defi-framework/tree/v3.0.0-beta
+
           Handbook: $D/HANDBOOK.md
           Handbuch: $D/HANDBUCH.md
           EOF

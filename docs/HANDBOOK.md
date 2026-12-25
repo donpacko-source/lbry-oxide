@@ -202,7 +202,8 @@ coins. In an **atomic swap** both payments are locked on their blockchains and r
 
 This is real money and your own risk, not investment advice. So far, two small swaps between LBC and LTC have been tried, the other pairs have not.
 
-- **Set-up:** the button downloads the Komodo DeFi Framework (KDF, GPL-3.0), a separate program, and checks its SHA-256.
+- **Set-up:** the button downloads the Komodo DeFi Framework (KDF, GPL-3.0), a separate program, and checks its SHA-256. The Android app already
+  contains it.
 - **Trading account:** its own 12 words, separate from the LBC wallet. Only put in what you want to trade.
 - **Order:** as a limit order (waits for a partner) or at once. You see total and fees before sending and confirm. The price must be within 10 % of the market, so
   that a typo does not get expensive.

@@ -213,7 +213,8 @@ zusammen freigegeben oder gar nicht.
 Das ist echtes Geld und dein eigenes Risiko, keine Anlageberatung. Erprobt sind bisher zwei kleine Swaps zwischen LBC und LTC, die
 anderen Paare nicht.
 
-- **Einrichten:** Der Knopf lädt das Komodo DeFi Framework (KDF, GPL-3.0), ein eigenes Programm, und prüft seine SHA-256.
+- **Einrichten:** Der Knopf lädt das Komodo DeFi Framework (KDF, GPL-3.0), ein eigenes Programm, und prüft seine SHA-256. In der Android-App ist es
+  schon enthalten.
 - **Handelskonto:** eigene 12 Wörter, getrennt vom LBC-Wallet. Lege nur hinein, was du handeln willst.
 - **Order:** als Limit (wartet auf einen Partner) oder sofort. Vor dem Senden siehst du Summe und Gebühren und bestätigst. Der Preis muss
   innerhalb von 10 % des Marktes liegen, damit ein Tippfehler nicht teuer wird.

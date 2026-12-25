@@ -715,7 +715,7 @@ fun ColumnScope.Account() {
     }
     KInfo("Einrichten") { Hint("KDF steckt schon in der App, du musst kein Programm installieren. „KDF einrichten“ lädt die Coin-Liste (nur LBC und die Partner) und die Adressen der Server von Komodo.") }
     KInfo("Gebühren und Lizenz") {
-        Hint("Risiko: Diese Software ist ein Prototyp und nicht unabhängig geprüft. Es gibt keine Garantie, keine Einlagensicherung und keinen Support. Preise können stark schwanken, der Markt für LBC ist dünn, Atomic Swaps können hängen bleiben, und gesendete Transaktionen lassen sich nicht zurückholen. Das ist keine Anlageberatung. Laut den Release-Hinweisen von KDF 3.0 beträgt die Handelsgebühr des Netzes 2 % (1 % bei Zahlung mit GLEEC). Dazu kommen die Netzwerkgebühren der Coins. KDF steht unter der GPL-3.0 und wird unverändert aus dem offiziellen Release geladen; die Quelle steht in kdf/LIZENZ.txt.")
+        Hint("Risiko: Diese Software ist ein Prototyp und nicht unabhängig geprüft. Es gibt keine Garantie, keine Einlagensicherung und keinen Support. Preise können stark schwanken, der Markt für LBC ist dünn, Atomic Swaps können hängen bleiben, und gesendete Transaktionen lassen sich nicht zurückholen. Das ist keine Anlageberatung. Laut den Release-Hinweisen von KDF 3.0 beträgt die Handelsgebühr des Netzes 2 % (1 % bei Zahlung mit GLEEC). Dazu kommen die Netzwerkgebühren der Coins. KDF 3.0.0-beta steckt unverändert als eigenes Programm in der App und steht unter der GPL-3.0. Quelltext: github.com/KomodoPlatform/komodo-defi-framework, Lizenztext: im Projekt LBRY Oxide unter android/kdf.")
     }
 }
 

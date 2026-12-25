@@ -118,7 +118,9 @@ Wallet, channels and videos stay the same. Measured in a test environment, not o
 
 ## Licence and name
 
-MIT, see [LICENSE](LICENSE). Copyright (c) 2026 donpacko. FFmpeg, the Komodo DeFi Framework and lbcd are separate programs with their own licences; the node
-downloads them only at the press of a button.
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 donpacko. FFmpeg, the Komodo DeFi Framework and lbcd are separate programs with their own licences.
+On computers the node downloads them only at the press of a button. The Android app already contains the Komodo DeFi Framework 3.0.0-beta, unmodified
+and under GPL-3.0: [source code](https://github.com/KomodoPlatform/komodo-defi-framework/tree/v3.0.0-beta),
+[start program, build script and licence text](android/kdf).
 
 “LBRY” and the logo belong to LBRY Inc. This project is independent and comes neither from LBRY Inc. nor from Odysee.
