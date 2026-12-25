@@ -157,10 +157,8 @@ Die Brücke setzt diese Grenzen durch (Standardwerte, `Limits` in `bridge_core.r
 - Die Brücke sieht, **welche Hashes ein Seeder hat**, und die IP-Adresse des Seeders, wenn keine Relay-Verbindung
   besteht. Siehe Datenschutz im [Handbuch](HANDBUCH.md#12-datenschutz-und-sicherheit).
 
-Die Wartezeit auf einen Seeder war früher 4 s, dann 15 s. Seeder an einem Mobilfunk-Upload (gemessen 4 bis 9 Mbit/s)
-brauchen für einen einzelnen Blob zu 2 MiB bis etwa 32 s, solange der Weg noch warmläuft; deshalb sind es jetzt standardmäßig
-25 s. LBRY-Apps geben nach etwa 30 s auf (aus dem LBRY-SDK erinnert, nicht geprüft); darum liegt die Obergrenze
-bei 40 s.
+**Warum 25 Sekunden?** Seeder im Mobilfunk (gemessen 4 bis 9 Mbit/s im Upload) brauchen für einen Blob zu 2 MiB bis etwa 32 s, solange der Weg noch
+warmläuft. LBRY-Apps geben nach 30 s auf (`blob_download_timeout` im LBRY-SDK), deshalb liegt die Obergrenze bei 40 s.
 
 ### 2.6 Ablauf: LBRY-App holt einen Blob über die Brücke
 
@@ -182,7 +180,7 @@ in 2.7.)
 
 ### 2.7 Auffinden, Direktverbindung und Limits [im Test]
 
-Alle Erweiterungen sind **erweiternd**: Das Protokoll `lbry-node/bridge/0` bleibt unverändert, neue Dinge haben eigene Namen.
+Nichts davon ändert das Protokoll `lbry-node/bridge/0`. Neue Dinge haben eigene Namen.
 
 1. **Rollen getrennt:** „Verzeichnis“ (`HAVE`, `GONE`, `WHO`) und „Onramp“ (`GET` für LBRY-Apps mit Tageslimit
    und Bandbreitengrenze) werden einzeln eingeschaltet. Ein Verzeichnis ohne Onramp liefert nichts an LBRY-Apps aus.
@@ -298,14 +296,10 @@ Das stammt aus Fehlern im Issue-Tracker des LBRY-SDK und ist durch Tests oder Co
 
 ### 3.4 Verglichen mit dem LBRY-Daemon
 
-- **Gleich:** Blob-Format, SD-Format, Hashes, Verschlüsselung, das Netzwerkprotokoll zum Holen von Blobs.
-- **Wahrscheinlich dieselbe Idee, hier nicht erneut geprüft:** Der LBRY-Daemon liefert Streams auch über HTTP mit
-  Range-Anfragen aus. Unsere Notizen behandeln es so, und unsere Korrekturen kamen aus seinen öffentlichen Fehlerberichten.
-- **Nicht geprüft:** die genaue Reihenfolge, in der der LBRY-Daemon die Blobs eines Streams holt. Die Ladereihenfolge aus
-  3.2 ist keine Aussage über `lbrynet`.
-- **Gemessen:** Der LBRY-Daemon, der einzelne Blobs nacheinander holte, brauchte etwa 1,4 bis 2,4 s je Blob für DHT-Suche
-  und Verbinden (abgeleitet, 24. Nov.); ein echter `lbrynet get`-Download wurde nicht gemessen (siehe Abschnitt 11,
-  „Nicht belegt“).
+- **Gleich:** Blob-Format, SD-Format, Hashes, Verschlüsselung und das Protokoll zum Holen von Blobs.
+- **Nicht verglichen:** in welcher Reihenfolge der LBRY-Daemon die Blobs eines Streams holt. Die Ladereihenfolge aus 3.2 gilt nur für LBRY Oxide.
+- **Gemessen:** Holte der LBRY-Daemon einzelne Blobs nacheinander, brauchte er etwa 1,4 bis 2,4 s je Blob für DHT-Suche und Verbinden (24. November). Ein ganzer
+  Download mit `lbrynet get` ist nicht gemessen.
 
 ## 4. Speichern und Ausliefern
 

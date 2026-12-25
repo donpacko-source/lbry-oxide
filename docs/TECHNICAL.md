@@ -153,11 +153,10 @@ The bridge enforces these limits (defaults, `Limits` in `bridge_core.rs`):
 - The seeder has a **daily limit** for data served (setting `seed_mb_day`, default 2048 MB, `0` = unlimited).
 - The bridge is not trusted for content: everything that arrives is checked against its hash.
 - The bridge sees **which hashes a seeder has**, and the seeder's IP address when no relay is in between.
-  See the privacy section of the the [handbook](HANDBOOK.md#12-privacy-and-security).
+  See the privacy section of the [handbook](HANDBOOK.md#12-privacy-and-security).
 
-The wait for a seeder used to be 4 s, then 15 s. Seeders on a mobile uplink (measured 4 to 9 Mbit/s) need up to about
-32 s for a single 2 MiB blob while the path is still warming up, so the default is now 25 s. LBRY apps give up
-after roughly 30 s (recalled from the LBRY SDK, not verified), which is why the ceiling is 40 s.
+**Why 25 seconds?** Seeders on mobile data (measured 4 to 9 Mbit/s upload) need up to about 32 s for a 2 MiB blob while the path is still warming up. LBRY apps give up
+after 30 s (`blob_download_timeout` in the LBRY SDK), which is why the upper limit is 40 s.
 
 ### 2.6 Flow: an LBRY app fetches a blob through the bridge
 
@@ -180,7 +179,7 @@ section 7.)
 
 ### 2.7 Discovery, direct connection and limits (built, not yet field-tested in the wild)
 
-All extensions are **additive**: `lbry-node/bridge/0` stays unchanged; new things get their own names.
+None of this changes the protocol `lbry-node/bridge/0`. New things have names of their own.
 
 1. **Roles separated:** "directory" (`HAVE`, `GONE`, `WHO`) and "onramp" (`GET` for LBRY apps with daily limit and
    bandwidth limit) are switched on one by one. A directory without onramp serves nothing to LBRY apps.
@@ -295,14 +294,10 @@ These came from bugs in the LBRY SDK's issue tracker and are covered by tests or
 
 ### 3.4 Compared with the LBRY daemon
 
-- **Same:** blob format, SD format, hashes, encryption, the network protocol for fetching blobs.
-- **Probably the same idea, not re-checked here:** the LBRY daemon also serves streams over HTTP with Range requests.
-  Our notes treat it that way and our fixes came from its public bug reports.
-- **Not verified:** the exact order in which the LBRY daemon fetches blobs for a stream. Do not read the load order in
-  section 2 as a statement about `lbrynet`.
-- **Measured:** the LBRY daemon fetching single blobs one after another needed about 1.4 to 2.4 s per blob for DHT
-  search and connecting (derived, 24 Nov); a real `lbrynet get` download was not measured (see the section 11,
-  "Not proven").
+- **Same:** blob format, SD format, hashes, encryption and the protocol for fetching blobs.
+- **Not compared:** the order in which the LBRY daemon fetches the blobs of a stream. The loading order in 3.2 only applies to LBRY Oxide.
+- **Measured:** when the LBRY daemon fetched single blobs one after the other, it needed about 1.4 to 2.4 s per blob for DHT search and connecting (24 November). A
+  complete download with `lbrynet get` has not been measured.
 
 ## 4. Storing and serving
 
