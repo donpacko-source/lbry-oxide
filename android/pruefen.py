@@ -1083,6 +1083,12 @@ def artikel():
     crash()
 
 
+def stand():
+    """Stand der Brücke ohne Kennungen, das Protokoll ist öffentlich"""
+    b = api("/api/bridge") or {}
+    return {k: b.get(k) for k in ("mode", "connected")}
+
+
 def setze(**k):
     """Einstellungen der Oberfläche von außen setzen, die App ist dabei zu."""
     adb("shell", "am", "force-stop", PKG)
@@ -1422,9 +1428,11 @@ def system():
             pages("w2_" + t.lower(), 2)
     area("abos", 2)
     area("netz", 6)
+    # Eine feste Brücke, die es nicht gibt: Sonst meldet sich der Prüflauf bei echten Brücken und steht dort im Protokoll wie ein fremder Seeder
+    print("  FESTE BRUECKE", str(api("/api/settings", json.dumps({"bridge_id": "f6d98b588c75620de6f24944582489c90f1119a62ff7e565b4f0fd0cf45705e4", "seed_way": "bridge"})))[:80])
     if press("Seeder", 9):
         shot("w3_seeder")
-        print("  BRUECKE", str(api("/api/bridge"))[:260])
+        print("  BRUECKE", stand())
         pages("w3_seeder_unten", 3)
         area("abos", 2)
         area("netz", 6)
@@ -1433,7 +1441,7 @@ def system():
         area("abos", 2)
         area("netz", 6)
         press("Share nothing", 7)
-        print("  BRUECKE", str(api("/api/bridge"))[:120])
+        print("  BRUECKE", stand())
     for t, b in (("Network & sharing", "w5_groesse"), ("Weight", "w6_gewicht")):
         adb("shell", "input", "swipe", "1040", "600", "1040", "2000", "200")
         time.sleep(1)
