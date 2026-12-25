@@ -1,12 +1,17 @@
 name: Release
 
 # Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, dazu den Windows-Installer.
-# Von Hand unter Actions gestartet: Die Dateien liegen danach als Artefakte am Lauf.
-# Mit einem Tag wie "v0.7.4": Es entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release".
+# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.4"
+# (oder mit einem Tag dieses Namens) entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release".
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release als Entwurf anlegen, zum Beispiel v0.7.4 (leer: nur bauen)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -162,7 +167,7 @@ jobs:
   release:
     name: Entwurf für das Release
     needs: [programm, installer]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(inputs.version, 'v')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/download-artifact@v4
@@ -172,7 +177,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.version || github.ref_name }}
         run: |
           (cd dateien && sha256sum * > SHA256SUMS && cat SHA256SUMS)
           D="https://github.com/${{ github.repository }}/blob/main/docs"
@@ -190,4 +195,4 @@ jobs:
 
           [Handbook]($D/HANDBOOK.md) · [Handbuch (deutsch)]($D/HANDBUCH.md)
           EOF
-          gh release create "$TAG" dateien/* --repo "${{ github.repository }}" --draft --title "LBRY Oxide ${TAG#v}" --notes-file notizen.md
+          gh release create "$TAG" dateien/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --draft --title "LBRY Oxide ${TAG#v}" --notes-file notizen.md
