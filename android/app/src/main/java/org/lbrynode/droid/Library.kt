@@ -469,7 +469,7 @@ fun LibPic(s: Lib.S, modifier: Modifier, size: Float) {
     Box(modifier, Alignment.Center) {
         if (!got) {
             val e = Kind.ext(s.file)
-            T((if (k == "video" || e.isEmpty()) Lib.title(s).trim().take(1) else e).uppercase(), size, 700, p.mut, raw = true)
+            T(if (k == "video" || e.isEmpty()) Fmt.first(Lib.title(s).trim()) else e.uppercase(), size, 700, p.mut, raw = true)
         }
         if (u != null) AsyncImage(u, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onState = {
             got = it is AsyncImagePainter.State.Success

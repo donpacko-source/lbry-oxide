@@ -251,7 +251,7 @@ fun Ic(d: List<String>, size: Dp, c: Color, modifier: Modifier = Modifier, strok
 fun Avatar(name: String, size: Dp, img: String? = null, modifier: Modifier = Modifier) {
     val n = Item.clean(name).ifBlank { "?" }
     Box(modifier.size(size).clip(CircleShape).background(remember(n) { Fmt.avatar(n) }), Alignment.Center) {
-        T(n.take(1).uppercase(), size.value * .42f, 700, Color(0xff041014), raw = true)
+        T(Fmt.first(n), size.value * .42f, 700, Color(0xff041014), raw = true)
         if (!img.isNullOrBlank()) AsyncImage(img, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }

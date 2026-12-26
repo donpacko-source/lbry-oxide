@@ -295,7 +295,7 @@ fun Thumb(x: Item, modifier: Modifier, radius: Dp, small: Boolean, mark: Boolean
         modifier.aspectRatio(16 / 9f).clip(RoundedCornerShape(radius))
             .background(Brush.linearGradient(listOf(Color(0xff0f2a35), Color(0xff14213d)))).early(x).tap { Play.open(x) },
     ) {
-        if (!got) T(x.head.trim().take(1).uppercase(), if (small) 26f else 34f, 700, Color(0x8cffffff), Modifier.align(Alignment.Center))
+        if (!got) T(Fmt.first(x.head.trim()), if (small) 26f else 34f, 700, Color(0x8cffffff), Modifier.align(Alignment.Center))
         thumbUrl(x.thumb)?.let {
             AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onState = { s -> got = s is AsyncImagePainter.State.Success })
         }

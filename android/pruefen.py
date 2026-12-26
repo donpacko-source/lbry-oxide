@@ -1348,8 +1348,11 @@ def sichern():
     MELD.clear()
     falsch(())
     # Jetzt der echte Node im echten Netz: ein kleines Video ganz sichern und zählen lassen, wer es noch hat
-    l = [x for x in (api("/api/discover?order=trending&n=40").get("items") or []) if x.get("sd_hash") and not x.get("fee") and 0 < (x.get("size") or 0) < 60e6]
+    l = []
+    for o in range(0, 100, 20):
+        l += [x for x in (api(f"/api/discover?order=trending&n=20&offset={o}").get("items") or []) if x.get("sd_hash") and not x.get("fee") and 0 < (x.get("size") or 0) < 90e6]
     l.sort(key=lambda x: x["size"])
+    print("ECHT Auswahl", [x["size"] for x in l])
     for x in l[:3]:
         print("ECHT sichern", x["size"], api("/api/pins/add", json.dumps(dict(items=[dict(sd=x["sd_hash"], size=x["size"], claim=x["claim_id"], title="Probe", rt=x.get("release_time") or 0)]))))
         j = {}
@@ -1367,7 +1370,9 @@ def sichern():
     stand = lambda: {k: z for k, z in api("/api/pins").items() if k in ("count", "open", "wait")}
     adb("shell", "svc", "wifi", "disable")
     time.sleep(12)
-    print("ECHT zwei im Mobilnetz", api("/api/pins/add", json.dumps(dict(items=[dict(sd=x["sd_hash"], size=x["size"], claim=x["claim_id"], title="Probe", rt=x.get("release_time") or 0) for x in l[3:5]]))))
+    da = {z["sd"] for z in api("/api/streams")}
+    zwei = [x for x in l if x["sd_hash"] not in da][:2]
+    print("ECHT", len(zwei), "im Mobilnetz", [x["size"] for x in zwei], api("/api/pins/add", json.dumps(dict(items=[dict(sd=x["sd_hash"], size=x["size"], claim=x["claim_id"], title="Probe", rt=x.get("release_time") or 0) for x in zwei]))))
     time.sleep(15)
     print("ECHT Mobilnetz (erwartet open 2, wait wifi)", stand())
     area("videos", 6)
@@ -2243,7 +2248,7 @@ try:
         bereiche()
     if "studio" in MEINE:
         studio()
-    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden"):
+    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden", "sichern"):
         if k in MEINE:
             globals()[k]()
     adb("shell", "input", "keyevent", "4")

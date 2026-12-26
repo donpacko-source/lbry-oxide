@@ -8,6 +8,9 @@ import java.util.Locale
 
 /** Texte und Zahlen wie auf der Webseite. */
 object Fmt {
+    /** Erstes Zeichen groß, für Bilder ohne Bild. Ein Emoji belegt im Text zwei Plätze und darf nicht halbiert werden. */
+    fun first(s: String): String = if (s.isEmpty()) "" else s.substring(0, s.offsetByCodePoints(0, 1)).uppercase()
+
     val loc: Locale get() = if (german) Locale.GERMANY else Locale.UK
 
     fun size(n: Long): String {

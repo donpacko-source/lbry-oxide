@@ -2431,7 +2431,7 @@ function libTile(x){
  const m=metaMap[x.sd]||{};const type=ftype(x.title||m.t);
  const title=m.t||x.title||('Stream '+x.sd.slice(0,8));
  const d=el('div','vc lib'+(selMode?' sel':'')+(sel.has(x.sd)?' picked':''));d.dataset.sd=x.sd;
- const th=el('div','th');const ph=el('div','ph',type==='video'&&!fext(x.title)?(title.trim()[0]||'?').toUpperCase():(fext(x.title)||title.trim()[0]||'?').toUpperCase());th.appendChild(ph);
+ const th=el('div','th');const ph=el('div','ph',type==='video'&&!fext(x.title)?([...title.trim()][0]||'?').toUpperCase():(fext(x.title)||[...title.trim()][0]||'?').toUpperCase());th.appendChild(ph);
  const tryPoster=()=>lazyPoster(th,x.sd,x.complete?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';
   i.onload=()=>{th._done=true;ph.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryPoster;i.src=thumbSrc(m.th)}else tryPoster();
@@ -2516,7 +2516,7 @@ let libTab='ov';try{libTab=localStorage.getItem('lib:tab')||'ov'}catch(e){}
 function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra();if(t==='pn')pnList()}
 let libExSig='';
 function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t||x.title||('Stream '+x.sd.slice(0,8));
- const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):title.trim()[0]||'?').toUpperCase()));
+ const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):[...title.trim()][0]||'?').toUpperCase()));
  const tryP=()=>lazyPoster(th,x.sd,x.complete?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';i.onload=()=>{th._done=true;const p=th.querySelector('.ph');if(p)p.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryP;i.src=thumbSrc(m.th)}else tryP();
  const sm=seenMap[x.sd];if(sm&&sm.d>0&&seenState(x.sd)==='part'){const left=Math.max(1,Math.round((sm.d-sm.p)/60));th.appendChild(el('span','lb','noch '+left+' Min'));const p=el('i','lp');p.style.width=Math.min(100,100*sm.p/sm.d)+'%';th.appendChild(p)}
@@ -2593,7 +2593,7 @@ const AVC=['#19c9b8','#3b82f6','#a78bfa','#f472b6','#fbbf24','#34d399','#fb923c'
 function avColor(s){let h=0;for(const c of String(s||''))h=(h*31+c.charCodeAt(0))>>>0;return AVC[h%AVC.length]}
 function chanOfUrl(u){u=String(u||'').replace(/^lbry:\/\//,'');return u.indexOf('/')>0?cleanName(u.split('/')[0]):''}
 function cleanName(n){return String(n||'').replace(/^lbry:\/\//,'').replace(/^@/,'').split('#')[0].split(':')[0]}
-function avatar(name,cls,id,known){const n=cleanName(name);const a=el('div',cls||'av',(n[0]||'?').toUpperCase());a.style.background=avColor(n);
+function avatar(name,cls,id,known){const n=cleanName(name);const a=el('div',cls||'av',([...n][0]||'?').toUpperCase());a.style.background=avColor(n);
  if(id){if(known&&chCache[id]===undefined){chCache[id]=known;chSave()}chanAvatar(a,id,n)}return a}
 /* Kanalbilder: kommen aus dem Kanal-Claim, laufen über den Bild-Proxy des Nodes und werden gemerkt */
 let chCache={};try{chCache=JSON.parse(localStorage.getItem('chthumb')||'{}')||{}}catch(e){}
@@ -2625,7 +2625,7 @@ function ciPump(){while(ciBusy<2&&ciQ.length){const j=ciQ.shift();ciBusy++;
 function chanAmt(c){const t=c&&(c.ea||c.am);return t?['Unterstützt mit ',lbcS(t)]:null}
 function thumbSrc(u){return(typeof u==='string'&&/^https:\/\//.test(u))?'/api/thumb?u='+encodeURIComponent(u):null}
 function thumbBox(x,onclick){
- const th=el('div','th');const ph=el('div','ph',(x.title||x.name||'?').trim().slice(0,1).toUpperCase());th.appendChild(ph);
+ const th=el('div','th');const ph=el('div','ph',([...(x.title||x.name||'').trim()][0]||'?').toUpperCase());th.appendChild(ph);
  const src=thumbs?thumbSrc(x.thumbnail):null;
  if(src){const i=el('img');i.alt='';i.loading='lazy';i.decoding='async';i.src=src;i.onload=()=>ph.remove();i.onerror=()=>i.remove();th.appendChild(i)}
  const pl=el('div','play');pl.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';th.appendChild(pl);
@@ -6654,7 +6654,7 @@ function pnDraw(box,j){const all=[...j.loading,...j.items],sg=JSON.stringify([Ob
  if(j.channels.length){const h=el('div','lsec');h.appendChild(el('b',null,T0('Gesicherte Kanäle')));box.appendChild(h);const g=el('div','pnlist');j.channels.forEach(c=>g.appendChild(pnChanRow(c,j.now)));box.appendChild(g)}
  if(!j.viewer){const a=el('button','pnadd');a.type='button';a.innerHTML=PNS;const t=el('span');t.appendChild(el('b',null,T0('Ganzen Kanal sichern')));t.appendChild(el('small',null,T0('Alle Videos eines Kanals, auch neue. Du siehst vorher, wie viel Platz das braucht.')));a.append(t,el('span','go','›'));a.onclick=pnPick;box.appendChild(a)}}
 function pnRow(p,j){const s=(allStreams||[]).find(x=>x.sd===p.sd)||{},m=metaMap[p.sd]||{},file=s.title||'',type=ftype(file||m.t),title=m.t||p.title||file||('Stream '+p.sd.slice(0,8));
- const d=el('div','pnrow'),th=el('div','pnth');th.appendChild(el('div','ph',(type!=='video'&&fext(file)||title.trim()[0]||'?').toUpperCase()));const poster=()=>lazyPoster(th,p.sd,p.done?type:'');
+ const d=el('div','pnrow'),th=el('div','pnth');th.appendChild(el('div','ph',(type!=='video'&&fext(file)||[...title.trim()][0]||'?').toUpperCase()));const poster=()=>lazyPoster(th,p.sd,p.done?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';i.onload=()=>{th._done=true;const h=th.querySelector('.ph');if(h)h.remove();th.insertBefore(i,th.firstChild)};i.onerror=poster;i.src=thumbSrc(m.th)}else poster();
  const tx=el('div','pntx'),ch=cleanName(m.ch||p.ch);tx.appendChild(el('div','tt',title));const sub=el('div','pnsub');if(ch){const c=el('span',null,'@'+ch);c.translate=false;sub.append(c,' · ')}sub.append(fmt(p.size)+(p.done?'':' · '+pnPart(p)));tx.appendChild(sub);
  if(p.done)tx.appendChild(pnOthers(p));else{const y=j.wait?'':pnWhy(p,'',j.now);if(y)tx.appendChild(el('div','pnsub',y));tx.appendChild(pnBar(p))}
@@ -7437,7 +7437,7 @@ const nowS=()=>Date.now()/1000;
 const vwTxt=n=>window.LANG==='de'?'Von deinem Node an '+n+' Nachbarn ausgeliefert':'Delivered by your node to '+n+(n===1?' neighbor':' neighbors');
 function ago(t){const d=Math.max(0,nowS()-t);if(typeof LANG!=='undefined'&&LANG!=='de')return d<90?T('gerade eben'):d<5400?Math.round(d/60)+' min ago':d<172800?Math.round(d/3600)+' h ago':Math.round(d/86400)+' days ago';return d<90?T('gerade eben'):d<5400?T('vor')+' '+Math.round(d/60)+' '+T('Min.'):d<172800?T('vor')+' '+Math.round(d/3600)+' '+T('Std.'):T('vor')+' '+Math.round(d/86400)+' '+T('Tagen')}
 function nm(p){return String(p.name||'').replace(/^@/,'')}
-function av(p){try{if(typeof avatar==='function')return avatar(p.name,'av',p.ch)}catch(e){}const a=E('div','av',(nm(p)[0]||'?').toUpperCase());a.style.cssText='border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:700';return a}
+function av(p){try{if(typeof avatar==='function')return avatar(p.name,'av',p.ch)}catch(e){}const a=E('div','av',([...nm(p)][0]||'?').toUpperCase());a.style.cssText='border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:700';return a}
 /* Text anderer Leute steht in <code> (rawEl): die Übersetzung der Oberfläche lässt ihn in Ruhe */
 const U=(s,cls)=>{const c=window.rawEl?window.rawEl(s):E('code',null,s);if(cls)c.className=cls;return c};
 function rich(txt){const f=document.createDocumentFragment();String(txt).split(/(#[\p{L}\p{N}_]{1,40}|@[\p{L}\p{N}_.\-]{1,40})/u).forEach((s,i)=>{if(i%2){const c=U(s,'tg');c.style.cursor='pointer';c.onclick=e=>{e.stopPropagation();setQ(s)};f.appendChild(c)}else if(s)f.appendChild(U(s))});return f}

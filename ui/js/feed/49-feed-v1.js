@@ -17,7 +17,7 @@ const nowS=()=>Date.now()/1000;
 const vwTxt=n=>window.LANG==='de'?'Von deinem Node an '+n+' Nachbarn ausgeliefert':'Delivered by your node to '+n+(n===1?' neighbor':' neighbors');
 function ago(t){const d=Math.max(0,nowS()-t);if(typeof LANG!=='undefined'&&LANG!=='de')return d<90?T('gerade eben'):d<5400?Math.round(d/60)+' min ago':d<172800?Math.round(d/3600)+' h ago':Math.round(d/86400)+' days ago';return d<90?T('gerade eben'):d<5400?T('vor')+' '+Math.round(d/60)+' '+T('Min.'):d<172800?T('vor')+' '+Math.round(d/3600)+' '+T('Std.'):T('vor')+' '+Math.round(d/86400)+' '+T('Tagen')}
 function nm(p){return String(p.name||'').replace(/^@/,'')}
-function av(p){try{if(typeof avatar==='function')return avatar(p.name,'av',p.ch)}catch(e){}const a=E('div','av',(nm(p)[0]||'?').toUpperCase());a.style.cssText='border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:700';return a}
+function av(p){try{if(typeof avatar==='function')return avatar(p.name,'av',p.ch)}catch(e){}const a=E('div','av',([...nm(p)][0]||'?').toUpperCase());a.style.cssText='border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:700';return a}
 /* Text anderer Leute steht in <code> (rawEl): die Übersetzung der Oberfläche lässt ihn in Ruhe */
 const U=(s,cls)=>{const c=window.rawEl?window.rawEl(s):E('code',null,s);if(cls)c.className=cls;return c};
 function rich(txt){const f=document.createDocumentFragment();String(txt).split(/(#[\p{L}\p{N}_]{1,40}|@[\p{L}\p{N}_.\-]{1,40})/u).forEach((s,i)=>{if(i%2){const c=U(s,'tg');c.style.cursor='pointer';c.onclick=e=>{e.stopPropagation();setQ(s)};f.appendChild(c)}else if(s)f.appendChild(U(s))});return f}

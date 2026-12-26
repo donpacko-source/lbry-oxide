@@ -99,7 +99,7 @@ function libTile(x){
  const m=metaMap[x.sd]||{};const type=ftype(x.title||m.t);
  const title=m.t||x.title||('Stream '+x.sd.slice(0,8));
  const d=el('div','vc lib'+(selMode?' sel':'')+(sel.has(x.sd)?' picked':''));d.dataset.sd=x.sd;
- const th=el('div','th');const ph=el('div','ph',type==='video'&&!fext(x.title)?(title.trim()[0]||'?').toUpperCase():(fext(x.title)||title.trim()[0]||'?').toUpperCase());th.appendChild(ph);
+ const th=el('div','th');const ph=el('div','ph',type==='video'&&!fext(x.title)?([...title.trim()][0]||'?').toUpperCase():(fext(x.title)||[...title.trim()][0]||'?').toUpperCase());th.appendChild(ph);
  const tryPoster=()=>lazyPoster(th,x.sd,x.complete?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';
   i.onload=()=>{th._done=true;ph.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryPoster;i.src=thumbSrc(m.th)}else tryPoster();

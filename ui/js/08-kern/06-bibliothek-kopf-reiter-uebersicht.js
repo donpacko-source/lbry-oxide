@@ -3,7 +3,7 @@ let libTab='ov';try{libTab=localStorage.getItem('lib:tab')||'ov'}catch(e){}
 function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra();if(t==='pn')pnList()}
 let libExSig='';
 function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t||x.title||('Stream '+x.sd.slice(0,8));
- const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):title.trim()[0]||'?').toUpperCase()));
+ const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):[...title.trim()][0]||'?').toUpperCase()));
  const tryP=()=>lazyPoster(th,x.sd,x.complete?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';i.onload=()=>{th._done=true;const p=th.querySelector('.ph');if(p)p.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryP;i.src=thumbSrc(m.th)}else tryP();
  const sm=seenMap[x.sd];if(sm&&sm.d>0&&seenState(x.sd)==='part'){const left=Math.max(1,Math.round((sm.d-sm.p)/60));th.appendChild(el('span','lb','noch '+left+' Min'));const p=el('i','lp');p.style.width=Math.min(100,100*sm.p/sm.d)+'%';th.appendChild(p)}
@@ -80,7 +80,7 @@ const AVC=['#19c9b8','#3b82f6','#a78bfa','#f472b6','#fbbf24','#34d399','#fb923c'
 function avColor(s){let h=0;for(const c of String(s||''))h=(h*31+c.charCodeAt(0))>>>0;return AVC[h%AVC.length]}
 function chanOfUrl(u){u=String(u||'').replace(/^lbry:\/\//,'');return u.indexOf('/')>0?cleanName(u.split('/')[0]):''}
 function cleanName(n){return String(n||'').replace(/^lbry:\/\//,'').replace(/^@/,'').split('#')[0].split(':')[0]}
-function avatar(name,cls,id,known){const n=cleanName(name);const a=el('div',cls||'av',(n[0]||'?').toUpperCase());a.style.background=avColor(n);
+function avatar(name,cls,id,known){const n=cleanName(name);const a=el('div',cls||'av',([...n][0]||'?').toUpperCase());a.style.background=avColor(n);
  if(id){if(known&&chCache[id]===undefined){chCache[id]=known;chSave()}chanAvatar(a,id,n)}return a}
 /* Kanalbilder: kommen aus dem Kanal-Claim, laufen über den Bild-Proxy des Nodes und werden gemerkt */
 let chCache={};try{chCache=JSON.parse(localStorage.getItem('chthumb')||'{}')||{}}catch(e){}
@@ -112,7 +112,7 @@ function ciPump(){while(ciBusy<2&&ciQ.length){const j=ciQ.shift();ciBusy++;
 function chanAmt(c){const t=c&&(c.ea||c.am);return t?['Unterstützt mit ',lbcS(t)]:null}
 function thumbSrc(u){return(typeof u==='string'&&/^https:\/\//.test(u))?'/api/thumb?u='+encodeURIComponent(u):null}
 function thumbBox(x,onclick){
- const th=el('div','th');const ph=el('div','ph',(x.title||x.name||'?').trim().slice(0,1).toUpperCase());th.appendChild(ph);
+ const th=el('div','th');const ph=el('div','ph',([...(x.title||x.name||'').trim()][0]||'?').toUpperCase());th.appendChild(ph);
  const src=thumbs?thumbSrc(x.thumbnail):null;
  if(src){const i=el('img');i.alt='';i.loading='lazy';i.decoding='async';i.src=src;i.onload=()=>ph.remove();i.onerror=()=>i.remove();th.appendChild(i)}
  const pl=el('div','play');pl.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';th.appendChild(pl);
