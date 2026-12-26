@@ -16,20 +16,8 @@ function Stelle($open) {
   Invoke-RestMethod "$api/firewall" -Method Post -Body (@{ open = $open } | ConvertTo-Json) -TimeoutSec 10 | Out-Null
   [void](Warte 90 { -not (Stand).busy }); $s = Stand; "$($s.state) $($s.msg)".Trim()
 }
-# Zur Fehlersuche: alles, was ohne Nennung eines Programms hereinlässt
-function Zeige-Regeln {
-  Write-Host (Stand | ConvertTo-Json -Compress)
-  $p = Als-Benutzer '--firewall' $true; Write-Host $p.StandardOutput.ReadToEnd()
-  $an = @{}; Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Inbound -Action Allow | ForEach-Object { $an[$_.InstanceID] = $_ }
-  $port = @{}; Get-NetFirewallPortFilter -PolicyStore ActiveStore | ForEach-Object { $port[$_.InstanceID] = $_ }
-  Get-NetFirewallApplicationFilter -PolicyStore ActiveStore | Where-Object { $_.Program -in 'Any', $null -and $an[$_.InstanceID] } | ForEach-Object {
-    $r = $an[$_.InstanceID]; $q = $port[$_.InstanceID]
-    if ($q.Protocol -in 'Any', 'TCP', 'UDP' -and ($q.LocalPort -join ',') -in 'Any', '') {
-      $s = $r | Get-NetFirewallSecurityFilter; $t = $r | Get-NetFirewallAddressFilter; $i = $r | Get-NetFirewallInterfaceTypeFilter; $d = $r | Get-NetFirewallServiceFilter
-      Write-Host "  $($r.DisplayName) | $($r.Profile) | $($q.Protocol) | Paket=$($_.Package) | Dienst=$($d.Service) | Besitzer=$($r.Owner) | Benutzer=$($s.LocalUser) | Gegenstelle=$($t.RemoteAddress) | Anschluss=$($i.InterfaceType) | Ziel=$($q.DynamicTarget) | $($r.PolicyStoreSource)"
-    }
-  }
-}
+# Zur Fehlersuche: Welche Regel gibt nach Meinung der App den Ausschlag?
+function Zeige-Regeln { Write-Host (Stand | ConvertTo-Json -Compress); Write-Host (Als-Benutzer '--firewall' $true).StandardOutput.ReadToEnd() }
 function Regeln($datei) { @(Get-NetFirewallApplicationFilter -Program $datei -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object Direction -eq Inbound) }
 function Liste($r) { ($r | ForEach-Object { "$($_.Action)/$(($_ | Get-NetFirewallPortFilter).Protocol)/$($_.Profile)" } | Sort-Object) -join ' ' }
 

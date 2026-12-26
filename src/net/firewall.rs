@@ -38,8 +38,15 @@ struct Rule {
 }
 
 impl Rule {
+    /// Freigabe ohne Programm und ohne Port. Sie sieht aus wie „alles offen“, gilt aber meist nur für etwas, das diese Schnittstelle nicht verrät,
+    /// zum Beispiel für das Netz eines Containers. Im Zweifel gilt die Firewall als zu.
+    fn vague(&self) -> bool {
+        self.allow && self.app.is_empty() && matches!(self.ports.trim(), "" | "*")
+    }
+
     fn fits(&self, exe: &str, (proto, port): (i32, u16), profile: i32) -> bool {
         !self.narrow
+            && !self.vague()
             && (self.app.is_empty() || same(&self.app, exe))
             && (self.proto == proto || self.proto == ANY)
             && has_port(&self.ports, port)
@@ -566,6 +573,9 @@ mod tests {
         // Regeln von Store-Apps nennen keine Datei, gelten aber nicht für uns
         let shop = Rule { narrow: true, ..rule("", true, ANY, i32::MAX) };
         assert_eq!(see(&[PUBLIC], &[shop]), State::Closed);
+        // Docker legt für das Netz eines Containers eine Regel ohne Programm und ohne Port an
+        assert_eq!(see(&[PUBLIC], &[rule("", true, ANY, i32::MAX)]), State::Closed);
+        assert_eq!(see(&[PUBLIC], &[rule("", false, ANY, i32::MAX), rule(EXE, true, ANY, i32::MAX)]), State::Blocked, "eine Sperre für alle gilt auch für uns");
         let net = Rule { narrow: true, ..rule(EXE, false, ANY, i32::MAX) };
         assert_eq!(see(&[PUBLIC], &[net, rule(EXE, true, ANY, i32::MAX)]), State::Open);
     }
