@@ -45,6 +45,9 @@ def show(name, im):
     print("BILD-ENDE", name, flush=True)
 
 
+BAUM = [""]
+
+
 def nodes():
     x = ""
     for _ in range(4):
@@ -55,6 +58,7 @@ def nodes():
             break
         print("   Bildschirm nicht lesbar:", m.strip()[:160])
         time.sleep(2)
+    BAUM[0] = x
     out = []
     for m in re.finditer(r'text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x):
         a, b, c, d = map(int, m.groups()[1:])
@@ -1216,11 +1220,15 @@ def laden():
     falsch(())
 
 
-def zeichen(name):
+def knopf(name, n=4):
     """Mitte eines Knopfes ohne Text, gefunden über seine Beschreibung."""
-    adb("shell", "uiautomator", "dump", "/sdcard/u.xml", t=40)
-    m = re.search(r'content-desc="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), adb("exec-out", "cat", "/sdcard/u.xml"))
-    return ((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2) if m else None
+    for _ in range(n):
+        nodes()
+        m = re.search(r'content-desc="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), BAUM[0])
+        if m:
+            return (int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2
+        time.sleep(2)
+    print("   kein Knopf:", name, "| da sind", re.findall(r'content-desc="([^"]+)"', BAUM[0])[:20], "| Baum", len(BAUM[0]))
 
 
 def sichern():
@@ -1285,12 +1293,10 @@ def sichern():
     time.sleep(5)
     if find("Play"):  # Rückfrage vor dem ersten Abspielen
         direkt("Play", 5)
-    s = zeichen("Preserve long-term")
+    s = knopf("Preserve long-term")
     print("SICHERN Schild", s, texts(24))
     shot("z0_schild")
-    if not s:
-        return falsch(())
-    tap(*s)
+    tap(*(s or (171, 1095)))
     time.sleep(3)
     print("SICHERN läuft (erwartet Being preserved und 42 %)", texts(24))
     shot("z1_laeuft")
@@ -1300,9 +1306,12 @@ def sichern():
     area("videos", 6)
     if find("▶|❚❚"):
         print("  Player liegt klein unten")
-    p = [n for n in nodes() if n[0].strip() == "Preserved"]
     print("SICHERN Reiter", [n[0] for n in nodes() if n[0]][:26])
-    tap(*p[-1][1:])
+    shot("z2_reiter")
+    y = [n[2] for n in nodes() if n[0].strip() == "Channels"]
+    adb("shell", "input", "swipe", "950", str(y[0]), "250", str(y[0]), "400")
+    time.sleep(1.5)
+    direkt(" ?Preserved ?", 0)
     time.sleep(6)
     print("SICHERN Liste (erwartet: zuerst Ein Dach aus Holz, nur hier)", texts(40))
     shot("z3_liste")

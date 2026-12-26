@@ -201,7 +201,7 @@ fun PinButton(x: Item) {
             delay(if (!j.done) 2_000 else if (j.others < 0) 5_000 else 60_000)
         }
     }
-    Box(Modifier.size(40.dp, 36.dp).semantics { contentDescription = n }.tap { if (!on) Pins.add(listOf(x)) }, Alignment.Center) { Shield(on, 20.dp) }
+    Box(Modifier.size(40.dp, 36.dp).tap { if (!on) Pins.add(listOf(x)) }.semantics { contentDescription = n }, Alignment.Center) { Shield(on, 20.dp) }
 }
 
 /** So viele andere haben es: fünf Punkte und ein Satz. Bis einer ist es selten. */
