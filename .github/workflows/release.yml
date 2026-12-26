@@ -13,6 +13,10 @@ on:
         description: "Release als Entwurf anlegen, zum Beispiel v0.7.6 (leer: nur bauen)"
         type: string
         default: ""
+      nur:
+        description: "Nur den Windows-Installer bauen und auf echtem Windows prüfen: windows (leer: alles)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -23,6 +27,7 @@ env:
 jobs:
   programm:
     name: ${{ matrix.name }}
+    if: inputs.nur == ''
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -160,10 +165,26 @@ jobs:
           if (-not $i.WaitForExit(240000)) { throw 'Der Installer wird nicht fertig' }
           $e = Get-ChildItem "$env:LOCALAPPDATA", "$env:ProgramFiles" -Recurse -Include 'lbry-app.exe', 'LBRY Oxide.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
           Write-Host "installiert: $($e.FullName)"
+          "APP=$($e.FullName)" >> $env:GITHUB_ENV
           scripts/windows-fenster.ps1 -App $e.FullName
+
+      - name: Firewall prüfen (vorher zu, nachher offen, nur für dieses Programm)
+        shell: pwsh
+        run: scripts/windows-firewall.ps1 -App $env:APP
+
+      - name: Was sagt der Virenschutz von Windows?
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $m = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $m -SignatureUpdate | Select-Object -Last 2
+          & $m -Scan -ScanType 3 -DisableRemediation -File (Get-Item "dist/$env:BIN-windows-setup.exe").FullName
+          & $m -Scan -ScanType 3 -DisableRemediation -File $env:APP
 
   android:
     name: Android
+    if: inputs.nur == ''
     uses: ./.github/workflows/android.yml
 
   # Eigener Schritt ohne fremde Werkzeuge: Nur hier ist der geheime Schlüssel zu sehen

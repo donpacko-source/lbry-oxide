@@ -305,14 +305,15 @@ pub fn json(limit_gb: u64, reflector_gb: u64) -> String {
     let headers = std::fs::metadata("headers.dat").map(|m| m.len()).unwrap_or(0);
     let warn = d_total > 0 && disk_warning(limit_gb, blobs, d_total, d_used);
     format!(
-        "{{\"ok\":true,\"ver\":\"{ver}\",\"built\":{built},\"rss\":{rss},\"threads\":{threads},\"uptime\":{up_s},\"cpu\":{:.1},\"mem_total\":{mem_total},\"mem_avail\":{mem_avail},\"load1\":{},\"conns\":{conns},\"disk_total\":{d_total},\"disk_used\":{d_used},\"disk_avail\":{d_avail},\"blobs\":{blobs},\"blob_files\":{blob_files},\"uploads\":{uploads},\"headers\":{headers},\"limit_gb\":{limit_gb},\"reflector_gb\":{reflector_gb},\"disk_warning\":{warn},\"reserve\":{reserve},\"thr\":{thr},\"mem\":{mem},\"ds\":{ds},\"hubs\":{hubs}}}",
+        "{{\"ok\":true,\"ver\":\"{ver}\",\"built\":{built},\"rss\":{rss},\"threads\":{threads},\"uptime\":{up_s},\"cpu\":{:.1},\"mem_total\":{mem_total},\"mem_avail\":{mem_avail},\"load1\":{},\"conns\":{conns},\"disk_total\":{d_total},\"disk_used\":{d_used},\"disk_avail\":{d_avail},\"blobs\":{blobs},\"blob_files\":{blob_files},\"uploads\":{uploads},\"headers\":{headers},\"limit_gb\":{limit_gb},\"reflector_gb\":{reflector_gb},\"disk_warning\":{warn},\"reserve\":{reserve},\"thr\":{thr},\"mem\":{mem},\"ds\":{ds},\"hubs\":{hubs},\"fw\":\"{fw}\"}}",
         cpu,
         crate::stats::json_str(&load1),
         reserve = reserve_bytes(d_total),
         thr = crate::thr::top_json(),
         mem = crate::thr::mem_json(),
         ds = crate::streams::mem_json(),
-        hubs = crate::hubfind::json()
+        hubs = crate::hubfind::json(),
+        fw = crate::firewall::word().unwrap_or("")
     )
 }
 

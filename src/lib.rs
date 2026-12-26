@@ -89,6 +89,8 @@ mod deliver;
 mod export_clean;
 #[path = "net/portmap.rs"]
 mod portmap;
+#[path = "net/firewall.rs"]
+mod firewall;
 mod node;
 #[path = "reflector/reflector.rs"]
 mod reflector;
@@ -222,8 +224,16 @@ mod words;
 mod wallet;
 // protocol.rs entfernt: war ungenutzt (alter SHA-256-Chat-Prototyp).
 
+/// Aufrufe, die etwas erledigen und keinen Node starten: Das Programm endet dann mit diesem Wert. Eine App fragt hier vor ihrem Fenster nach.
+pub fn cli_only() -> Option<i32> {
+    firewall::cli(&std::env::args().collect::<Vec<_>>())
+}
+
 /// Programmstart von der Kommandozeile (das Programm `lbry-oxide` ruft nur diese Funktion auf).
 pub fn run_cli() {
+    if let Some(code) = cli_only() {
+        std::process::exit(code);
+    }
     run_with_args(std::env::args().collect());
 }
 
@@ -495,6 +505,7 @@ fn run_with_args(mut args: Vec<String>) {
     if !anon {
         portmap::start(port);
     }
+    firewall::start(port);
     export_clean::start();
     scrub::start(port);
     keeper::start(port);

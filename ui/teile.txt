@@ -149,6 +149,7 @@ lazy js/08-kern/44-bruecke-iroh.js netz
 lazy js/08-kern/45-roleapply-v1.js netz
 lazy js/08-kern/47-reflector-netz.js netz
 lazy js/08-kern/66-datenverkehr-summen-tage-monate.js netz
+lazy js/schichten/09b-firewall-v1.js netz
 lazy js/schichten/10-wege-v1.js netz
 lazy js/schichten/25-census-v1.js netz
 lazy js/schichten/30-scene-v1.js netz

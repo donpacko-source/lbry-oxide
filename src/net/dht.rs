@@ -190,8 +190,13 @@ fn announce_enabled() -> bool {
     crate::config::NodeConfig::load("node_config.json").map(|c| c.visible).unwrap_or(true)
 }
 
+/// UDP-Port des LBRY-DHT.
+pub fn udp_port() -> u16 {
+    env_u16("LBRY_DHT_PORT").unwrap_or(5557)
+}
+
 fn run(tcp_arg: Option<u16>) {
-    let udp_port = env_u16("LBRY_DHT_PORT").unwrap_or(5557);
+    let udp_port = udp_port();
     let tcp_port = env_u16("LBRY_TCP_PORT").or(tcp_arg).unwrap_or(5555);
     let announce = announce_enabled();
 

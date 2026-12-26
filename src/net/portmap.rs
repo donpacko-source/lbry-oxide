@@ -62,6 +62,12 @@ pub fn add_extra(port: u16, proto: &'static str) {
     }
 }
 
+/// Gleich noch einmal beim Router anfragen, zum Beispiel weil die Windows-Firewall seine Antworten bis eben verworfen hat.
+#[cfg(windows)]
+pub fn again() {
+    DIRTY.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn esc(s: &str) -> String {
     crate::stats::json_str(s)
 }

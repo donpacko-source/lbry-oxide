@@ -1573,6 +1573,14 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             respond(&mut s, "200 OK", "application/json", &crate::droid::ask(&w))
         }
         ("GET", "/api/portmap") => respond(&mut s, "200 OK", "application/json", &crate::portmap::json()),
+        ("GET", "/api/firewall") => respond(&mut s, "200 OK", "application/json", &crate::firewall::json()),
+        ("POST", "/api/firewall") => {
+            let r = match crate::hub::parse_json(&body).ok().and_then(|j| j.get("open").cloned()) {
+                Some(crate::hub::Json::Bool(open)) => crate::firewall::change(open),
+                _ => crate::hub::error_json("Es fehlt „open“: true oder false."),
+            };
+            respond(&mut s, "200 OK", "application/json", &r)
+        }
         ("GET", "/api/capabilities") => respond(&mut s, "200 OK", "application/json", &crate::caps::json()),
         ("POST", "/api/capabilities/check") => {
             crate::selfcheck::trigger();

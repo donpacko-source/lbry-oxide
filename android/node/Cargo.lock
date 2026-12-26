@@ -1698,6 +1698,7 @@ dependencies = [
  "socket2 0.5.10",
  "tokio",
  "webpki-roots 0.26.11",
+ "windows",
 ]
 
 [[package]]
