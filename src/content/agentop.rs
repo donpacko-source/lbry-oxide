@@ -348,7 +348,7 @@ mod tests {
         for p in ["/api/wallet/create", "/api/kdf/account/words", "/api/abandon/send", "/api/streams/del/abc"] {
             assert!(route_ok("auto", "POST", p) && !route_ok("op", "POST", p), "{p}");
         }
-        for p in ["/api/agent/new", "/api/agent/del", "/api/agent/arm", "/api/agent/disarm", "/api/wallet/password", "/api/wallet/reset", "/api/wallet/remove", "/api/wallet/reveal", "/api/wallet/channels/import", "/api/kdf/account/discard", "/api/guest/create", "/api/blobs/clear", "/api/volumes/use", "/api/yt/start"] {
+        for p in ["/api/agent/new", "/api/agent/del", "/api/agent/arm", "/api/agent/disarm", "/api/wallet/password", "/api/wallet/reset", "/api/wallet/remove", "/api/wallet/reveal", "/api/wallet/channels/import", "/api/kdf/account/discard", "/api/guest/create", "/api/blobs/clear", "/api/volumes/use", "/api/yt/start", "/api/firewall"] {
             assert!(!route_ok("auto", "POST", p) && !route_ok("op", "POST", p), "{p}");
         }
         assert!(!route_ok("auto", "GET", "/api/agent") && !route_ok("op", "GET", "/api/agent"));

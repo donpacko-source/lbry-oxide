@@ -348,6 +348,14 @@ geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prü
   `SHA-384("lbry-node-reflector-v1")` für Reflectoren, `SHA-384("lbry-feed-nodes-v1")` für den Feed und einer je halbem Tag für den Zensus.
   Andere LBRY-Programme sehen darin nur Ankündigungen für Hashes, die sie nicht kennen.
 - **iroh-Adresse** (`iroh_dht`): ein Eintrag je Node, alle 6 Stunden. Er ist nicht signiert, iroh prüft die ID beim Verbinden.
+- **Router** (`src/net/portmap.rs`): Der Node bittet ihn über UPnP oder NAT-PMP um TCP 5555 (Videos) und UDP 5557 (DHT), je nach Rolle auch um die
+  Ports für Brücke, iroh und Reflector. Die Freigaben gelten eine Stunde und werden alle 20 Minuten erneuert. `portmap` = 0 schaltet das ab.
+- **Windows-Firewall** (`src/net/firewall.rs`): Der Node liest die Regeln über die Schnittstelle von Windows und beurteilt die Netzprofile, die gerade
+  gelten. Eine Sperre für die Programmdatei ist stärker als jede Freigabe, sie entsteht zum Beispiel durch „Abbrechen“ beim ersten Start. Ändern darf
+  nur ein Administrator: Das Programm startet sich dafür noch einmal mit `--firewall open` oder `close`, Windows fragt nach, und dieser zweite Start
+  ändert nur die Regeln. Die Freigabe gilt für die Programmdatei, für TCP und UDP und in allen Netzprofilen. Regeln anderer Programme und Regeln für
+  einzelne Gegenstellen bleiben stehen. `GET /api/firewall` zeigt den Zustand, `POST /api/firewall` mit `{"open":true}` oder `{"open":false}` ändert
+  ihn. KI-Agenten dürfen das nicht.
 
 ## 6. Wallet-Server
 
@@ -823,6 +831,7 @@ Passwort; Start auch ohne Wallet-Server; Zeitlimits bei allen Hub-Aufrufen; Limi
 | `--rescue-list <Datei>` | Liste seltener Videos schreiben |
 | `--make-kdf-bundle <Ordner>` | Handelsprogramm für ein Paket ohne Download vorbereiten |
 | `--portmap-test` | prüfen, ob der Router Ports freigibt |
+| `--firewall`, `--firewall open`, `--firewall close` | Windows: Freigabe in der Firewall zeigen, erteilen, zurücknehmen |
 
 ## 14. Fahrplan
 

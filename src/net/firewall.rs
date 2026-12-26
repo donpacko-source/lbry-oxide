@@ -24,6 +24,7 @@ const ANY: i32 = 256;
 /// Eine eingeschaltete Regel für ankommende Verbindungen, soweit sie hier zählt.
 #[derive(Clone, Debug, Default)]
 struct Rule {
+    name: String,
     /// Programmdatei, leer = gilt für jedes Programm
     app: String,
     allow: bool,
@@ -114,6 +115,17 @@ fn judge(exe: &str, needs: &[(i32, u16)], profiles: &[Profile], rules: &[Rule]) 
     profiles.iter().map(one).max().unwrap_or(State::Off)
 }
 
+/// Name der Regel für alle Programme, die den Ausschlag gibt. Leer, wenn es keine gibt. Der Schalter ändert sie nicht.
+fn foreign<'a>(state: State, needs: &[(i32, u16)], profiles: &[Profile], rules: &'a [Rule]) -> &'a str {
+    let allow = match state {
+        State::Open => true,
+        State::Blocked => false,
+        _ => return "",
+    };
+    let hit = |r: &&Rule| r.app.is_empty() && r.allow == allow && profiles.iter().any(|p| p.on && needs.iter().any(|n| r.fits("", *n, p.bit)));
+    rules.iter().find(hit).map_or("", |r| &r.name)
+}
+
 /// Pfad ohne den Vorsatz, den Windows aufgelösten Pfaden gibt.
 fn plain(p: &str) -> String {
     match p.strip_prefix(r"\\?\UNC\") {
@@ -140,6 +152,8 @@ struct View {
     state: Option<State>,
     /// Es gibt eine Freigabe für diese Programmdatei, die der Schalter zurücknehmen kann
     mine: bool,
+    /// siehe `foreign`
+    by: String,
     at: Option<Instant>,
     reading: bool,
     busy: bool,
@@ -148,7 +162,7 @@ struct View {
     code: u32,
 }
 
-static VIEW: Mutex<View> = Mutex::new(View { state: None, mine: false, at: None, reading: false, busy: false, msg: "", code: 0 });
+static VIEW: Mutex<View> = Mutex::new(View { state: None, mine: false, by: String::new(), at: None, reading: false, busy: false, msg: "", code: 0 });
 
 fn view() -> std::sync::MutexGuard<'static, View> {
     VIEW.lock().unwrap_or_else(|e| e.into_inner())
@@ -269,7 +283,7 @@ mod win {
                     || named(x.RemoteMachineAuthorizedList())
                     || x.SecureFlags().unwrap_or(0) != 0;
             }
-            Some(Rule { app, allow: r.Action().ok()? == NET_FW_ACTION_ALLOW, proto: r.Protocol().ok()?, ports: text(r.LocalPorts()), profiles: r.Profiles().ok()?, narrow })
+            Some(Rule { name: text(r.Name()), app, allow: r.Action().ok()? == NET_FW_ACTION_ALLOW, proto: r.Protocol().ok()?, ports: text(r.LocalPorts()), profiles: r.Profiles().ok()?, narrow })
         }
     }
 
@@ -308,13 +322,21 @@ mod win {
         }
     }
 
-    /// (Zustand, eigene Freigabe vorhanden)
-    fn look() -> Result<(State, bool)> {
+    struct Look {
+        state: State,
+        mine: bool,
+        by: String,
+        profiles: Vec<Profile>,
+    }
+
+    fn look() -> Result<Look> {
         let _com = Com::new()?;
-        let (p, exe) = (policy()?, exe());
+        let (p, exe, needs) = (policy()?, exe(), needs());
         let rules: Vec<Rule> = all(&p)?.iter().filter_map(|r| read(r, &exe)).collect();
         let mine = rules.iter().any(|r| r.allow && !r.narrow && same(&r.app, &exe));
-        Ok((judge(&exe, &needs(), &profiles(&p)?, &rules), mine))
+        let profiles = profiles(&p)?;
+        let state = judge(&exe, &needs, &profiles, &rules);
+        Ok(Look { state, mine, by: foreign(state, &needs, &profiles, &rules).to_string(), profiles })
     }
 
     /// Regeln ändern. Braucht Administratorrechte, sonst kommt `E_ACCESSDENIED` und nichts ist geändert.
@@ -403,7 +425,7 @@ mod win {
         v.reading = false;
         v.at = Some(Instant::now());
         match r {
-            Ok((s, mine)) => (v.state, v.mine) = (Some(s), mine),
+            Ok(l) => (v.state, v.mine, v.by) = (Some(l.state), l.mine, l.by),
             Err(e) if e.code() == NO_SERVICE => (v.state, v.mine) = (Some(State::Off), false),
             Err(e) => {
                 log::warn!("Windows-Firewall: nicht lesbar: {e}");
@@ -425,9 +447,10 @@ mod win {
             crate::thr::spawn(refresh);
         }
         format!(
-            "{{\"ok\":true,\"os\":\"windows\",\"state\":\"{}\",\"mine\":{},\"busy\":{},\"msg\":\"{}\",\"code\":\"0x{:08X}\"}}",
+            "{{\"ok\":true,\"os\":\"windows\",\"state\":\"{}\",\"mine\":{},\"by\":{},\"busy\":{},\"msg\":\"{}\",\"code\":\"0x{:08X}\"}}",
             v.state.map_or("unknown", State::word),
             v.mine,
+            crate::stats::json_str(&v.by),
             v.busy,
             v.msg,
             v.code
@@ -478,7 +501,13 @@ mod win {
         };
         if args.len() < 4 {
             match look() {
-                Ok((s, mine)) => println!("Windows-Firewall: {} (eigene Freigabe: {})", s.word(), if mine { "ja" } else { "nein" }),
+                Ok(l) => {
+                    println!("Windows-Firewall: {} (eigene Freigabe: {})", l.state.word(), if l.mine { "ja" } else { "nein" });
+                    println!("Netzprofile (1 Domäne, 2 privat, 4 öffentlich): {}", l.profiles.iter().map(|p| format!("{} {}", p.bit, if p.on { "an" } else { "aus" })).collect::<Vec<_>>().join(", "));
+                    if !l.by.is_empty() {
+                        println!("Regel für alle Programme: {}", l.by);
+                    }
+                }
                 Err(e) => println!("Windows-Firewall: nicht lesbar: {e}"),
             }
         }
@@ -495,7 +524,7 @@ mod tests {
     const PUBLIC: Profile = Profile { bit: 4, on: true, locked: false, free: false };
 
     fn rule(app: &str, allow: bool, proto: i32, profiles: i32) -> Rule {
-        Rule { app: app.into(), allow, proto, ports: String::new(), profiles, narrow: false }
+        Rule { name: "x".into(), app: app.into(), allow, proto, ports: String::new(), profiles, narrow: false }
     }
 
     fn see(p: &[Profile], r: &[Rule]) -> State {
@@ -554,6 +583,9 @@ mod tests {
     fn offene_ports_fuer_alle_programme() {
         let p = |ports: &str, proto| Rule { ports: ports.into(), ..rule("", true, proto, 7) };
         assert_eq!(see(&[PUBLIC], &[p("80,5550-5560", TCP), p("5557", UDP)]), State::Open);
+        // Die Oberfläche nennt die Regel, denn der Schalter kann sie nicht ändern
+        assert_eq!(foreign(State::Open, &NEEDS, &[PUBLIC], &[p("80", TCP), Rule { name: "Spiel".into(), ..p("5557", UDP) }]), "Spiel");
+        assert_eq!(foreign(State::Open, &NEEDS, &[PUBLIC], &[rule(EXE, true, ANY, 7)]), "");
         assert_eq!(see(&[PUBLIC], &[p("80,5556-5560", TCP), p("5557", UDP)]), State::Closed);
         assert!(!has_port("RPC", 5555) && !has_port("IPHTTPSIn", 443) && has_port("*", 1));
     }

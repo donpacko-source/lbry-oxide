@@ -1,5 +1,11 @@
 # Changes
 
+## Next version
+
+- Windows: one switch allows the node in Windows Firewall, for this program only, and takes the permission back. It also lifts the block that Windows sets when the question at the first start was cancelled
+- The node asks the router for the DHT port (UDP 5557) too, not only for the video port
+- The page Network → Iroh → Ways shows whether the router opened the port
+
 ## 0.7.6
 
 - Windows app: no more console windows flashing up. The trading engine (KDF) runs in the background and ends with the app

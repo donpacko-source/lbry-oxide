@@ -87,6 +87,11 @@ NAT-PMP). Auf einem Server mit dem Skript oben ist es UDP 4444. Alle 10 Minuten 
 ist. Ist er offen, gibt der Node direkt ab. Wer bei dir lädt, sieht dann deine IP-Adresse; mit **Immer über eine Brücke** vermeidest
 du das.
 
+**Windows-Firewall [im Test].** Auch wenn der Router offen ist, lässt Windows von sich aus niemanden durch. Unter **Netzwerk → Iroh → Wege**
+gibt der Schalter **Windows-Firewall** den Node frei, nur dieses Programm und sonst nichts. Windows fragt dabei nach deiner Erlaubnis. Hast du
+beim ersten Start auf „Abbrechen“ getippt, hebt der Schalter auch diese Sperre auf. Mit demselben Schalter nimmst du die Freigabe zurück,
+am besten auch vor dem Deinstallieren. Nutzt du ein Schutzprogramm mit eigener Firewall, erlaube den Node dort.
+
 **Brücke.** Du brauchst einen Server mit öffentlicher IP. Zusätzlich zu den Ports oben gibst du **TCP 5568** und **UDP 7843** frei (nach dem
 Skript: `ufw allow 5568/tcp && ufw allow 7843/udp`). Dann die Rolle antippen und wählen, wer sie benutzen darf: **Nur Eingeladene** (empfohlen, zum Beispiel deine eigenen Geräte zu Hause) oder **Offen für
 alle**. Bei „Offen“ kann jeder Inhalte über deine IP-Adresse verteilen. Die angezeigte ID gibst du an deine Seeder weiter. Sichere
@@ -338,7 +343,7 @@ die neue Datei über die alte App, unter Linux ersetzt du die Datei `lbry-oxide`
 |---|---|
 | Die Seite unter 5580 lädt nicht | Läuft der Node? Beim Server: Ist der SSH-Tunnel offen? |
 | Es gibt keine Kontakte ins Netz | Ein paar Minuten warten, dann den UDP-Port in Router und Firewall prüfen |
-| Andere finden mich nicht | Ist der Port von außen offen? Sonst die Rolle **Seeder** wählen, dann geht es über eine Brücke |
+| Andere finden mich nicht | Ist der Port von außen offen? Unter Windows zuerst **Netzwerk → Iroh → Wege → Windows-Firewall** ansehen. Sonst die Rolle **Seeder** wählen, dann geht es über eine Brücke |
 | Seeder meldet nichts an | Läuft die Brücke, stimmt ihre ID (genau 64 Zeichen, 0–9 und a–f), sind beide Nodes aktuell? |
 | Suche und Kanäle bleiben leer | Der Wallet-Server antwortet nicht. **Einstellungen → Server** zeigt, welcher benutzt wird und ob es Ersatz gibt |
 | Es kommt kein Handelspaar | KDF muss laufen. Unter **Paare** lassen sich weitere Coins nachladen |

@@ -343,6 +343,13 @@ damage appears in a short time, the check stops, because that points to a dying 
 - **Own meeting points** in the same DHT, each a fixed key: `SHA-384("lbry-node-bridge-v1")` for bridges, `SHA-384("lbry-node-reflector-v1")` for reflectors,
   `SHA-384("lbry-feed-nodes-v1")` for the feed and one per half day for the census. Other LBRY programs only see announcements for hashes they do not know.
 - **iroh address** (`iroh_dht`): one entry per node, every 6 hours. It is not signed, iroh checks the ID when connecting.
+- **Router** (`src/net/portmap.rs`): the node asks it over UPnP or NAT-PMP for TCP 5555 (videos) and UDP 5557 (DHT), and depending on the role for the
+  ports of the bridge, iroh and the reflector. The openings last one hour and are renewed every 20 minutes. `portmap` = 0 turns this off.
+- **Windows Firewall** (`src/net/firewall.rs`): the node reads the rules through the Windows interface and judges the network profiles in effect right
+  now. A block for the program file is stronger than any permission; it appears for example after “Cancel” at the first start. Only an administrator may
+  change rules: the program starts itself once more with `--firewall open` or `close`, Windows asks, and that second start changes the rules and nothing
+  else. The permission covers the program file, TCP and UDP, in all network profiles. Rules of other programs and rules for single remote addresses stay.
+  `GET /api/firewall` shows the state, `POST /api/firewall` with `{"open":true}` or `{"open":false}` changes it. AI agents may not do that.
 
 ## 6. Wallet servers
 
@@ -811,6 +818,7 @@ wallet server; time limits on all hub calls; limits per session, per IP and per 
 | `--rescue-list <file>` | write a list of rare videos |
 | `--make-kdf-bundle <folder>` | prepare the trading program for a package without a download |
 | `--portmap-test` | check whether the router opens ports |
+| `--firewall`, `--firewall open`, `--firewall close` | Windows: show, give or take back the permission in the firewall |
 
 ## 14. Roadmap
 

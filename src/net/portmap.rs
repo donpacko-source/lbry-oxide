@@ -46,7 +46,7 @@ fn upd_if(on: bool, f: impl FnOnce(&mut State)) {
     }
 }
 
-/// Weitere Ports, die zusätzlich zum Blob-Port freigegeben werden (Hello-Port, Reflector, iroh-UDP).
+/// Weitere Ports, die zusätzlich zum Blob-Port freigegeben werden (DHT, Hello-Port, Reflector, iroh-UDP).
 static EXTRA: Mutex<Vec<(u16, &'static str)>> = Mutex::new(Vec::new());
 static DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -650,7 +650,7 @@ fn run_once(port: u16) {
             }
         }
     }
-    // Weitere Ports (Hello, Reflector, iroh-UDP): gleicher Weg wie beim Blob-Port, Ergebnis nur im Log.
+    // Weitere Ports (DHT, Hello, Reflector, iroh-UDP): gleicher Weg wie beim Blob-Port, Ergebnis nur im Log.
     let extras: Vec<(u16, &'static str)> = EXTRA.lock().unwrap_or_else(|e| e.into_inner()).clone();
     for (p, proto) in extras {
         if p == port && proto == "TCP" {

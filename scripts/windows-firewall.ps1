@@ -11,10 +11,24 @@ function Pruefe($was, $ist, $soll) { $g = "$ist" -eq "$soll"; if (-not $g) { $sc
 function Warte($s, [scriptblock]$bis) { $e = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $e) { try { if (& $bis) { return $true } } catch {}; Start-Sleep -Milliseconds 500 }; $false }
 function Stand { Invoke-RestMethod "$api/firewall" -TimeoutSec 10 }
 # Der Node merkt sich den Zustand 20 Sekunden
-function Zustand($soll) { [void](Warte 45 { $s = Stand; -not $s.busy -and $s.state -eq $soll }); (Stand).state }
+function Zustand($soll) { [void](Warte 45 { $s = Stand; -not $s.busy -and $s.state -eq $soll }); $s = Stand; if ($s.state -ne $soll) { Zeige-Regeln }; $s.state }
 function Stelle($open) {
   Invoke-RestMethod "$api/firewall" -Method Post -Body (@{ open = $open } | ConvertTo-Json) -TimeoutSec 10 | Out-Null
   [void](Warte 90 { -not (Stand).busy }); $s = Stand; "$($s.state) $($s.msg)".Trim()
+}
+# Zur Fehlersuche: alles, was ohne Nennung eines Programms hereinlässt
+function Zeige-Regeln {
+  Write-Host (Stand | ConvertTo-Json -Compress)
+  $p = Als-Benutzer '--firewall' $true; Write-Host $p.StandardOutput.ReadToEnd()
+  $an = @{}; Get-NetFirewallRule -PolicyStore ActiveStore -Enabled True -Direction Inbound -Action Allow | ForEach-Object { $an[$_.InstanceID] = $_ }
+  $port = @{}; Get-NetFirewallPortFilter -PolicyStore ActiveStore | ForEach-Object { $port[$_.InstanceID] = $_ }
+  Get-NetFirewallApplicationFilter -PolicyStore ActiveStore | Where-Object { $_.Program -in 'Any', $null -and $an[$_.InstanceID] } | ForEach-Object {
+    $r = $an[$_.InstanceID]; $q = $port[$_.InstanceID]
+    if ($q.Protocol -in 'Any', 'TCP', 'UDP' -and ($q.LocalPort -join ',') -in 'Any', '') {
+      $s = $r | Get-NetFirewallSecurityFilter; $t = $r | Get-NetFirewallAddressFilter; $i = $r | Get-NetFirewallInterfaceTypeFilter; $d = $r | Get-NetFirewallServiceFilter
+      Write-Host "  $($r.DisplayName) | $($r.Profile) | $($q.Protocol) | Paket=$($_.Package) | Dienst=$($d.Service) | Besitzer=$($r.Owner) | Benutzer=$($s.LocalUser) | Gegenstelle=$($t.RemoteAddress) | Anschluss=$($i.InterfaceType) | Ziel=$($q.DynamicTarget) | $($r.PolicyStoreSource)"
+    }
+  }
 }
 function Regeln($datei) { @(Get-NetFirewallApplicationFilter -Program $datei -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object Direction -eq Inbound) }
 function Liste($r) { ($r | ForEach-Object { "$($_.Action)/$(($_ | Get-NetFirewallPortFilter).Protocol)/$($_.Profile)" } | Sort-Object) -join ' ' }
@@ -55,9 +69,9 @@ $kw = ConvertTo-SecureString ([guid]::NewGuid().ToString('N') + 'aA1!') -AsPlain
 New-LocalUser pruefer -Password $kw | Out-Null; Add-LocalGroupMember -SID S-1-5-32-544 -Member pruefer
 $ort = 'C:\pruefung'; New-Item -ItemType Directory -Force $ort | Out-Null; Copy-Item $App $ort
 $exe = Join-Path $ort (Split-Path $App -Leaf)
-function Als-Benutzer($argumente) {
+function Als-Benutzer($argumente, $lesen = $false) {
   $s = [Diagnostics.ProcessStartInfo]::new($exe, $argumente)
-  $s.UserName = 'pruefer'; $s.Password = $kw; $s.Domain = $env:COMPUTERNAME; $s.LoadUserProfile = $true; $s.UseShellExecute = $false; $s.WorkingDirectory = $ort
+  $s.UserName = 'pruefer'; $s.Password = $kw; $s.Domain = $env:COMPUTERNAME; $s.LoadUserProfile = $true; $s.UseShellExecute = $false; $s.WorkingDirectory = $ort; $s.RedirectStandardOutput = $lesen
   [Diagnostics.Process]::Start($s)
 }
 [void](Als-Benutzer '')

@@ -85,6 +85,11 @@ a provider.
 set up with the script above it is UDP 4444. Every 10 minutes a bridge calls back to check whether the port is open. If it is, the node
 shares directly. Whoever downloads from you then sees your IP address; **Always through a bridge** avoids that.
 
+**Windows Firewall [in test].** Even with an open router, Windows by itself lets nobody through. Under **Network → Iroh → Ways** the switch
+**Windows Firewall** allows the node, this program only and nothing else. Windows asks for your permission. If you tapped “Cancel” at the first
+start, the switch lifts that block too. The same switch takes the permission back, preferably also before you uninstall. If you use a security
+program with a firewall of its own, allow the node there.
+
 **Bridge.** You need a server with a public IP. In addition to the ports above, open **TCP 5568** and **UDP 7843** (after the script:
 `ufw allow 5568/tcp && ufw allow 7843/udp`). Then tap the role and choose who may use it: **Invited only** (recommended, for example your own
 devices at home) or **Open to everyone**. With “Open”, anyone can distribute content through your IP address. Give the ID shown to your seeders.
@@ -322,7 +327,7 @@ the file `lbry-oxide`. On the server:
 |---|---|
 | The page on 5580 does not load | Is the node running? On a server: is the SSH tunnel open? |
 | No contacts in the network | Wait a few minutes, then check the UDP port in router and firewall |
-| Others cannot find me | Is the port open from outside? Otherwise choose the role **Seeder**, then it goes through a bridge |
+| Others cannot find me | Is the port open from outside? On Windows, first look at **Network → Iroh → Ways → Windows Firewall**. Otherwise choose the role **Seeder**, then it goes through a bridge |
 | The seeder reports nothing | Is the bridge running, is its ID right (exactly 64 characters, 0–9 and a–f), are both nodes up to date? |
 | Search and channels stay empty | The wallet server does not answer. **Settings → Server** shows which one is used and whether there is a spare |
 | No trading pair appears | KDF must be running. More coins can be added under **Pairs** |

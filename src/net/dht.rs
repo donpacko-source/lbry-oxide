@@ -219,6 +219,7 @@ fn run(tcp_arg: Option<u16>) {
         }
     };
     println!("dht: UDP {udp_port}, Blob-TCP {tcp_port}, ankündigen: {announce}");
+    crate::portmap::add_extra(udp_port, "UDP"); // damit auch andere zuerst fragen können
 
     let mut seeds = seeds_or_default();
     if let Ok(p) = std::env::var("LBRY_DHT_PING") {
