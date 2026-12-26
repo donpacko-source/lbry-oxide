@@ -6,12 +6,9 @@ from PIL import Image, ImageDraw, ImageFilter
 
 PKG = "org.lbryoxide.app"
 PORT = "5780"
-# Der Prüflauf ist auf zwei Rechner verteilt (siehe android.yml). NUR: solange an etwas gebaut wird, nur diesen Teil prüfen
+# Der Prüflauf ist auf drei Rechner verteilt (siehe android.yml). NUR: von Hand gewählte Teile, dann nur auf einem
 TEILE = {"eins": ("wallet", "handel", "bild", "software"), "zwei": ("bereiche", "studio", "kdf", "laden"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
-KURZ = dict()
-NUR = KURZ.get(os.environ.get("TEIL", "eins"), "")
-if KURZ and not NUR:
-    sys.exit(0)
+NUR = os.environ.get("NUR", "").strip()
 MEINE = tuple(NUR.split()) if NUR else TEILE.get(os.environ.get("TEIL", ""), sum(TEILE.values(), ()))
 
 
@@ -1177,10 +1174,27 @@ def laden():
     falsch(("/api/nichts",))
     neu(20)
     da = lambda w: [t for t in texts() if re.fullmatch(w, t)]
-    print("LADEN vorher", da("Load"))
+
+    def hin(title):
+        """So weit blättern, dass auch die Knöpfe unter dem Titel zu sehen sind."""
+        for _ in range(8):
+            y = [n[2] for n in nodes() if n[0] == title]
+            if y and y[0] < 1500:
+                return
+            adb("shell", "input", "swipe", "1050", "1700", "1050", "1250", "450")
+            time.sleep(1.2)
+
+    def los():
+        direkt("Load", 2)
+        if da("The video is loaded.*"):
+            direkt("Load", 2)
+
+    hin("Garten im Winter")
+    print("LADEN vorher (erwartet Load)", da("Load"))
     job(1, "gestartet", True)
-    direkt("Load", 2) and da("The video is loaded.*") and direkt("Load", 2)
+    los()
     print("LADEN gestartet (erwartet 0 %)", da(r"\d+ %"))
+    shot("y0_gestartet")
     job(1, "3 Peers gefunden, lade", True, 45, 106)
     time.sleep(4)
     shot("y1_laeuft")
@@ -1189,11 +1203,9 @@ def laden():
     time.sleep(3)
     shot("y2_fertig")
     print("LADEN fertig (erwartet Done)", da("Done"))
-    roll("Werkstatt am Abend")
-    adb("shell", "input", "swipe", "1040", "1700", "1040", "1300", "400")
-    time.sleep(1.5)
+    hin("Werkstatt am Abend")
     job(2, "gestartet", True)
-    direkt("Load", 2) and da("The video is loaded.*") and direkt("Load", 1)
+    los()
     job(2, "unvollständig: 29 von 30 Blobs", False, 29, 30)
     time.sleep(2.5)
     shot("y3_nochmal")

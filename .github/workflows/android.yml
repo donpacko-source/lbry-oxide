@@ -5,13 +5,18 @@ name: Android-App
 # Vor einem Release also zuerst diesen Ablauf starten: Der Release-Ablauf selbst wiederholt den Prüflauf nicht.
 on:
   workflow_dispatch:
+    inputs:
+      nur:
+        description: "Nur diese Teile bedienen, zum Beispiel: laden (leer: alles)"
+        type: string
+        default: ""
   workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.workflow }}-${{ github.ref }}
+  group: android-${{ github.workflow }}-${{ github.ref }}-${{ inputs.nur }}
   cancel-in-progress: true
 
 env:
@@ -150,9 +155,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [eins, zwei, drei]
+        teil: ${{ fromJSON(inputs.nur && '["eins"]' || '["eins", "zwei", "drei"]') }}
     env:
       TEIL: ${{ matrix.teil }}
+      NUR: ${{ inputs.nur }}
     steps:
       - uses: actions/checkout@v4
 
