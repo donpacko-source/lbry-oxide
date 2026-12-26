@@ -1330,8 +1330,8 @@ def sichern():
     shot("z7_unten")
     oben(2)
     # aufheben und löschen über die drei Punkte
-    for wahl, frage in (("Stop preserving", "Stop preserving"), ("Delete", "Delete")):
-        y = [n for n in nodes() if n[0] == namen[3]]
+    for wahl, i in (("Stop preserving", 3), ("Delete", 1)):
+        y = [n for n in nodes() if n[0] == namen[i]]
         if not y:
             print("  Zeile fehlt", texts(30))
             break
@@ -1341,10 +1341,8 @@ def sichern():
         direkt(wahl, 2)
         print("SICHERN", wahl, texts(60)[-6:])
         shot("z9_" + wahl[:4].lower())
-        direkt(frage, 5)
-        if wahl != "Delete":
-            gut[3] = 0
-            time.sleep(6)
+        direkt(wahl, 6)
+        print("  danach", [n[0] for n in nodes() if n[0] in namen or n[0].endswith("MB") and "entr" in n[0]])
     print("SICHERN Rufe (erwartet sichern, Kanal sichern, aufheben, löschen mit pinned=1)", rufe)
     crash()
     MELD.clear()

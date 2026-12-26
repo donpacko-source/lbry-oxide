@@ -360,7 +360,7 @@ fun LazyListScope.pinned() {
         Row(Modifier.padding(Side, 16.dp, Side, 0.dp)) {
             Shield(false, 32.dp)
             T(
-                "Tippe bei einem Video auf das Schild, dann behält dein Node es dauerhaft: Er löscht es nie von selbst, prüft es regelmäßig und zeigt dir, wie viele andere es noch haben.",
+                "Tippe bei einem Video auf das Schild, dann behält dein Node es dauerhaft: Er löscht es nie von selbst und zeigt dir, wie viele andere es noch haben.",
                 13f, 400, pal.mut, Modifier.weight(1f).padding(start = 14.dp), lh = 19f,
             )
         }
@@ -455,7 +455,7 @@ fun PinAsk(x: Pins.Ask) {
     Sheet(tr("Ganzen Kanal sichern"), close) {
         Column(Modifier.padding(8.dp, 2.dp, 8.dp, 10.dp)) {
             T("@" + x.name, 14.5f, 700, max = 1, raw = true)
-            T("Dein Node lädt alles aus diesem Kanal, auch was neu dazukommt. Er löscht es nie von selbst und prüft es regelmäßig.", 14f, 400, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp), lh = 20f)
+            T("Dein Node lädt alles aus diesem Kanal, auch was neu dazukommt, und löscht es nie von selbst.", 14f, 400, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp), lh = 20f)
             if (cnt == 0) T("wird gezählt …", 13.5f, 400, p.mut, Modifier.padding(vertical = 8.dp)) else {
                 Kv("Kanal", (if (sure) "" else "≥ ") + entries(cnt) + ", " + sz(bytes), line = true)
                 if (local > 0) Kv("Schon auf deinem Node", sz(local), line = true)

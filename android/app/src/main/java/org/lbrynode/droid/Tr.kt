@@ -83,6 +83,8 @@ fun tr(s: String): String = if (german) s else EN[s] ?: Lang.book[s] ?: Lang.fin
 
 private val EN = mapOf(
     "Abspielen nicht möglich: " to "Playback not possible: ",
+    "Tippe bei einem Video auf das Schild, dann behält dein Node es dauerhaft: Er löscht es nie von selbst und zeigt dir, wie viele andere es noch haben." to "Tap the shield on a video and your node keeps it permanently: it never deletes it automatically and shows you how many others still have it.",
+    "Dein Node lädt alles aus diesem Kanal, auch was neu dazukommt, und löscht es nie von selbst." to "Your node downloads everything from this channel, including whatever is added later, and never deletes it automatically.",
     "Der Node lädt alle Videos dieses Kanals nacheinander im Hintergrund. Das braucht viel Speicherplatz und Bandbreite. Du kannst es jederzeit anhalten. Es läuft weiter, wenn du die App schließt." to "The node downloads all videos of this channel one after another in the background. This takes a lot of storage and bandwidth. You can stop it at any time. It continues when you close the app.",
     "Live-Abfrage nicht möglich: " to "Live check not possible: ",
     "Sender" to "Broadcaster",
