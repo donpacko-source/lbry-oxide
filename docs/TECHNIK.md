@@ -757,8 +757,11 @@ In einer Testumgebung mit 2 Kernen und nachgebildeten Leitungen. Gegenüber stan
 | 2 MB, danach | 1,5 ms | 1,6 ms |
 | 16 Lader gleichzeitig | 8,0 bis 8,5 ms | 1,3 bis 1,7 ms |
 | 48 Lader gleichzeitig | 29 bis 30 ms | 5,3 bis 6,2 ms |
-| Rechenzeit je ausgeliefertem GB | 115 bis 129 ms | 109 bis 117 ms |
+| Rechenzeit je ausgeliefertem GB, ab der zweiten Abgabe | 115 bis 129 ms | 109 bis 117 ms |
 | Arbeitsspeicher bei 300 langsamen Ladern | 75 MB (nur sein Blob-Server) | 23 bis 26 MB (Node ohne Inhalte) |
+
+Bei der ersten Abgabe kostet die Prüfung zusätzlich rund 1,7 s Rechenzeit je GB. Der Besucher merkt davon nichts, sie läuft beim
+Senden mit: Auf einer Leitung mit 300 Mbit/s und 30 ms kommt ein Stück nach 88,6 statt 88,4 ms an (26. Dezember).
 
 | Leitung | mit CUBIC (Standard unter Linux) | mit BBR (LBRY Oxide) |
 |---|---|---|

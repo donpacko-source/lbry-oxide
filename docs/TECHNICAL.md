@@ -745,8 +745,11 @@ In a test environment with 2 cores and simulated lines. The counterpart was the 
 | 2 MB, afterwards | 1.5 ms | 1.6 ms |
 | 16 downloaders at once | 8.0 to 8.5 ms | 1.3 to 1.7 ms |
 | 48 downloaders at once | 29 to 30 ms | 5.3 to 6.2 ms |
-| CPU time per GB served | 115 to 129 ms | 109 to 117 ms |
+| CPU time per GB served, from the second time on | 115 to 129 ms | 109 to 117 ms |
 | Memory with 300 slow downloaders | 75 MB (its blob server only) | 23 to 26 MB (node without content) |
+
+The first time, the check adds about 1.7 s of CPU time per GB. Visitors do not notice it, it runs while the piece is being sent:
+on a line with 300 Mbit/s and 30 ms a piece arrives after 88.6 instead of 88.4 ms (26 December).
 
 | Line | with CUBIC (Linux default) | with BBR (LBRY Oxide) |
 |---|---|---|
