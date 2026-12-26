@@ -1363,6 +1363,23 @@ def sichern():
         if j.get("done"):
             break
     print("ECHT Übersicht", {k: z for k, z in api("/api/pins").items() if k not in ("items", "loading")})
+    # Mehrere auf einmal: im Mobilnetz warten sie auf WLAN
+    stand = lambda: {k: z for k, z in api("/api/pins").items() if k in ("count", "open", "wait")}
+    adb("shell", "svc", "wifi", "disable")
+    time.sleep(12)
+    print("ECHT zwei im Mobilnetz", api("/api/pins/add", json.dumps(dict(items=[dict(sd=x["sd_hash"], size=x["size"], claim=x["claim_id"], title="Probe", rt=x.get("release_time") or 0) for x in l[3:5]]))))
+    time.sleep(15)
+    print("ECHT Mobilnetz (erwartet open 2, wait wifi)", stand())
+    area("videos", 6)
+    direkt("Loading|Preserved", 4)
+    print("  Text dazu", [n[0] for n in nodes() if "Wi" in n[0]])
+    shot("z10_mobil")
+    adb("shell", "svc", "wifi", "enable")
+    for i in range(40):
+        time.sleep(4)
+        if not api("/api/pins").get("open"):
+            break
+    print("ECHT mit WLAN nach", i * 4 + 4, "s (erwartet open 0)", stand())
 
 
 def melden():
