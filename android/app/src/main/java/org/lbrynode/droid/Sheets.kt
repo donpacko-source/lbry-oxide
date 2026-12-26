@@ -262,7 +262,7 @@ fun ChannelMenu(id: String, name: String, close: () -> Unit) {
         }
         when {
             run && g?.optString("id") == id -> {
-                T(tr("Lade alle Videos") + ": ${g?.optInt("done")} " + tr("geladen"), 14f, 400, p.mut, Modifier.padding(8.dp, 0.dp, 8.dp, 8.dp))
+                T(tr("Lade alle Videos:") + " ${g?.optInt("done")} " + tr("geladen"), 14f, 400, p.mut, Modifier.padding(8.dp, 0.dp, 8.dp, 8.dp))
                 MenuRow(Icons.stop, "Laden anhalten") {
                     Store.scope.launch {
                         try {

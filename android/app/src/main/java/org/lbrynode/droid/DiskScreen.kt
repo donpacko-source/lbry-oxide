@@ -115,7 +115,7 @@ private fun ColumnScope.Limit() {
         work { Store.say(Cfg.set("evict_oldest" to if (on) "1" else "0") ?: "Gespeichert") }
     }
     Info("Was bedeutet das?") {
-        Hint("Statt neue Blobs abzulehnen, werden ganze, vollständig geladene Videos gelöscht, das am längsten veröffentlichte zuerst. Videos, die gerade laden, bleiben geschützt. Achtung: Das gilt auch für eigene Uploads.")
+        Hint("Statt neue Blobs abzulehnen, werden ganze, vollständig geladene Videos gelöscht, das am längsten veröffentlichte zuerst. Geschützt sind Videos, die gerade laden, langfristig Gesichertes und eigene Uploads.")
     }
     Info("Hinweis") { Hint("Gilt sofort. Ist die Reflector-Quota größer als das neue Limit, wird sie mit gesenkt. Beim Senken wird nichts sofort gelöscht. Ist „Älteste Videos automatisch löschen“ an, räumt der Node erst auf, wenn neue Blobs ankommen. Sonst nimmt er neue Blobs nicht mehr an, bis wieder Platz ist.") }
 }

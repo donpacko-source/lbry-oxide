@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -204,6 +205,9 @@ fun PinButton(x: Item) {
     Box(Modifier.size(40.dp, 36.dp).tap { if (!on) Pins.add(listOf(x)) }.semantics { contentDescription = n }, Alignment.Center) { Shield(on, 20.dp) }
 }
 
+/** Gelb für Seltenes und Hinweise, auf hellem Grund dunkler, damit es lesbar bleibt */
+private val amber: Color @Composable get() = if (pal.dark) WARN else Color(0xff9a6200)
+
 /** So viele andere haben es: fünf Punkte und ein Satz. Bis einer ist es selten. */
 @Composable
 private fun Others(j: Pins.P, size: Float, modifier: Modifier = Modifier) {
@@ -211,14 +215,14 @@ private fun Others(j: Pins.P, size: Float, modifier: Modifier = Modifier) {
     val n = j.others
     val low = n in 0..1
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (n >= 0) Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { repeat(5) { Dot(if (it >= n) p.bd else if (low) WARN else p.ac) } }
+        if (n >= 0) Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { repeat(5) { Dot(if (it >= n) p.bd else if (low) amber else p.ac) } }
         T(
             when {
                 n < 0 -> tr(if (Store.dht == "bad") "Das LBRY-Netz ist gerade nicht erreichbar" else "Zählt gerade, wer es noch hat")
                 n == 0 -> tr("Im LBRY-Netz nur bei dir")
                 else -> "$n " + tr(if (n == 1) "anderer Node hat es auch" else "andere Nodes haben es auch")
             },
-            size, 400, if (low) WARN else p.fg, max = 1, raw = true,
+            size, 400, if (low) amber else p.fg, max = 1, raw = true,
         )
     }
 }
@@ -338,7 +342,7 @@ fun LazyListScope.pinned() {
             Column {
                 PinHead(tr("Noch zu laden") + ": " + nf(l.open) + " · " + Fmt.size(l.left))
                 val y = Pins.why(null, l.wait)
-                if (y.isNotEmpty()) T(y, 12.5f, 400, WARN, Modifier.padding(horizontal = Side), lh = 18f, raw = true)
+                if (y.isNotEmpty()) T(y, 12.5f, 400, amber, Modifier.padding(horizontal = Side), lh = 18f, raw = true)
             }
         }
         items(l.loading, key = { "l" + it.sd }) { PinRow(it, l.wait) }
@@ -456,7 +460,7 @@ fun PinAsk(x: Pins.Ask) {
                 Kv("Kanal", (if (sure) "" else "≥ ") + entries(cnt) + ", " + sz(bytes), line = true)
                 if (local > 0) Kv("Schon auf deinem Node", sz(local), line = true)
                 if (free >= 0) Kv("Frei bis zum Speicher-Limit", sz(free), line = true)
-                if (free >= 0 && bytes - local > free) T("Alles passt gerade nicht. Der Node beginnt mit dem Neuesten, lädt, solange Platz ist, und löscht dafür nichts anderes.", 12.5f, 400, WARN, Modifier.padding(top = 8.dp), lh = 18f)
+                if (free >= 0 && bytes - local > free) T("Alles passt gerade nicht. Der Node beginnt mit dem Neuesten, lädt, solange Platz ist, und löscht dafür nichts anderes.", 12.5f, 400, amber, Modifier.padding(top = 8.dp), lh = 18f)
             }
         }
         MenuRow(Icons.shield + Icons.hook, "Kanal sichern") {

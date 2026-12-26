@@ -83,6 +83,7 @@ fun tr(s: String): String = if (german) s else EN[s] ?: Lang.book[s] ?: Lang.fin
 
 private val EN = mapOf(
     "Abspielen nicht möglich: " to "Playback not possible: ",
+    "Der Node lädt alle Videos dieses Kanals nacheinander im Hintergrund. Das braucht viel Speicherplatz und Bandbreite. Du kannst es jederzeit anhalten. Es läuft weiter, wenn du die App schließt." to "The node downloads all videos of this channel one after another in the background. This takes a lot of storage and bandwidth. You can stop it at any time. It continues when you close the app.",
     "Live-Abfrage nicht möglich: " to "Live check not possible: ",
     "Sender" to "Broadcaster",
     "Livestream" to "Live stream",
