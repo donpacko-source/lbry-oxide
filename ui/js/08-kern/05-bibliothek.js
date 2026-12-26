@@ -133,7 +133,7 @@ function libTile(x){
   it.push(['Löschen',()=>delStreams([x.sd],title),'d']);openMenu(dots,it)};
  meta.appendChild(dots);d.appendChild(meta);return d}
 function showStreams(list){
- if(list)allStreams=list;
+ if(list){allStreams=list;ldKeep(list)}
  const q=$('q').value.trim().toLowerCase();
  const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
  if(sig===libSig)return;libSig=sig;

@@ -4,6 +4,8 @@
 
 - Windows app: no more console windows flashing up. The trading engine (KDF) runs in the background and ends with the app
 - On a computer the app starts maximised, the side menu stays open, and text, content and tiles are larger. Your own settings stay as they are, phones and tablets look the same as before
+- The load button on each video shows how far the download is and when it is done
+- If a source lacks a single piece, the download goes on with the rest instead of stopping there
 - Your videos are easier to find for others: the node only makes entries at nodes that everyone can reach, renews them every 6 hours, and can no longer be hidden for good by a single lost packet
 - After a change of internet address the node enters everything again at once
 - Finished downloads are reported to the bridge at once instead of after up to 5 minutes

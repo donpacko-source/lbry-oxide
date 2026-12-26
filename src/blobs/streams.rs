@@ -328,6 +328,11 @@ fn info_cached(name: &str, gen: u64) -> Option<Info> {
     Some(i)
 }
 
+/// Liegt das ganze Video hier? Ein angefangenes gilt nicht, sonst böte die Oberfläche es nicht mehr zum Laden an.
+pub fn whole(hash: &str) -> bool {
+    crate::network::Network::have(hash) && info_cached(hash, generation()).map_or(true, |i| i.complete())
+}
+
 fn scan() -> Vec<Info> {
     let gen = GENERATION.load(Ordering::Relaxed);
     // Bei aktivem Blob-Index: SD-Blobs kommen aus dem Index, der Blob-Ordner wird nicht aufgezählt.
@@ -566,6 +571,7 @@ pub fn delete_as(sd_hash: &str, why: &str) -> Result<(usize, u64), String> {
     let sd_hash = sd_hash.trim().to_ascii_lowercase();
     let sd = read_sd(&sd_hash).ok_or_else(|| "Stream nicht vorhanden".to_string())?;
     crate::network::cancel_stream(&sd_hash); // laufenden Download dieses Streams stoppen
+    crate::stats::job_drop(&sd_hash);
     let mut n = 0usize;
     let mut bytes = 0u64;
     let mut remove = |hash: &str| {

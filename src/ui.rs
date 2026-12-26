@@ -1434,7 +1434,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
         }
         ("GET", p) if p.starts_with("/api/claims?") => {
             let ids: Vec<String> = query_param(p, "ids").unwrap_or_default().split(',').map(|x| x.to_string()).collect();
-            let body = crate::hub::by_ids_cached(&ids, |a| crate::hub::answer_json(a, &|h| crate::network::Network::have(h))).unwrap_or_else(|e| crate::hub::error_json(&e));
+            let body = crate::hub::by_ids_cached(&ids, |a| crate::hub::answer_json(a, &crate::streams::whole)).unwrap_or_else(|e| crate::hub::error_json(&e));
             respond(&mut s, "200 OK", "application/json", &body)
         }
         ("GET", p) if p.starts_with("/api/resolve?") || p.starts_with("/api/search?") => {
@@ -1446,7 +1446,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let kind = query_param(p, "type").unwrap_or_default();
             let res = if is_search { crate::hub::search(&val, 10, &kind, &query_param(p, "order").unwrap_or_default()) } else { crate::hub::resolve(&val) };
             let body = match res {
-                Ok(a) => crate::hub::answer_json(&a, &|h| crate::network::Network::have(h)),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &body)
@@ -1456,7 +1456,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let days = g("days").parse::<u64>().unwrap_or(0);
             let offset = g("offset").parse::<u64>().unwrap_or(0);
             let body = match crate::hub::discover_kind(&g("kind"), &g("order"), &g("lang"), &g("tags"), days, offset) {
-                Ok(a) => crate::hub::answer_json(&a, &|h| crate::network::Network::have(h)),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &body)
@@ -1471,7 +1471,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let n = query_param(p, "n").and_then(|v| v.parse::<usize>().ok()).unwrap_or(12).clamp(1, 20);
             let stype = query_param(p, "type").unwrap_or_default();
             let body = match crate::hub::channel_page_t(&id, offset, n, &order, before, &stype) {
-                Ok(a) => crate::hub::answer_json(&a, &|h| crate::network::Network::have(h)),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &body)
@@ -2138,7 +2138,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
         ("GET", p) if p.starts_with("/api/channel/reposts?") => {
             let off = query_param(p, "offset").and_then(|v| v.parse().ok()).unwrap_or(0);
             let text = match crate::hub::channel_reposts(&query_param(p, "id").unwrap_or_default(), off) {
-                Ok(a) => crate::hub::answer_json(&a, &|h| crate::network::Network::have(h)),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &text)

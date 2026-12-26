@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -287,7 +288,7 @@ private fun Skeleton() {
 }
 
 @Composable
-fun Thumb(x: Item, modifier: Modifier, radius: Dp, small: Boolean) {
+fun Thumb(x: Item, modifier: Modifier, radius: Dp, small: Boolean, mark: Boolean = false) {
     val p = pal
     var got by remember(x.thumb) { mutableStateOf(false) }
     Box(
@@ -311,6 +312,14 @@ fun Thumb(x: Item, modifier: Modifier, radius: Dp, small: Boolean) {
         }
         if (x.fee) {
             T("kostet LBC", 11f, 700, Color.White, Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color(0xc7041014), CircleShape).padding(8.dp, 4.dp))
+        }
+        // Rasteransicht: Dort ist kein Platz für den Knopf
+        val load = if (mark) Loads.of[x.sd] else null
+        if (load != null && !load.bad) {
+            T(
+                if (load.end) "✓" else "${load.pct} %", 11f, 700, Color.White,
+                Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0xc7041014), CircleShape).padding(8.dp, 4.dp), raw = true,
+            )
         }
         val part = Resume.part(x.sd)
         if (part > 0f) {
@@ -340,13 +349,27 @@ private fun Act(s: String, icon: List<String>?, c: Color, small: Boolean, on: ()
     }
 }
 
+/** „Laden“, dann ein Ring mit Prozent, am Ende „Fertig“. */
+@Composable
+private fun LoadAct(x: Item, small: Boolean) {
+    val p = pal
+    val s = Loads.of[x.sd]
+    if (s == null) {
+        if (!x.local) Act("Laden", Icons.load, p.ac, small) { Store.load(x) }
+    } else if (s.bad) Act("Nochmal", Icons.again, p.ac, small) { Loads.go(x) }
+    else Row(Modifier.padding(if (small) 9.dp else 11.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (s.end) Ic(Icons.ok, 14.dp, p.ac, stroke = 2f) else LoadRing(s.pct, 14.dp, p.ac)
+        T(if (s.end) "Fertig" else "${s.pct} %", if (small) 12f else 12.5f, 400, p.ac, Modifier.padding(start = 6.dp).widthIn(min = 30.dp), raw = !s.end)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Acts(x: Item, small: Boolean) {
     val p = pal
     val ctx = LocalContext.current
     FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (x.sd.isNotEmpty() && !x.local) Act("Laden", Icons.load, p.ac, small) { Store.load(x) }
+        if (x.sd.isNotEmpty()) LoadAct(x, small)
         Act("Tip", null, p.mut, small) { Tip.open(x.name, x.claim, x.head) }
         Act("Teilen", null, p.mut, small) { share(ctx, x) }
         Act("Repost", Icons.repost, p.mut, small) { Store.more = x }
@@ -359,7 +382,7 @@ private fun sub(x: Item) = listOf(Fmt.ago(x.release), Fmt.size(x.size)).filter {
 fun VideoCard(x: Item, small: Boolean) {
     val p = pal
     Column {
-        Thumb(x, Modifier.fillMaxWidth(), 14.dp, small)
+        Thumb(x, Modifier.fillMaxWidth(), 14.dp, small, mark = small)
         Row(Modifier.padding(top = 9.dp)) {
             if (!small) {
                 LaunchedEffect(x.channelId) { Chans.want(x.channelId, x.channel) }

@@ -104,6 +104,8 @@ most 126 MB of memory on the seeder. It has not been tried with real disks yet.
 ![Home page with new videos](../assets/screenshots/en/start.webp)
 
 - **Plays while loading:** the video starts as soon as the first piece is there. If you jump, the node fetches the part you want to see first.
+- **Keep a video:** **Load** under a video fetches all of it to your node. The button shows how far it is, and **Done** at the end. If a part is missing
+  right now, **Try again** continues where it stopped.
 - **Home:** new videos from your subscriptions, **Discover** with trends, new items and topics, **Continue watching**. Shorts, articles, books, music,
   photos and software are under **Media**.
 - **A whole channel:** in the menu of a channel page, **Download all videos** fetches one video after the other, even with the page closed. Set the storage

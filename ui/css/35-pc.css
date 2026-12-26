@@ -36,3 +36,6 @@ html.ampc section[data-tab=settings]{max-width:1000px}
 html.ampc .pcbox{max-width:760px}html.ampc .rdbox{max-width:820px}
 html.ampc #fdsec .fdcb .fdvth{max-width:640px}
 }
+/* Niedrige Fenster (Laptop): Das offene Menü rückt zusammen, damit „Einstellungen“ ohne Scrollen zu sehen ist */
+@media(min-width:900px) and (max-height:900px){html.ampc.s1 #side .sl button{padding:6px 12px}html.ampc.s1 #side .sg{padding:10px 12px 2px}}
+@media(min-width:900px) and (max-height:800px){html.ampc.s1 #side .sl{gap:0}html.ampc.s1 #side .sl button{padding:4px 12px}html.ampc.s1 #side .sg{padding:7px 12px 1px}}

@@ -119,6 +119,7 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
   $('fill').style.width=Math.min(100,s.limit_bytes?100*s.used_bytes/s.limit_bytes:0)+'%'}
  $('set_vis').checked=!!s.visible;
  // Jobs
+ ldJobs(s.jobs||[]);
  const jb=$('jobs');jb.textContent='';
  (s.jobs||[]).filter(j=>j.running||j.state!=='fertig').forEach(j=>{const d=el('div','sm');d.appendChild(el('span','dot '+(j.running?'warn':j.state==='fertig'?'ok':'bad')));
   d.appendChild(el('span',null,j.hash.slice(0,12)+'… '+j.state));jb.appendChild(d)});

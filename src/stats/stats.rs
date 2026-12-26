@@ -29,6 +29,9 @@ struct Job {
     state: String,
     at: u64,
     running: bool,
+    /// So viele von `total` Stücken sind da. `total` 0: Die Beschreibung des Videos fehlt noch.
+    have: usize,
+    total: usize,
 }
 
 #[derive(Default)]
@@ -175,9 +178,11 @@ pub fn job_start(hash: &str) -> bool {
             return false;
         }
         i.jobs.retain(|j| j.hash != hash);
-        i.jobs.push(Job { hash: hash.to_string(), state: "gestartet".into(), at: now(), running: true });
+        i.jobs.push(Job { hash: hash.to_string(), state: "gestartet".into(), at: now(), running: true, have: 0, total: 0 });
+        // Nur beendete fallen heraus: Was noch lädt, soll die Oberfläche auch bei 30 Downloads zugleich zeigen
         while i.jobs.len() > 10 {
-            i.jobs.remove(0);
+            let Some(old) = i.jobs.iter().position(|j| !j.running) else { break };
+            i.jobs.remove(old);
         }
         true
     })
@@ -196,6 +201,29 @@ pub fn job_state(hash: &str, state: &str, running: bool) {
             j.running = running;
         }
     });
+}
+
+/// Wie weit ein Download ist, für den Knopf in der Oberfläche.
+pub fn job_part(hash: &str, have: usize, total: usize) {
+    with(|i| {
+        if let Some(j) = i.jobs.iter_mut().find(|j| j.hash == hash) {
+            (j.have, j.total) = (have, total);
+        }
+    });
+}
+
+/// Ein Stück mehr ist da.
+pub fn job_got(hash: &str) {
+    with(|i| {
+        if let Some(j) = i.jobs.iter_mut().find(|j| j.hash == hash) {
+            j.have = (j.have + 1).min(j.total);
+        }
+    });
+}
+
+/// Das Video wurde gelöscht.
+pub fn job_drop(hash: &str) {
+    with(|i| i.jobs.retain(|j| j.hash != hash));
 }
 
 pub fn json_str(s: &str) -> String {
@@ -259,10 +287,12 @@ pub fn snapshot_fields() -> String {
             .rev()
             .map(|j| {
                 format!(
-                    "{{\"hash\":{},\"state\":{},\"running\":{},\"ago\":{}}}",
+                    "{{\"hash\":{},\"state\":{},\"running\":{},\"have\":{},\"total\":{},\"ago\":{}}}",
                     json_str(&j.hash),
                     json_str(&j.state),
                     j.running,
+                    j.have,
+                    j.total,
                     t.saturating_sub(j.at)
                 )
             })
@@ -338,4 +368,27 @@ pub fn deliveries_recent() -> Vec<(String, u32, u64)> {
 
 pub fn deliveries_any() -> bool {
     DELIV.lock().map(|g| g.as_ref().map(|m| !m.is_empty()).unwrap_or(false)).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn downloads_zeigen_ihren_stand_und_laufende_bleiben_in_der_liste() {
+        let h = |i: usize| format!("{i:096x}");
+        let of = |hash: &str| with(|s| s.jobs.iter().find(|j| j.hash == hash).map(|j| (j.running, j.have, j.total)));
+        assert!((0..15).all(|i| job_start(&h(i))));
+        assert!(!job_start(&h(3)), "läuft schon");
+        assert!((0..15).all(|i| of(&h(i)) == Some((true, 0, 0))), "laufende fallen nicht heraus");
+        job_part(&h(0), 2, 4);
+        (0..5).for_each(|_| job_got(&h(0)));
+        assert_eq!(of(&h(0)), Some((true, 4, 4)));
+        job_state(&h(0), "fertig", false);
+        assert!(snapshot_fields().contains(&format!("{{\"hash\":\"{}\",\"state\":\"fertig\",\"running\":false,\"have\":4,\"total\":4,", h(0))));
+        assert!(job_start(&h(15)));
+        assert_eq!((of(&h(0)), of(&h(15))), (None, Some((true, 0, 0))), "zuerst gehen die beendeten");
+        (1..16).for_each(|i| job_drop(&h(i)));
+        assert!((0..16).all(|i| of(&h(i)).is_none()));
+    }
 }

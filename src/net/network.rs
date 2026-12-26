@@ -587,11 +587,9 @@ impl Network {
                 }
                 Self::save_blob(limit_gb, hash, &buf)
             }
-            PeerMsg::Available(_)
-            | PeerMsg::Hello
-            | PeerMsg::Other
-            | PeerMsg::RequestBlob(_)
-            | PeerMsg::RequestBlobs(_) => Err(format!("keine blob-antwort fuer {}", hash)),
+            // So sagt das lbry-sdk, dass es den Blob nicht hat: eine leere Liste, sonst nichts
+            PeerMsg::Other => Err(format!("miss {hash}: hat der Peer nicht")),
+            PeerMsg::Available(_) | PeerMsg::Hello | PeerMsg::RequestBlob(_) | PeerMsg::RequestBlobs(_) => Err(format!("keine blob-antwort fuer {}", hash)),
         }
     }
 
@@ -814,12 +812,22 @@ impl Network {
             order.insert(1, last);
         }
         // Testmodus direct_first: zuerst direkt bei den gemeldeten Seedern holen, den Rest die üblichen Wege
+        crate::stats::job_part(&sd_hash, 0, order.len());
         crate::bridge_iroh::direct_first_pass(&sd_hash, &order, limit);
         let next = std::sync::atomic::AtomicUsize::new(0);
         let retry: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
         // Blobs in Videoreihenfolge und bereits vergebene Blobs (für das Anspringen der Abspielposition)
         let by_pos: Vec<String> = want.iter().filter(|h| **h != sd_hash).cloned().collect();
         let claimed: std::sync::Mutex<std::collections::HashSet<String>> = std::sync::Mutex::new(std::collections::HashSet::new());
+        // Was schon da ist, für die Anzeige. Im Endspiel laden zwei dasselbe Stück, gezählt wird es einmal
+        let landed: std::collections::HashSet<String> = by_pos.iter().filter(|h| Self::have(h)).cloned().collect();
+        crate::stats::job_part(&sd_hash, landed.len(), by_pos.len());
+        let landed = std::sync::Mutex::new(landed);
+        let count = |h: &str| {
+            if landed.lock().map(|mut l| l.insert(h.to_string())).unwrap_or(false) {
+                crate::stats::job_got(&sd_hash);
+            }
+        };
         // Gerade unterwegs: seit wann, und wie oft schon zusätzlich angefragt
         let flying: std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, u8)>> = std::sync::Mutex::new(std::collections::HashMap::new());
         // Wenige Peers: mehrere Verbindungen je Peer, sonst holt jeder Peer die Blobs nur einzeln nacheinander
@@ -842,6 +850,7 @@ impl Network {
                 let by_pos = &by_pos;
                 let claimed = &claimed;
                 let flying = &flying;
+                let count = &count;
                 let (gate, conn) = (&gate, &conn);
                 s.spawn(move || {
                     let kept = {
@@ -860,6 +869,8 @@ impl Network {
                     // Verbunden wird sofort, bestellt erst, wenn das erste Stück da ist
                     let mut lead = gate.lead(&peer);
                     let mut extra = if lead { None } else { gate.wait(&peer) };
+                    // Was dieser Peer nicht hat, und wie oft er zuletzt in Folge passen musste
+                    let (mut lacks, mut misses) = (std::collections::HashSet::new(), 0);
                     loop {
                         if cancel_asked(&sd_h) {
                             break; // Stream wurde gelöscht: nicht weiter laden
@@ -869,7 +880,7 @@ impl Network {
                             info!("erstes Stück zusätzlich {} @ {}", h, peer);
                             h
                         } else {
-                            let r = retry.lock().ok().and_then(|mut q| q.pop());
+                            let r = retry.lock().ok().and_then(|mut q| q.iter().rposition(|h| !lacks.contains(h)).map(|i| q.remove(i)));
                             match r {
                                 Some(h) => h,
                                 None => match Network::playhead_pick(&sd_h, by_pos, claimed) {
@@ -910,6 +921,7 @@ impl Network {
                             }
                         };
                         if Network::have(&hash) {
+                            count(&hash);
                             continue;
                         }
                         let num = nums.get(hash.trim()).copied().unwrap_or(-1);
@@ -940,6 +952,8 @@ impl Network {
                             Ok(()) => {
                                 let bytes = fs::metadata(crate::shelf::path(&hash)).map(|m| m.len()).unwrap_or(0);
                                 crate::blobtrack::end(&hash, &sd_h, num, &peer, None, bytes, ms);
+                                count(&hash);
+                                misses = 0;
                             }
                             Err(e) => {
                                 crate::blobtrack::end(&hash, &sd_h, num, &peer, Some(&e), 0, ms);
@@ -949,10 +963,15 @@ impl Network {
                                         f.remove(&hash);
                                     }
                                     if let Ok(mut q) = retry.lock() {
-                                        q.push(hash);
+                                        q.push(hash.clone());
                                     }
                                 }
-                                break;
+                                // Fehlt ihm nur dieses Stück, geht es mit den nächsten weiter. Nach dreien in Folge hat er wohl auch den Rest nicht
+                                misses += 1;
+                                if misses >= 3 || crate::blobtrack::classify(&e) != "missing" {
+                                    break;
+                                }
+                                lacks.insert(hash);
                             }
                         }
                     }
@@ -968,6 +987,9 @@ impl Network {
             if !Self::have(&h) {
                 info!("nachfassen {}", h);
                 let _ = self.fetch_blob(&peers, &h);
+            }
+            if Self::have(&h) {
+                count(&h);
             }
         }
         if !Self::have(&sd_hash) {

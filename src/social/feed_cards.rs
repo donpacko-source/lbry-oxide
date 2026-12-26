@@ -242,7 +242,7 @@ pub fn json(lang: &str) -> String {
         // auch Karten aus dem Speicher: ein eben gesperrter Kanal verschwindet sofort
         .filter(|c| !c.r.info.channel_id.as_deref().map(|x| crate::modlist::is_blocked(&x.to_ascii_lowercase())).unwrap_or(false))
         .map(|c| {
-            let local = c.r.info.sd_hash.len() == 96 && crate::network::Network::have(&c.r.info.sd_hash);
+            let local = c.r.info.sd_hash.len() == 96 && crate::streams::whole(&c.r.info.sd_hash);
             format!("{{\"why\":\"{}\",\"ts\":{},\"add\":{},\"sum\":{},\"item\":{}}}", c.why, c.ts, c.add, c.r.meta.support_amount, crate::hub::item_json(&c.r, local))
         })
         .collect();

@@ -15,6 +15,7 @@ js+ js/08-kern/03b-nachladen.js
 js+ js/08-kern/04-status-kopf.js
 js+ js/08-kern/05-bibliothek.js
 js+ js/08-kern/06-bibliothek-kopf-reiter-uebersicht.js
+js+ js/08-kern/06b-laden-anzeige.js
 js+ js/08-kern/07-livestream-von-odysee-aus.js
 js+ js/08-kern/08-entdecken-feed-ohne-abos.js
 js+ js/08-kern/09-pc-bereich-software-dateien.js

@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 PKG = "org.lbryoxide.app"
 PORT = "5780"
 # Der Prüflauf ist auf zwei Rechner verteilt (siehe android.yml). NUR: solange an etwas gebaut wird, nur diesen Teil prüfen
-TEILE = {"eins": ("wallet", "handel", "bild", "software"), "zwei": ("bereiche", "studio", "kdf"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
+TEILE = {"eins": ("wallet", "handel", "bild", "software"), "zwei": ("bereiche", "studio", "kdf", "laden"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
 KURZ = dict()
 NUR = KURZ.get(os.environ.get("TEIL", "eins"), "")
 if KURZ and not NUR:
@@ -1165,6 +1165,43 @@ def meldungen(was):
     return l
 
 
+def laden():
+    """Laden-Knopf der Startseite: Prozent, dann „Done“, und „Try again“ mit Grund, wenn ein Stück fehlt."""
+    sd = lambda i: "a%d" % i * 48
+    v = lambda i, t: dict(kind="stream", claim_id="c%d" % i * 20, name="v%d" % i, title=t, url="lbry://@garten#d/v%d" % i, channel_id="d1" * 20, sd_hash=sd(i), size=222822400, duration=900, media_type="video/mp4",
+                          file_name="v.mp4", local=False, release_time=int(time.time()) - 5000, amount=100000, effective_amount=100000, thumbnail="", description="", tags=[])
+    st = api("/api/status")
+    job = lambda i, state, run, have=0, total=0: st.update(jobs=[dict(hash=sd(i), state=state, running=run, have=have, total=total, ago=0)])
+    st["jobs"] = []
+    MELD.update({"/api/discover": dict(ok=True, total=2, offset=0, items=[v(1, "Garten im Winter"), v(2, "Werkstatt am Abend")]), "/api/status": st, "/api/get/" + sd(1): dict(ok=True), "/api/get/" + sd(2): dict(ok=True)})
+    falsch(("/api/nichts",))
+    neu(20)
+    da = lambda w: [t for t in texts() if re.fullmatch(w, t)]
+    print("LADEN vorher", da("Load"))
+    job(1, "gestartet", True)
+    direkt("Load", 2) and da("The video is loaded.*") and direkt("Load", 2)
+    print("LADEN gestartet (erwartet 0 %)", da(r"\d+ %"))
+    job(1, "3 Peers gefunden, lade", True, 45, 106)
+    time.sleep(4)
+    shot("y1_laeuft")
+    print("LADEN läuft (erwartet 42 %)", da(r"\d+ %"))
+    job(1, "fertig", False, 106, 106)
+    time.sleep(3)
+    shot("y2_fertig")
+    print("LADEN fertig (erwartet Done)", da("Done"))
+    roll("Werkstatt am Abend")
+    adb("shell", "input", "swipe", "1040", "1700", "1040", "1300", "400")
+    time.sleep(1.5)
+    job(2, "gestartet", True)
+    direkt("Load", 2) and da("The video is loaded.*") and direkt("Load", 1)
+    job(2, "unvollständig: 29 von 30 Blobs", False, 29, 30)
+    time.sleep(2.5)
+    shot("y3_nochmal")
+    print("LADEN mit Lücke (erwartet Try again und den Grund)", da("Try again|Part of the video.*"))
+    MELD.clear()
+    falsch(())
+
+
 def melden():
     """Benachrichtigungen: nur wenn die App nicht zu sehen ist, von allen Arten, und ein Tipp führt an die richtige Stelle."""
     adb("root")
@@ -2026,7 +2063,7 @@ try:
         bereiche()
     if "studio" in MEINE:
         studio()
-    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden"):
+    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden"):
         if k in MEINE:
             globals()[k]()
     adb("shell", "input", "keyevent", "4")

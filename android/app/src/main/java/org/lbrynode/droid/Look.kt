@@ -221,6 +221,7 @@ object Icons {
     val add = listOf("M4 6h11M4 11h7M4 16h7", "M17 12v8M13 16h8")
     val up = listOf("M12 16V4", "M7 9l5-5 5 5", "M5 16h14a1.500 1.500 0 0 1 1.500 1.500v1a1.500 1.500 0 0 1-1.500 1.500h-14a1.500 1.500 0 0 1-1.500-1.500v-1a1.500 1.500 0 0 1 1.500-1.500z")
     val ok = listOf("M5 12.500l4.500 4.500L19 7.500")
+    val again = listOf("M20 11.5a8 8 0 1 0 -2.4 6.2", "M20 5.5v6h-6")
     val out = listOf("M12 3v12", "M7 8l5-5 5 5", "M5 13v7h14v-7")
     val msg = listOf("M4 5h16v11H9l-5 4z")
     val lines = listOf("M4 6h16M4 12h16M4 18h10")

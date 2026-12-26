@@ -108,6 +108,8 @@ erreichbar.
 
 - **Abspielen beim Laden:** Das Video startet, sobald das erste Stück da ist. Springst du, holt der Node zuerst die Stelle, die du
   sehen willst.
+- **Behalten:** **Laden** unter einem Video holt es ganz auf deinen Node. Der Knopf zeigt, wie weit es ist, und am Ende **Fertig**. Fehlt gerade ein
+  Teil, macht **Nochmal** an derselben Stelle weiter.
 - **Start:** neue Videos deiner Abos, **Entdecken** mit Trends, Neuem und Themen, **Weiterschauen**. Dazu Shorts, Artikel, Bücher, Musik,
   Fotos und Software unter **Medien**.
 - **Ganzen Kanal laden:** Im Menü einer Kanalseite holt **Alle Videos laden** ein Video nach dem anderen, auch bei geschlossener Seite.

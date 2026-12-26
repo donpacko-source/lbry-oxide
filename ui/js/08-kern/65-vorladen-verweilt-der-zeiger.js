@@ -11,7 +11,7 @@
   try{const have=(allStreams||[]).find(s=>s.sd===sd);if(have&&have.complete)return false}catch(e){}
   const now=Date.now();while(stamps.length&&now-stamps[0]>3600000)stamps.shift();
   return stamps.length<6};
- const go=d=>{if(!ok(d))return;const sd=d.dataset.sd;done.add(sd);stamps.push(Date.now());try{metaPush([sd])}catch(e){}fetch('/api/get/'+sd,{method:'POST'}).catch(()=>{})};
+ const go=d=>{if(!ok(d))return;const sd=d.dataset.sd;done.add(sd);stamps.push(Date.now());ldQuiet.add(sd);try{metaPush([sd])}catch(e){}fetch('/api/get/'+sd,{method:'POST'}).catch(()=>{})};
  const arm=(e,ms)=>{const d=e.target&&e.target.closest?e.target.closest('.vc[data-sd]'):null;if(!d||d===cur)return;disarm();cur=d;timer=setTimeout(()=>{timer=0;go(d)},ms)};
  const disarm=()=>{clearTimeout(timer);timer=0;cur=null};
  document.addEventListener('pointerover',e=>{if(e.pointerType==='mouse')arm(e,500)},{passive:true});

@@ -11,6 +11,7 @@ function wr(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
 function mark(h){const o=rd();o[h]=Date.now();wr(o)}
 function unmark(h){const o=rd();if(o[h]){delete o[h];wr(o)}}
 function marked(h){return !!rd()[h]}
+window.tmpPlay=marked;
 function btn(){const b=document.getElementById('pkeep');if(b)b.style.display=(cur&&marked(cur))?'':'none'}
 async function purge(h,beacon){
  if(!ok(h)||busy[h])return;

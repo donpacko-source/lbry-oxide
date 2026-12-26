@@ -131,15 +131,8 @@ object Store {
     }
 
     private fun fetch(x: Item) {
-        Lib.know(x)
-        scope.launch {
-            try {
-                val j = Api.post("/api/get/" + x.sd)
-                say(if (j.optBoolean("ok")) x.head + " " + tr("wird geladen.") else j.optString("error", "Fehler"))
-            } catch (e: Exception) {
-                say("Node nicht erreichbar")
-            }
-        }
+        say(x.head + " " + tr("wird geladen."))
+        Loads.go(x)
     }
 }
 
