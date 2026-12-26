@@ -19,7 +19,7 @@ async function ldPaint(){const s=cur;if(!s)return;const t=s.traffic||{},r=s.reac
   h+=ldKV('Status',{ok:'Auffindbar',fehlt:'Nicht auffindbar',aus:'Sichtbarkeit aus',keine_sd:'Nichts anzubieten',bruecke:'Über die Brücke',suche:'Sucht eine Brücke',zu:'Nicht erreichbar'}[st]||'Prüfung läuft');
   h+=ldKV('TCP-Port',String(s.tcp_port||'?'));
   if(r.ago!=null&&r.ago>=0)h+=ldKV('Zuletzt geprüft',ago(r.ago));
-  if(t.last_delivery_ago>=0)h+=ldKV('Letzte Verbindung von außen',ago(t.last_delivery_ago));
+  if(t.last_delivery_ago>=0)h+=ldKV('Letzter Abruf',ago(t.last_delivery_ago));
   if(r.detail)h+='<div style="margin-top:4px">'+String(r.detail).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'})[c])+'</div>';
   if(st==='fehlt')h+='<div class="hint bad">'+(t.last_delivery_ago>=0&&t.last_delivery_ago<86400?'Dein Port ist offen, von außen kam vor Kurzem jemand durch.':'Prüfe, ob der Port in der Firewall und im Router offen ist (TCP und UDP).')+'</div><div class="hint">Zurzeit zeigen andere Nodes deine Einträge nicht her, deshalb findet man dich schwer. Dein Node trägt sie laufend neu ein.</div>';
   else if(st==='aus')h+='<div class="hint">Du bist unsichtbar. Du kannst Inhalte holen, aber andere können dich nicht finden. Einstellbar unter Einstellungen.</div>';
@@ -30,13 +30,13 @@ async function ldPaint(){const s=cur;if(!s)return;const t=s.traffic||{},r=s.reac
   else if(st!=='ok'&&st!=='prueft')h+='<div class="hint">Die Prüfung startet, sobald dein Node zum ersten Mal etwas angekündigt hat. Das dauert meist wenige Minuten.</div>';
   $('ld2').innerHTML=h}
  // 3 Abrufe
- {let h='';const hrs=t.hours||[];const day=hrs.reduce((a,x)=>a+(x[0]||0),0),dayb=hrs.reduce((a,x)=>a+(x[1]||0),0);
-  h+=ldKV('Ausgeliefert insgesamt',nf(t.blobs||0)+' Blobs · '+fmt(t.bytes||0));
-  h+=ldKV('Letzte 24 h',nf(day)+' Blobs · '+fmt(dayb));
-  h+=ldKV('Verschiedene Peers',nf(t.peers||0));
+ {let h='';const hrs=t.hours||[],dy=t.day;
+  h+=ldKV('Letzte 24 h',nf(dy.blobs)+' Blobs · '+fmt(dy.bytes));
+  h+=ldKV('Verbindungen mit Anfrage',nf(dy.peers));
+  h+=ldKV('Ausgeliefert insgesamt',nf(dy.all_blobs)+' Blobs · '+fmt(dy.all_bytes));
   if(t.last_delivery_ago>=0)h+=ldKV('Letzter Abruf',ago(t.last_delivery_ago));
   if(hrs.length>1)h+=ldBars(hrs);
-  if(!t.blobs)h+='<div class="hint">Noch nichts ausgeliefert. Mögliche Gründe: Node ist neu, die Blobs sind noch nicht angekündigt (dauert Stunden), oder dein Speicher enthält nichts, das gerade jemand sucht.'+(t.scanner?' Es gab '+nf(t.scanner)+' Verbindungen ohne Anfrage (Scanner/Tests).':'')+'</div>';
+  if(!dy.all_blobs)h+='<div class="hint">Noch nichts ausgeliefert. Mögliche Gründe: Node ist neu, die Blobs sind noch nicht angekündigt (dauert Stunden), oder dein Speicher enthält nichts, das gerade jemand sucht.'+(dy.scanner?' Es gab '+nf(dy.scanner)+' Verbindungen ohne Anfrage (Scanner/Tests).':'')+'</div>';
   else if(!(t.last_delivery_ago>=0&&t.last_delivery_ago<3600))h+='<div class="hint">Seit über einer Stunde kein Abruf. Bei wenig Inhalt ist das normal, mehr Blobs im Speicher erhöhen die Chance.</div>';
   $('ld3').innerHTML=h}
 }

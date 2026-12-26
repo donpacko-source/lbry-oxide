@@ -259,7 +259,7 @@ html.lo [data-go=subs],html.lo [data-go=kanal],html.lo [data-go=upload],html.lo 
 #pubfrm{margin-top:8px}#pubfv{width:100%;max-height:260px;background:#000;border-radius:10px}#pubfs{width:100%}
 .pubrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:420px){.pubrow{grid-template-columns:1fr}}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px 4px;border-top:1px solid var(--bd)}th{color:var(--mut);font-weight:500;border-top:0}
-.tag{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--soft);border:1px solid var(--bd)}.tag.p{background:var(--grad);color:#041014;border:0;font-weight:700}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--soft);border:1px solid var(--bd)}.tag.p{background:var(--grad);color:#041014;border:0;font-weight:700}html[data-theme=light] .tag.p{color:#fff}.tag.o{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 45%,transparent);white-space:nowrap}
 /* untere Tab-Leiste */
 .brtb{background:transparent;color:var(--mut);border:0;box-shadow:none;border-bottom:3px solid transparent;border-radius:0;padding:10px 14px;min-height:44px;font-size:14px;font-weight:600;margin-bottom:-1px}.brtb.on{color:var(--fg);border-bottom-color:var(--ac)}.brtb:hover{filter:none;color:var(--fg)}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(9,14,19,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--bd);justify-content:center}
@@ -1580,7 +1580,7 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 <section data-tab="node">
 <div class="card ncard" id="ncard">
 <div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><span id="n_pill" class="npill"></span></div>
-<div class="nstats"><div><b id="nw_c">–</b><span>Kontakte</span></div><div><b id="nw_p">–</b><span>Peers</span></div><div><b id="n_blobs">–</b><span>Blobs</span></div><div><b id="n_used">–</b><span>belegt</span></div></div>
+<div class="nstats"><div><b id="nw_c">–</b><span>Kontakte</span></div><div><b id="nw_p">–</b><span>Anfragen</span></div><div><b id="n_blobs">–</b><span>Blobs</span></div><div><b id="n_used">–</b><span>belegt</span></div></div>
 <div id="node_off" class="sm" hidden style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)"><b>Node ist aus.</b> Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar.</div>
 <div class="nr" id="nr_node"><span><i class="nd" id="nd_node"></i><b>Node</b><small id="ns_node">alles an oder aus</small></span><b><button id="node_sw" type="button" role="switch" aria-checked="true" class="alt" style="min-width:64px">…</button></b></div>
 <div class="nsec">Dienste</div>
@@ -1595,7 +1595,7 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 <details class="ndet" id="nsys"><summary>Systemanalyse: was dieses Gerät kann</summary><div id="nsys_b" class="sm mut" style="margin-top:6px;line-height:1.55">lade …</div></details>
 <details class="ndet" id="nlim" hidden><summary>Grenzen dieses Geräts (automatisch)</summary><div id="nlim_b" class="sm mut" style="margin-top:6px;line-height:1.6">lade …</div></details>
 <details class="ndet" id="nvh" hidden><summary>Verlauf: Tage, Wochen, Monate, Jahre</summary><div id="nvh_b" class="sm mut" style="margin-top:6px">lade …</div></details>
-<details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th>Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div></details>
+<details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th translate="no">Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div><div class="sm mut" style="margin-top:8px;line-height:1.55">Scanner klopfen im ganzen Internet Ports ab und laden nie etwas. LBRY Oxide ist ein anderer Node, der sich bei dir den Einstieg in den Feed holt oder den Zensus liest. „nicht da“: Jemand wollte etwas, das du nicht hast. „abgebrochen“: Er hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war. Die Liste beginnt bei jedem Neustart von vorn.</div></details>
 <div class="nsec">System</div>
 <div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
 <div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>
@@ -2292,20 +2292,22 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  else if(r.state==='keine_sd')light(2,'warn','Noch nichts anzubieten',r.detail);
  else light(2,'warn','Erreichbarkeit wird geprüft',r.detail||'Test läuft nach der ersten Ankündigung');
  // 3 Abrufe
- const t=s.traffic;
- if(t.last_delivery_ago>=0&&t.last_delivery_ago<86400)light(3,'ok','Abrufe von außen',t.blobs+' Blobs ausgeliefert, letzter '+ago(t.last_delivery_ago));
- else if(t.blobs>0)light(3,'warn','Abrufe von außen',t.blobs+' Blobs ausgeliefert, letzter '+ago(t.last_delivery_ago));
- else light(3,'warn','Abrufe von außen','noch kein Blob ausgeliefert ('+t.scanner+' Verbindungen ohne Anfrage)');
+ const t=s.traffic,dy=t.day; // day: die letzten 24 Stunden, auch über einen Neustart hinweg
+ if(dy.blobs>0)light(3,'ok','Abrufe von außen',nf(dy.blobs)+' Blobs in 24 Std, letzter '+ago(t.last_delivery_ago));
+ else if(t.last_delivery_ago>=0)light(3,'warn','Abrufe von außen','In 24 Std kein Blob geholt, letzter '+ago(t.last_delivery_ago));
+ else light(3,'warn','Abrufe von außen','noch kein Blob ausgeliefert ('+dy.scanner+' Verbindungen ohne Anfrage)');
  // Verkehr
- $('t_blobs').textContent=t.blobs;$('t_bytes').textContent=fmt(t.bytes);$('t_peers').textContent=t.peers;
- $('t_scan').textContent=t.scanner;$('t_miss').textContent=t.missed;
+ $('t_blobs').textContent=nf(dy.blobs);$('t_bytes').textContent=fmt(dy.bytes);$('t_peers').textContent=dy.peers;
+ $('t_scan').textContent=dy.scanner;$('t_miss').textContent=dy.missed;
  const ch=$('chart');ch.textContent='';const mx=Math.max(1,...t.hours.map(h=>h[0]));
  t.hours.forEach((h,i)=>{const b=el('i',h[0]?'':'z');b.style.height=Math.max(3,Math.round(60*h[0]/mx))+'px';b.title=(24-i-1)+' h zurück: '+h[0]+' Blobs, '+fmt(h[1]);ch.appendChild(b)});
  const pl=$('plist');pl.textContent='';
  if(!t.peer_list.length){const tr=el('tr');const td=el('td','mut','noch keine Verbindungen');td.colSpan=5;tr.appendChild(td);pl.appendChild(tr)}
  t.peer_list.forEach(p=>{const tr=el('tr');tr.appendChild(el('td',null,p.ip));
-  const tg=el('td');tg.appendChild(el('span','tag'+(p.role==='peer'?' p':''),p.role==='peer'?'Peer':'Scanner'));tr.appendChild(tg);
-  tr.appendChild(el('td',null,p.blobs));tr.appendChild(el('td',null,fmt(p.bytes)));tr.appendChild(el('td',null,ago(p.ago)));pl.appendChild(tr)});
+  const tg=el('td'),tn=el('span','tag'+(p.oxide?' o':p.role==='peer'?' p':''),p.oxide?'LBRY Oxide':p.role==='peer'?'Peer':'Scanner');tn.translate=false;tg.appendChild(tn);tr.appendChild(tg);
+  if(p.blobs){tr.appendChild(el('td',null,nf(p.blobs)));tr.appendChild(el('td',null,fmt(p.bytes)))}
+  else{/*Nichts geholt: sagen, warum*/const w=el('td','mut',p.cut?'abgebrochen':p.missed?'nicht da':p.role==='peer'?'nur gefragt':p.oxide==='feed'?'Feed-Einstieg':p.oxide?'Zensus':'–');w.colSpan=2;tr.appendChild(w)}
+  tr.appendChild(el('td',null,ago(p.ago)));pl.appendChild(tr)});
  // Ankündigung
  const a=s.announce;
  $('a_total').textContent=a.ok_total;
@@ -2313,7 +2315,7 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  $('a_last').textContent=a.ago<0?'noch keiner':a.last_ok+' von '+a.last_batch+' ('+ago(a.ago)+')';
  // Speicher
  {const dp=(id,cls)=>{const e=$(id);if(e)e.className='nd '+cls};const rf=s.reflector||{};
-  $('nw_c').textContent=s.dht_contacts;$('nw_p').textContent=t.peers;$('n_blobs').textContent=s.blobs.toLocaleString(LOC);$('n_used').textContent=fmt(s.used_bytes);
+  $('nw_c').textContent=s.dht_contacts;$('nw_p').textContent=dy.peers;$('n_blobs').textContent=s.blobs.toLocaleString(LOC);$('n_used').textContent=fmt(s.used_bytes);
   $('n_state').textContent=s.dht_running?'Läuft':'DHT aus';$('n_sub').textContent='seit '+fmtUp(s.uptime);
   const on=s.dht_running&&(r.state==='ok'||r.state==='bruecke'||r.state==='handy');$('n_pill').textContent=on?'● online':s.dht_running?'● eingeschränkt':'● aus';$('n_pill').className='npill '+(on?'ok':s.dht_running?'warn':'bad');
   dp('nd_dht',s.dht_running?'ok':'bad');$('nv_dht').textContent=s.dht_running?(s.dht_contacts>=5?'verbunden':s.dht_contacts>0?'schwach':'keine Kontakte'):'aus';
@@ -6343,7 +6345,7 @@ async function ldPaint(){const s=cur;if(!s)return;const t=s.traffic||{},r=s.reac
   h+=ldKV('Status',{ok:'Auffindbar',fehlt:'Nicht auffindbar',aus:'Sichtbarkeit aus',keine_sd:'Nichts anzubieten',bruecke:'Über die Brücke',suche:'Sucht eine Brücke',zu:'Nicht erreichbar'}[st]||'Prüfung läuft');
   h+=ldKV('TCP-Port',String(s.tcp_port||'?'));
   if(r.ago!=null&&r.ago>=0)h+=ldKV('Zuletzt geprüft',ago(r.ago));
-  if(t.last_delivery_ago>=0)h+=ldKV('Letzte Verbindung von außen',ago(t.last_delivery_ago));
+  if(t.last_delivery_ago>=0)h+=ldKV('Letzter Abruf',ago(t.last_delivery_ago));
   if(r.detail)h+='<div style="margin-top:4px">'+String(r.detail).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'})[c])+'</div>';
   if(st==='fehlt')h+='<div class="hint bad">'+(t.last_delivery_ago>=0&&t.last_delivery_ago<86400?'Dein Port ist offen, von außen kam vor Kurzem jemand durch.':'Prüfe, ob der Port in der Firewall und im Router offen ist (TCP und UDP).')+'</div><div class="hint">Zurzeit zeigen andere Nodes deine Einträge nicht her, deshalb findet man dich schwer. Dein Node trägt sie laufend neu ein.</div>';
   else if(st==='aus')h+='<div class="hint">Du bist unsichtbar. Du kannst Inhalte holen, aber andere können dich nicht finden. Einstellbar unter Einstellungen.</div>';
@@ -6354,13 +6356,13 @@ async function ldPaint(){const s=cur;if(!s)return;const t=s.traffic||{},r=s.reac
   else if(st!=='ok'&&st!=='prueft')h+='<div class="hint">Die Prüfung startet, sobald dein Node zum ersten Mal etwas angekündigt hat. Das dauert meist wenige Minuten.</div>';
   $('ld2').innerHTML=h}
  // 3 Abrufe
- {let h='';const hrs=t.hours||[];const day=hrs.reduce((a,x)=>a+(x[0]||0),0),dayb=hrs.reduce((a,x)=>a+(x[1]||0),0);
-  h+=ldKV('Ausgeliefert insgesamt',nf(t.blobs||0)+' Blobs · '+fmt(t.bytes||0));
-  h+=ldKV('Letzte 24 h',nf(day)+' Blobs · '+fmt(dayb));
-  h+=ldKV('Verschiedene Peers',nf(t.peers||0));
+ {let h='';const hrs=t.hours||[],dy=t.day;
+  h+=ldKV('Letzte 24 h',nf(dy.blobs)+' Blobs · '+fmt(dy.bytes));
+  h+=ldKV('Verbindungen mit Anfrage',nf(dy.peers));
+  h+=ldKV('Ausgeliefert insgesamt',nf(dy.all_blobs)+' Blobs · '+fmt(dy.all_bytes));
   if(t.last_delivery_ago>=0)h+=ldKV('Letzter Abruf',ago(t.last_delivery_ago));
   if(hrs.length>1)h+=ldBars(hrs);
-  if(!t.blobs)h+='<div class="hint">Noch nichts ausgeliefert. Mögliche Gründe: Node ist neu, die Blobs sind noch nicht angekündigt (dauert Stunden), oder dein Speicher enthält nichts, das gerade jemand sucht.'+(t.scanner?' Es gab '+nf(t.scanner)+' Verbindungen ohne Anfrage (Scanner/Tests).':'')+'</div>';
+  if(!dy.all_blobs)h+='<div class="hint">Noch nichts ausgeliefert. Mögliche Gründe: Node ist neu, die Blobs sind noch nicht angekündigt (dauert Stunden), oder dein Speicher enthält nichts, das gerade jemand sucht.'+(dy.scanner?' Es gab '+nf(dy.scanner)+' Verbindungen ohne Anfrage (Scanner/Tests).':'')+'</div>';
   else if(!(t.last_delivery_ago>=0&&t.last_delivery_ago<3600))h+='<div class="hint">Seit über einer Stunde kein Abruf. Bei wenig Inhalt ist das normal, mehr Blobs im Speicher erhöhen die Chance.</div>';
   $('ld3').innerHTML=h}
 }

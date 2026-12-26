@@ -6,6 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::blobex::{self, PeerMsg};
+use crate::stats::Who;
 
 static USED_CACHE: std::sync::Mutex<Option<(std::time::Instant, usize, u64)>> = std::sync::Mutex::new(None);
 
@@ -507,7 +508,12 @@ impl Network {
             let _ = stream.flush();
             return Ok(0);
         }
-        if let Some(n) = Self::send_ours(stream, hash.trim())? {
+        let sent = Self::send_ours(stream, hash.trim()).inspect_err(|e| {
+            if !e.starts_with(crate::deliver::DAMAGED) {
+                crate::stats::blob_cut(peer);
+            }
+        })?;
+        if let Some(n) = sent {
             let _ = stream.flush();
             info!("Blob gesendet: {} ({} B) an {}", hash, n, peer);
             crate::onramp_cache::touch(hash);
@@ -517,7 +523,7 @@ impl Network {
             crate::viewcount::sent(hash);
             return Ok(n);
         } else {
-            crate::stats::blob_missed();
+            crate::stats::blob_missed(peer);
             let raw = blobex::encode_miss(hash)?;
             stream.write_all(&raw).map_err(|e| format!("{e} [Blob {}.. nicht vorhanden]", &hash[..hash.len().min(12)]))?;
             let _ = stream.flush();
@@ -1227,10 +1233,10 @@ const MAX_IDLE_TIMEOUTS: u32 = 4;
 
 fn peer_session(mut stream: TcpStream, peer: &str) {
     let start = std::time::Instant::now();
-    let mut valid = false;
-    let mut sum = SessionSum::default();
-    peer_loop(&mut stream, peer, &mut valid, &mut sum);
-    crate::stats::session_close(valid);
+    let mut sum = SessionSum { who: Who::Scanner, blobs: 0, bytes: 0, reason: "" };
+    peer_loop(&mut stream, peer, &mut sum);
+    let own = sum.blobs == 0 && crate::dht::own_ips().iter().any(|a| a.to_string() == ip_of(peer));
+    crate::stats::session_close(if own { Who::Own } else { sum.who });
     info!(
         "Sitzung {} Ende: {} nach {:.1} s, {} Blobs, {} B gesendet",
         peer,
@@ -1241,14 +1247,29 @@ fn peer_session(mut stream: TcpStream, peer: &str) {
     );
 }
 
-#[derive(Default)]
 struct SessionSum {
+    who: Who,
     blobs: u32,
     bytes: u64,
     reason: &'static str,
 }
 
-fn peer_loop(stream: &mut TcpStream, peer: &str, valid: &mut bool, sum: &mut SessionSum) {
+/// Fragen, die nur andere LBRY Oxide stellen: nach dem Einstieg in den Feed und nach dem Zensus-Bericht.
+fn oxide_question(hash: &str) -> Option<&'static str> {
+    match hash.trim() {
+        h if h == crate::feed_meet::pseudo_hash() => Some("feed"),
+        h if h == crate::census::pseudo_hash() => Some("census"),
+        _ => None,
+    }
+}
+
+fn peer_loop(stream: &mut TcpStream, peer: &str, sum: &mut SessionSum) {
+    let asks_video = |sum: &mut SessionSum| {
+        if sum.who != Who::Peer {
+            sum.who = Who::Peer;
+            crate::stats::session_valid(peer);
+        }
+    };
     let ip = ip_of(peer);
     let mut idle = 0u32;
     loop {
@@ -1258,9 +1279,14 @@ fn peer_loop(stream: &mut TcpStream, peer: &str, valid: &mut bool, sum: &mut Ses
         }
         match res {
             Ok(PeerMsg::RequestBlob(hash)) => {
-                if !*valid {
-                    *valid = true;
-                    crate::stats::session_valid(peer);
+                match oxide_question(&hash) {
+                    Some(what) => {
+                        crate::stats::session_oxide(peer, what);
+                        if sum.who == Who::Scanner {
+                            sum.who = Who::Oxide;
+                        }
+                    }
+                    None => asks_video(sum),
                 }
                 if ip_over_limit(&ip) || !is_local(&ip) && !crate::bridge_iroh::direct_allowed() {
                     warn!("Tageslimit erreicht für {}, Blob {} nicht geliefert", ip, hash);
@@ -1289,10 +1315,7 @@ fn peer_loop(stream: &mut TcpStream, peer: &str, valid: &mut bool, sum: &mut Ses
                 }
             }
             Ok(PeerMsg::RequestBlobs(hashes)) => {
-                if !*valid {
-                    *valid = true;
-                    crate::stats::session_valid(peer);
-                }
+                asks_video(sum);
                 if let Err(e) = Network::send_available(stream, &hashes) {
                     warn!("available: {}", e);
                     sum.reason = "Schreibfehler";

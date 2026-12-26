@@ -420,7 +420,7 @@
 <section data-tab="node">
 <div class="card ncard" id="ncard">
 <div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><span id="n_pill" class="npill"></span></div>
-<div class="nstats"><div><b id="nw_c">–</b><span>Kontakte</span></div><div><b id="nw_p">–</b><span>Peers</span></div><div><b id="n_blobs">–</b><span>Blobs</span></div><div><b id="n_used">–</b><span>belegt</span></div></div>
+<div class="nstats"><div><b id="nw_c">–</b><span>Kontakte</span></div><div><b id="nw_p">–</b><span>Anfragen</span></div><div><b id="n_blobs">–</b><span>Blobs</span></div><div><b id="n_used">–</b><span>belegt</span></div></div>
 <div id="node_off" class="sm" hidden style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)"><b>Node ist aus.</b> Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar.</div>
 <div class="nr" id="nr_node"><span><i class="nd" id="nd_node"></i><b>Node</b><small id="ns_node">alles an oder aus</small></span><b><button id="node_sw" type="button" role="switch" aria-checked="true" class="alt" style="min-width:64px">…</button></b></div>
 <div class="nsec">Dienste</div>
@@ -435,7 +435,7 @@
 <details class="ndet" id="nsys"><summary>Systemanalyse: was dieses Gerät kann</summary><div id="nsys_b" class="sm mut" style="margin-top:6px;line-height:1.55">lade …</div></details>
 <details class="ndet" id="nlim" hidden><summary>Grenzen dieses Geräts (automatisch)</summary><div id="nlim_b" class="sm mut" style="margin-top:6px;line-height:1.6">lade …</div></details>
 <details class="ndet" id="nvh" hidden><summary>Verlauf: Tage, Wochen, Monate, Jahre</summary><div id="nvh_b" class="sm mut" style="margin-top:6px">lade …</div></details>
-<details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th>Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div></details>
+<details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th translate="no">Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div><div class="sm mut" style="margin-top:8px;line-height:1.55">Scanner klopfen im ganzen Internet Ports ab und laden nie etwas. LBRY Oxide ist ein anderer Node, der sich bei dir den Einstieg in den Feed holt oder den Zensus liest. „nicht da“: Jemand wollte etwas, das du nicht hast. „abgebrochen“: Er hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war. Die Liste beginnt bei jedem Neustart von vorn.</div></details>
 <div class="nsec">System</div>
 <div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
 <div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>

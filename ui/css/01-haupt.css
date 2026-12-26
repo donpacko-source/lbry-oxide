@@ -250,7 +250,7 @@ html.lo [data-go=subs],html.lo [data-go=kanal],html.lo [data-go=upload],html.lo 
 #pubfrm{margin-top:8px}#pubfv{width:100%;max-height:260px;background:#000;border-radius:10px}#pubfs{width:100%}
 .pubrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}@media(max-width:420px){.pubrow{grid-template-columns:1fr}}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px 4px;border-top:1px solid var(--bd)}th{color:var(--mut);font-weight:500;border-top:0}
-.tag{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--soft);border:1px solid var(--bd)}.tag.p{background:var(--grad);color:#041014;border:0;font-weight:700}
+.tag{font-size:11px;padding:2px 8px;border-radius:99px;background:var(--soft);border:1px solid var(--bd)}.tag.p{background:var(--grad);color:#041014;border:0;font-weight:700}html[data-theme=light] .tag.p{color:#fff}.tag.o{color:var(--ac);border-color:color-mix(in srgb,var(--ac) 45%,transparent);white-space:nowrap}
 /* untere Tab-Leiste */
 .brtb{background:transparent;color:var(--mut);border:0;box-shadow:none;border-bottom:3px solid transparent;border-radius:0;padding:10px 14px;min-height:44px;font-size:14px;font-weight:600;margin-bottom:-1px}.brtb.on{color:var(--fg);border-bottom-color:var(--ac)}.brtb:hover{filter:none;color:var(--fg)}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:rgba(9,14,19,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--bd);justify-content:center}

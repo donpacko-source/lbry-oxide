@@ -1,5 +1,5 @@
 //! Zähler und Messwerte für die Weboberfläche. Nur std, keine Abhängigkeiten.
-//! Alles liegt im Speicher und beginnt bei jedem Start bei null.
+//! Alles liegt im Speicher und beginnt bei jedem Start bei null. Was über einen Neustart hinweg gelten soll, kommt aus `served.rs`.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -12,10 +12,26 @@ pub fn now() -> u64 {
 #[derive(Default, Clone)]
 struct PeerStat {
     sessions: u64,
+    /// Fragen nach Videos
     valid: u64,
+    /// Frage, die nur andere LBRY Oxide stellen: "feed" (Einstieg in den Feed) oder "census" (Zensus), sonst leer
+    oxide: &'static str,
     blobs: u64,
     bytes: u64,
+    /// wollte etwas, das hier nicht liegt
+    missed: u64,
+    /// hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war
+    cut: u64,
     last: u64,
+}
+
+/// Wer war da? Ein Scanner stellt keine Frage, der eigene Node (Umweg über die eigene Internet-Adresse) zählt nicht mit.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Who {
+    Peer,
+    Oxide,
+    Scanner,
+    Own,
 }
 
 struct Reach {
@@ -45,7 +61,6 @@ struct Inner {
     blobs_missed: u64,
     last_delivery: u64,
     peers: HashMap<String, PeerStat>,
-    hours: Vec<(u64, u64, u64)>, // (Stunden-Index, Blobs, Bytes), höchstens 24
     announce_at: u64,
     announce_ok_total: u64,
     announce_last_batch: (u64, u64),
@@ -63,7 +78,11 @@ fn with<R>(f: impl FnOnce(&mut Inner) -> R) -> R {
     f(&mut g)
 }
 
+/// Adresse ohne Port. Auch für IPv6 (`[2001:db8::1]:4444`), und IPv4 im IPv6-Kleid (`[::ffff:1.2.3.4]:4444`) wird wieder IPv4.
 fn ip_only(addr: &str) -> String {
+    if let Some((v6, _)) = addr.strip_prefix('[').and_then(|a| a.split_once(']')) {
+        return v6.strip_prefix("::ffff:").filter(|a| a.contains('.')).unwrap_or(v6).to_string();
+    }
     match addr.rfind(':') {
         Some(i) if addr.matches(':').count() == 1 => addr[..i].to_string(),
         _ => addr.to_string(),
@@ -94,24 +113,31 @@ pub fn session_open(addr: &str) {
     });
 }
 
-/// Ein gültiger LBRY-Request (Blob oder Verfügbarkeitsfrage) kam an.
-pub fn session_valid(addr: &str) {
+fn peer(addr: &str, f: impl FnOnce(&mut PeerStat)) {
     let ip = ip_only(addr);
     with(|i| {
         let p = i.peers.entry(ip).or_default();
-        p.valid += 1;
         p.last = now();
+        f(p);
     });
 }
 
-/// Die Verbindung wurde beendet. `valid` = es kam mindestens ein gültiger Request.
-pub fn session_close(valid: bool) {
-    with(|i| {
-        if valid {
-            i.sessions_peer += 1;
-        } else {
-            i.sessions_scanner += 1;
-        }
+/// Die erste Frage nach einem Video in dieser Verbindung (Blob oder Verfügbarkeit).
+pub fn session_valid(addr: &str) {
+    peer(addr, |p| p.valid += 1);
+}
+
+/// Ein anderes LBRY Oxide fragt nach dem Einstieg in den Feed ("feed") oder nach dem Zensus-Bericht ("census").
+pub fn session_oxide(addr: &str, what: &'static str) {
+    peer(addr, |p| p.oxide = what);
+}
+
+/// Die Verbindung wurde beendet.
+pub fn session_close(who: Who) {
+    with(|i| match who {
+        Who::Peer => i.sessions_peer += 1,
+        Who::Scanner => i.sessions_scanner += 1,
+        Who::Oxide | Who::Own => {}
     });
 }
 
@@ -126,19 +152,6 @@ pub fn blob_sent(addr: &str, bytes: u64) {
         p.blobs += 1;
         p.bytes += bytes;
         p.last = t;
-        let h = t / 3600;
-        match i.hours.last_mut() {
-            Some(last) if last.0 == h => {
-                last.1 += 1;
-                last.2 += bytes;
-            }
-            _ => {
-                i.hours.push((h, 1, bytes));
-                while i.hours.len() > 24 {
-                    i.hours.remove(0);
-                }
-            }
-        }
     });
 }
 
@@ -152,8 +165,20 @@ pub fn totals() -> [u64; 5] {
     with(|i| [i.blobs_sent, i.bytes_sent, i.sessions_peer, i.sessions_scanner, i.blobs_missed])
 }
 
-pub fn blob_missed() {
+/// Jemand wollte ein Stück, das hier nicht liegt.
+pub fn blob_missed(addr: &str) {
+    peer(addr, |p| p.missed += 1);
     with(|i| i.blobs_missed += 1);
+}
+
+/// Jemand hat mitten im Stück aufgehört.
+pub fn blob_cut(addr: &str) {
+    peer(addr, |p| p.cut += 1);
+}
+
+/// Wann zuletzt etwas ausgeliefert wurde, 0 = seit dem Start noch nichts.
+pub fn last_delivery() -> u64 {
+    with(|i| i.last_delivery)
 }
 
 /// Ergebnis eines Ankündigungs-Durchgangs.
@@ -246,28 +271,28 @@ pub fn json_str(s: &str) -> String {
 
 /// Alle Zähler als JSON-Objektinhalt (ohne äußere Klammern), zum Einbetten in /api/status.
 pub fn snapshot_fields() -> String {
+    let day = crate::served::day();
+    let hours: Vec<String> = day.hours.iter().map(|h| format!("[{},{}]", h[0], h[1])).collect();
+    let own: Vec<String> = crate::dht::own_ips().iter().map(|a| a.to_string()).collect();
     with(|i| {
         let t = now();
-        let cur = t / 3600;
-        let mut hours = Vec::new();
-        for k in (0..24u64).rev() {
-            let h = cur.saturating_sub(k);
-            let (b, y) = i.hours.iter().find(|x| x.0 == h).map(|x| (x.1, x.2)).unwrap_or((0, 0));
-            hours.push(format!("[{b},{y}]"));
-        }
-        let mut peers: Vec<(&String, &PeerStat)> = i.peers.iter().collect();
+        // Der eigene Node steht nur da, wenn er wirklich etwas geholt hat (ein zweites Gerät am selben Anschluss)
+        let mut peers: Vec<(&String, &PeerStat)> = i.peers.iter().filter(|(ip, p)| p.blobs > 0 || !own.contains(ip)).collect();
         peers.sort_by_key(|(_, p)| std::cmp::Reverse(p.last));
         let peers_json: Vec<String> = peers
             .iter()
             .take(12)
             .map(|(ip, p)| {
                 format!(
-                    "{{\"ip\":{},\"role\":{},\"sessions\":{},\"blobs\":{},\"bytes\":{},\"ago\":{}}}",
+                    "{{\"ip\":{},\"role\":\"{}\",\"oxide\":\"{}\",\"sessions\":{},\"blobs\":{},\"bytes\":{},\"missed\":{},\"cut\":{},\"ago\":{}}}",
                     json_str(ip),
-                    json_str(if p.valid > 0 { "peer" } else { "scanner" }),
+                    if p.valid > 0 { "peer" } else if !p.oxide.is_empty() { "oxide" } else { "scanner" },
+                    p.oxide,
                     p.sessions,
                     p.blobs,
                     p.bytes,
+                    p.missed,
+                    p.cut,
                     t.saturating_sub(p.last)
                 )
             })
@@ -298,7 +323,7 @@ pub fn snapshot_fields() -> String {
             })
             .collect();
         format!(
-            "\"uptime\":{},\"traffic\":{{\"sessions\":{},\"peers\":{},\"scanner\":{},\"blobs\":{},\"bytes\":{},\"missed\":{},\"last_delivery_ago\":{},\"hours\":[{}],\"peer_list\":[{}]}},\"announce\":{{\"ago\":{},\"ok_total\":{},\"last_ok\":{},\"last_batch\":{},\"wanted\":{},\"open\":{}}},\"reach\":{},\"jobs\":[{}]",
+            "\"uptime\":{},\"traffic\":{{\"sessions\":{},\"peers\":{},\"scanner\":{},\"blobs\":{},\"bytes\":{},\"missed\":{},\"last_delivery_ago\":{},\"day\":{},\"hours\":[{}],\"peer_list\":[{}]}},\"announce\":{{\"ago\":{},\"ok_total\":{},\"last_ok\":{},\"last_batch\":{},\"wanted\":{},\"open\":{}}},\"reach\":{},\"jobs\":[{}]",
             t.saturating_sub(i.started),
             i.sessions_total,
             i.sessions_peer,
@@ -306,7 +331,8 @@ pub fn snapshot_fields() -> String {
             i.blobs_sent,
             i.bytes_sent,
             i.blobs_missed,
-            if i.last_delivery == 0 { -1 } else { t.saturating_sub(i.last_delivery) as i64 },
+            if day.last == 0 { -1 } else { t.saturating_sub(day.last) as i64 },
+            day.json(),
             hours.join(","),
             peers_json.join(","),
             if i.announce_at == 0 { -1 } else { t.saturating_sub(i.announce_at) as i64 },
@@ -373,6 +399,36 @@ pub fn deliveries_any() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adressen_ohne_port() {
+        for (a, b) in [("1.2.3.4:4444", "1.2.3.4"), ("[2001:db8::1]:4444", "2001:db8::1"), ("[::ffff:1.2.3.4]:5", "1.2.3.4"), ("[::1]:5", "::1"), ("1.2.3.4", "1.2.3.4")] {
+            assert_eq!(ip_only(a), b);
+        }
+    }
+
+    #[test]
+    fn wer_nur_den_feed_sucht_ist_kein_peer() {
+        let row = |ip: &str| snapshot_fields().split("{\"ip\":").find(|r| r.starts_with(&json_str(ip))).map(str::to_string).unwrap_or_default();
+        let vor = totals();
+        for (n, ip) in ["203.0.113.1:1", "203.0.113.2:1", "203.0.113.3:1", "203.0.113.4:1"].into_iter().enumerate() {
+            session_open(ip);
+            match n {
+                0 => session_oxide(ip, "feed"),
+                1 => (session_valid(ip), blob_missed(ip)).0,
+                2 => (session_valid(ip), blob_cut(ip)).0,
+                _ => {}
+            }
+            session_close([Who::Oxide, Who::Peer, Who::Peer, Who::Scanner][n]);
+        }
+        session_close(Who::Own);
+        assert!(row("203.0.113.1").contains("\"role\":\"oxide\",\"oxide\":\"feed\""), "{}", row("203.0.113.1"));
+        assert!(row("203.0.113.2").contains("\"role\":\"peer\",\"oxide\":\"\",\"sessions\":1,\"blobs\":0,\"bytes\":0,\"missed\":1,\"cut\":0"), "{}", row("203.0.113.2"));
+        assert!(row("203.0.113.3").contains("\"missed\":0,\"cut\":1"));
+        assert!(row("203.0.113.4").contains("\"role\":\"scanner\""));
+        let nach = totals();
+        assert_eq!((nach[2] - vor[2], nach[3] - vor[3], nach[4] - vor[4]), (2, 1, 1), "Feed-Fragen und der eigene Node zählen weder als Peer noch als Scanner");
+    }
 
     #[test]
     fn downloads_zeigen_ihren_stand_und_laufende_bleiben_in_der_liste() {

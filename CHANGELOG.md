@@ -1,5 +1,10 @@
 # Changes
 
+## Next version
+
+- Node page: the figures for the last 24 hours now hold across a restart. Until now they started at 0 with every restart
+- The list of remote ends says why someone took nothing: only asked, not here, or aborted because another source was faster. Other LBRY Oxide nodes are marked as such, and your own node no longer shows up in it
+
 ## 0.7.7
 
 - Preserve long-term: tap the shield under a video and the node keeps it for good. It downloads all of it, never deletes it automatically, checks it every 30 days (off by default on phones) and shows how many other nodes still have it. A new tab in the library lists everything, the rarest first

@@ -1095,9 +1095,7 @@ pub fn count_others(blob_hash_hex: &str) -> Option<usize> {
     let peers = node.find_sure(key);
     keep_list(node);
     let (me, mut own) = (node.node_id(), crate::bridge_iroh::link_ips());
-    own.extend(own_public_ip());
-    own.extend(crate::bridge_iroh::own_ip().parse::<Ipv4Addr>());
-    own.extend(crate::portmap::ext_ip());
+    own.extend(own_ips());
     let mut ips: Vec<Ipv4Addr> = peers?.into_iter().filter(|p| p.node_id != me && !own.contains(&p.ip)).map(|p| p.ip).collect();
     ips.sort_unstable();
     ips.dedup();
@@ -1475,6 +1473,14 @@ pub fn reflector_key() -> [u8; 48] {
 /// Eigene öffentliche IPv4 (LBRY_PUBLIC_IP oder erkannt).
 pub fn own_public_ip() -> Option<Ipv4Addr> {
     std::env::var("LBRY_PUBLIC_IP").ok().and_then(|v| v.trim().parse::<Ipv4Addr>().ok()).or_else(detect_public_ip)
+}
+
+/// Die eigenen Internet-Adressen, soweit bekannt: von der Netzkarte, von einer Brücke und vom Router.
+pub fn own_ips() -> Vec<Ipv4Addr> {
+    let mut v: Vec<Ipv4Addr> = own_public_ip().into_iter().collect();
+    v.extend(crate::bridge_iroh::own_ip().parse::<Ipv4Addr>());
+    v.extend(crate::portmap::ext_ip());
+    v
 }
 
 /// Kündigt den Reflector-Schlüssel an. Gibt die Zahl der Nodes zurück, die ihn gespeichert haben.
