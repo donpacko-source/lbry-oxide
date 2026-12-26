@@ -4,6 +4,7 @@
 param([Parameter(Mandatory)][string]$App)
 $ErrorActionPreference = 'Stop'
 $api = 'http://127.0.0.1:5580/api'
+$env:LBRY_BRIDGE_HELLO_PORT = '5998'   # dort antwortet keine Brücke: Der Prüflauf soll fremde Brücken in Ruhe lassen
 
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Threading;

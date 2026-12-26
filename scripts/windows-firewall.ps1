@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'Nur für Wegwerf-Rechner in einem Prüflauf.' }
 $api = 'http://127.0.0.1:5580/api'
 $script:ok = $true
+[Environment]::SetEnvironmentVariable('LBRY_BRIDGE_HELLO_PORT', '5998', 'Machine')   # dort antwortet keine Brücke: Der Prüflauf soll fremde Brücken in Ruhe lassen
 function Pruefe($was, $ist, $soll) { $g = "$ist" -eq "$soll"; if (-not $g) { $script:ok = $false }; Write-Host ("{0} {1}: {2}{3}" -f $(if ($g) { 'ok    ' } else { 'FALSCH' }), $was, $ist, $(if ($g) { '' } else { " (erwartet: $soll)" })) }
 function Warte($s, [scriptblock]$bis) { $e = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $e) { try { if (& $bis) { return $true } } catch {}; Start-Sleep -Milliseconds 500 }; $false }
 function Stand { Invoke-RestMethod "$api/firewall" -TimeoutSec 10 }
