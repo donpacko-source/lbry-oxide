@@ -30,6 +30,8 @@ rescued.tsv
 rescue_list.csv
 projects.tsv
 projects_queue.tsv
+pins.tsv*
+pin_channels.tsv*
 /readme/
 /git/
 mirrors.tsv

@@ -11,7 +11,7 @@ function wr(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
 function mark(h){const o=rd();o[h]=Date.now();wr(o)}
 function unmark(h){const o=rd();if(o[h]){delete o[h];wr(o)}}
 function marked(h){return !!rd()[h]}
-window.tmpPlay=marked;
+window.tmpPlay=marked;window.tmpKeep=h=>{unmark(h);btn()};
 function btn(){const b=document.getElementById('pkeep');if(b)b.style.display=(cur&&marked(cur))?'':'none'}
 async function purge(h,beacon){
  if(!ok(h)||busy[h])return;
@@ -19,7 +19,7 @@ async function purge(h,beacon){
  busy[h]=1;
  try{for(let i=0;i<20;i++){
   if(!marked(h))return;
-  try{await fetch('/api/streams/del/'+h,{method:'POST',keepalive:true})}catch(e){}
+  try{if((await (await fetch('/api/streams/del/'+h,{method:'POST',keepalive:true})).json()).pinned){unmark(h);return}}catch(e){}/*langfristig gesichert: bleibt*/
   await new Promise(r=>setTimeout(r,i?20000:4000));
   if(!marked(h))return;
   let l=[];try{const j=await (await fetch('/api/streams')).json();l=Array.isArray(j)?j:(j.streams||[])}catch(e){}

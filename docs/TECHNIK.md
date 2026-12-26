@@ -3,7 +3,7 @@
 Für alle, die den Node verstehen, mit ihm sprechen oder an ihm bauen wollen. Die Bedienung steht im [HANDBUCH.md](HANDBUCH.md). English
 version: [TECHNICAL.md](TECHNICAL.md).
 
-Stand: Version 0.7.6, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
+Stand: Version 0.7.7, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
 unabhängigen Nodes erprobt. Was gemessen ist und was nicht, steht in Abschnitt 11.
 
 ## Inhalt
@@ -325,6 +325,17 @@ Verbindungen richtet sich nach dem freien Arbeitsspeicher, höchstens 4096.
 **Bestandsprüfung** (`scrub_days`, 90 Tage je Durchgang). Ein Schaden gilt erst nach dem zweiten Lesen. Die alte Datei bleibt liegen, bis ein
 geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prüfung an, denn das spricht für ein sterbendes Laufwerk.
 
+**Langfristig gesichert** (`src/content/pins.rs`, Listen in `pins.tsv` und `pin_channels.tsv`) **[im Test]**.
+
+- Schutz: Volles Limit (`evict_oldest`) und Zuschauer-Modus löschen nichts davon, ebenso wenig eigene Uploads und was „Seltenes sichern“ geholt hat. Über die
+  API löscht `POST /api/streams/del/<Hash>` Gesichertes nur mit `?pinned=1`.
+- Laden: Was jemand antippt, sofort, der Rest nacheinander. Bietet gerade niemand ein Stück an, wachsen die Pausen von 10 Minuten bis 3 Tage. Für ganze
+  Kanäle bleiben 5 % des Limits frei (höchstens 20 GB). Einen Kanal sieht der Node alle 6 Stunden auf Neues durch, einmal in der Woche ganz.
+- Prüfen: alle 30 Tage jedes Stück lesen und mit seinem Hash vergleichen, höchstens 10 MB/s. Schäden behebt die Bestandsprüfung. Fehlt das Laufwerk, lädt der
+  Node nicht alles neu.
+- Zählen: Die Zahl der anderen kommt aus dem DHT, jede Internet-Adresse zählt einmal. Nicht dabei sind der eigene Anschluss und die Brücken, mit denen der Node
+  verbunden ist, denn unter deren Adresse steht auch, was er selbst abgibt. Antworten zu wenige Nodes, bleibt die alte Zahl stehen.
+
 ## 5. Ankündigen und Suchen im DHT
 
 - **Was angekündigt wird:** je vollständigem Video der SD-Blob und der erste Blob, erneuert alle 6 Stunden. Einträge verfallen nach 24.
@@ -469,7 +480,7 @@ Reiner Text, UTF-8, höchstens 64 KiB, je Zeile ein `key=value` nach einer erste
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.6
+ver=lbry-oxide-0.7.7
 at=1796375100
 up=86400
 streams=300
@@ -482,7 +493,7 @@ cover=<8192 Hex-Zeichen>
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.6`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
+| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.7`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
 | `at` | Zeitpunkt der Messung, Sekunden seit 1970 |
 | `up` | Laufzeit in Sekunden |
 | `streams` | Bekannte Streams (vollständig oder nicht) |
@@ -710,6 +721,7 @@ Im Arbeitsordner des Nodes liegen unter anderem:
 | `dht_seeds.txt` | Startadressen für das DHT (`IP:Port`, eine pro Zeile) |
 | `dht_nodes.txt` | Liste aller erreichbaren DHT-Nodes für die direkte Suche (legt der Node selbst an) |
 | `hubs_found.tsv` | Selbst gefundene Wallet-Server (legt der Node an) |
+| `pins.tsv`, `pin_channels.tsv` | Was langfristig gesichert ist: Videos und ganze Kanäle |
 | `bridge_key.bin` | **Geheimer Schlüssel der Brücke/des Seeders.** Sichern, nicht teilen. Verloren = neue ID |
 | `bridge_id.txt` | Öffentliche ID dazu (zum Weitergeben) |
 | `bridge_banned.txt` | Gesperrte Endpunkt-IDs |
@@ -729,7 +741,7 @@ Alle Zahlen sind gemessen, sofern nicht anders vermerkt. Es sind einzelne Aufbau
 | Durchreichen von 100,7 MB (49 Blobs), November | PC im WLAN 21 s (37,6 Mbit/s), Handy im Mobilfunk 94 s (8,6 Mbit/s) |
 | Handy zur Brücke, 20 MB | 20,93 MB direkt über IPv6, nichts über ein Relay |
 | Gesammelt ankündigen, 22. Dezember | 5.016 von 5.016 Einträgen bei 155 Nodes in 96 s, 10 von 10 Stichproben von außen gefunden. Einzeln: 965 Einträge in 49 Minuten |
-| Nodes, die unsere Einträge herzeigen, ein Server am 26. Dezember | vorher 79 von 218, mit 0.7.6 dann 121 von 138 (10 zeigen sie nicht, 7 antworten nicht) |
+| Nodes, die unsere Einträge herzeigen, ein Server am 26. Dezember | vorher 79 von 218. Mit 0.7.6 um 14:15 dann 121 von 138, um 18:50 noch 86 (18 zeigen sie gerade nicht, 34 sind seitdem verstummt) |
 
 Die Grenze auf dem Handy-Weg war der Upload des Handys, nicht iroh und nicht die Brücke.
 
@@ -784,7 +796,9 @@ Das ganze Video braucht gleich lang oder bis zu 10 % länger. Lieferte ein alter
 - Home-Seeding mit echten Festplatten, viele Terabyte auf exFAT oder FAT32.
 - Die neuen Zahlen zum Ausliefern unter Windows und zwischen fremden Nodes im Internet.
 - Ersatz-Wallet-Server: geprüft mit nachgebauten Hubs, nicht mit einem echten Ausfall.
-- Ob die bessere Auffindbarkeit aus 0.7.6 über Tage anhält. Gemessen ist bisher nur der erste Nachmittag.
+- Ob die bessere Auffindbarkeit aus 0.7.6 über Tage anhält. Gemessen ist bisher ein Nachmittag: Von den Nodes, die antworten, zeigten uns zuletzt
+  83 %, vorher 68 %.
+- Langfristig sichern über Monate. Die Prüfung alle 30 Tage ist mit vorgestellten Zeiten getestet, nicht abgewartet.
 - Die Freigabe in der Windows-Firewall auf einem gewöhnlichen PC. Geprüft wird sie bei jedem Bau auf Windows Server 2025, von einem zweiten System aus.
   Dort stimmt Windows ohne Rückfrage zu.
 
@@ -794,7 +808,7 @@ Vor der Veröffentlichung wurde die öffentliche Geschichte des LBRY-SDK (`lbryn
 439 Fix-Commits seit v0.30, 187 ältere Commits, alle 1.806 Issues und die Nachbarprojekte (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android,
 lbcd). Das ist eine Durchsicht, kein Benchmark. Diese Lücken fanden sich bei uns:
 
-| Lücke | Altes Problem | Stand in 0.7.6 |
+| Lücke | Altes Problem | Stand in 0.7.7 |
 |---|---|---|
 | Ein Client, der nicht liest, blockiert eine Sitzung für immer | #950 | behoben: 30 s ohne Fortschritt beenden sie |
 | Ein tröpfelnder Peer hält einen Lader fest | #2070, #701 | behoben: mindestens 64 KB je 20 s, höchstens 5 Minuten je Blob |

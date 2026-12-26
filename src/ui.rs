@@ -1328,14 +1328,21 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             respond(&mut s, "200 OK", "application/json", &body)
         }
         ("POST", p) if p.starts_with("/api/streams/del/") => {
-            let hash = p["/api/streams/del/".len()..].trim().to_ascii_lowercase();
+            let hash = p["/api/streams/del/".len()..].split('?').next().unwrap_or("").trim().to_ascii_lowercase();
             if !crate::streams::is_hash(&hash) {
                 return respond(&mut s, "400 Bad Request", "application/json", "{\"ok\":false,\"error\":\"Hash muss 96 Hex-Zeichen haben\"}");
+            }
+            let pinned = crate::pins::has(&hash);
+            if pinned && query_param(p, "pinned").as_deref() != Some("1") {
+                return respond(&mut s, "200 OK", "application/json", "{\"ok\":false,\"pinned\":true,\"error\":\"Das Video ist langfristig gesichert\"}");
             }
             let body = match crate::streams::delete(&hash) {
                 Ok((n, b)) => format!("{{\"ok\":true,\"blobs\":{n},\"bytes\":{b}}}"),
                 Err(e) => crate::hub::error_json(&e),
             };
+            if pinned {
+                let _ = crate::pins::remove(&hash);
+            }
             respond(&mut s, "200 OK", "application/json", &body)
         }
         ("POST", p) if p.starts_with("/api/offer?") => {
@@ -1763,6 +1770,25 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
         ("POST", "/api/keeper/list") => {
             let t = receive_bytes(&mut s, cl, &body_bytes, 64 * 1024 * 1024).and_then(|b| crate::keeper::set_list(&String::from_utf8_lossy(&b))).map(|n| format!("{{\"ok\":true,\"count\":{n}}}")).unwrap_or_else(|e| crate::hub::error_json(&e));
             respond(&mut s, "200 OK", "application/json", &t)
+        }
+        ("GET", p) if p.starts_with("/api/pins/one?") => {
+            let t = crate::pins::one(&query_param(p, "sd").unwrap_or_default()).unwrap_or_else(|e| crate::hub::error_json(&e));
+            respond(&mut s, "200 OK", "application/json", &t)
+        }
+        ("GET", p) if p == "/api/pins" || p.starts_with("/api/pins?") => {
+            let n = |k: &str, d: usize| query_param(p, k).and_then(|v| v.parse().ok()).unwrap_or(d);
+            respond(&mut s, "200 OK", "application/json", &crate::pins::json(n("off", 0), n("n", 30).min(200)))
+        }
+        ("POST", p) if p.starts_with("/api/pins/") => {
+            let g = |k: &str| query_param(p, k).unwrap_or_default();
+            let r = match p.split('?').next().unwrap_or("") {
+                "/api/pins/add" => receive_bytes(&mut s, cl, &body_bytes, 1024 * 1024).and_then(|b| crate::pins::add(&String::from_utf8_lossy(&b))),
+                "/api/pins/del" => crate::pins::remove(&g("sd")),
+                "/api/pins/channel/add" => crate::pins::channel_add(&g("id"), &g("name")),
+                "/api/pins/channel/del" => crate::pins::channel_del(&g("id")),
+                _ => Err("Unbekannter Weg".into()),
+            };
+            respond(&mut s, "200 OK", "application/json", &r.unwrap_or_else(|e| crate::hub::error_json(&e)))
         }
         ("GET", p) if p.starts_with("/api/holders?") => {
             let t = crate::projects::holders(&query_param(p, "sd").unwrap_or_default()).unwrap_or_else(|e| crate::hub::error_json(&e));
@@ -3258,7 +3284,7 @@ mod tests {
         assert!(agent_route_ok("write", "POST", "/api/feed/post"));
         assert!(!agent_route_ok("write", "POST", "/api/tip/send"));
         // Nie erlaubt: Wallet, Zahlung, Einstellungen, Schlüsselverwaltung, Löschen, Veröffentlichen
-        for p in ["/api/wallet/state", "/api/wallet/sent", "/api/settings", "/api/hubs", "/api/agent", "/api/agent/new", "/api/release", "/api/release/add", "/api/folder", "/api/keeper/list", "/api/projects", "/api/projects/keep", "/api/readme", "/api/readme/stage", "/api/readme/img", "/api/release/source", "/api/holders", "/api/git/fetch", "/api/git/info", "/git/a/b/info/refs", "/api/mirror", "/api/mirror/add", "/api/inventory.csv", "/api/yt", "/api/yt/add", "/api/yt/cost", "/api/yt/start", "/api/tip/send", "/api/publish/list", "/api/claims/mine", "/api/lcap/measure", "/api/mod/list", "/api/feed/img"] {
+        for p in ["/api/wallet/state", "/api/wallet/sent", "/api/settings", "/api/hubs", "/api/agent", "/api/agent/new", "/api/release", "/api/release/add", "/api/folder", "/api/keeper/list", "/api/pins", "/api/pins/add", "/api/pins/del", "/api/pins/channel/add", "/api/pins/channel/del", "/api/projects", "/api/projects/keep", "/api/readme", "/api/readme/stage", "/api/readme/img", "/api/release/source", "/api/holders", "/api/git/fetch", "/api/git/info", "/git/a/b/info/refs", "/api/mirror", "/api/mirror/add", "/api/inventory.csv", "/api/yt", "/api/yt/add", "/api/yt/cost", "/api/yt/start", "/api/tip/send", "/api/publish/list", "/api/claims/mine", "/api/lcap/measure", "/api/mod/list", "/api/feed/img"] {
             assert!(!agent_route_ok("write", "GET", p), "{p}");
             assert!(!agent_route_ok("write", "POST", p), "{p}");
         }

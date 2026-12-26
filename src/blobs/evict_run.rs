@@ -1,5 +1,5 @@
 //! Löscht bei vollem Speicher die ältesten kompletten Videos (nur wenn die Einstellung `evict_oldest` an ist).
-//! Geschützt sind unvollständige Videos und alle, die gerade geladen werden.
+//! Geschützt sind unvollständige Videos, alle, die gerade geladen werden, und was `pins::guarded` nennt.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::UNIX_EPOCH;
@@ -40,9 +40,10 @@ fn run(limit_bytes: u64, extra: u64) -> bool {
     let margin = (limit_bytes / 50).min(512 * 1024 * 1024);
     let need = over.saturating_add(margin);
     let running = crate::stats::running_hashes();
+    let safe = crate::pins::guarded();
     let cands: Vec<crate::evict::Cand> = crate::streams::all()
         .into_iter()
-        .filter(|i| i.complete() && !running.contains(&i.sd_hash))
+        .filter(|i| i.complete() && !running.contains(&i.sd_hash) && !safe.contains(&i.sd_hash))
         .map(|i| {
             let rt = crate::meta_store::release_time(&i.sd_hash);
             let age_key = if rt > 0 { rt } else { file_time(&crate::shelf::path(&i.sd_hash)) };

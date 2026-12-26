@@ -3,7 +3,7 @@
 How to set up LBRY Oxide and use it. How it works inside is described in [TECHNICAL.md](TECHNICAL.md). Deutsche Fassung:
 [HANDBUCH.md](HANDBUCH.md).
 
-As of version 0.7.6, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
+As of version 0.7.7, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
 tried with many independent people. Everything without a mark is in everyday use.
 
 ## Contents
@@ -111,6 +111,12 @@ most 126 MB of memory on the seeder. It has not been tried with real disks yet.
 - **Plays while loading:** the video starts as soon as the first piece is there. If you jump, the node fetches the part you want to see first.
 - **Keep a video:** **Load** under a video fetches all of it to your node. The button shows how far it is, and **Done** at the end. If a part is missing
   right now, **Try again** continues where it stopped.
+- **Preserve long-term [in test]:** tap the shield under a video. The node downloads all of it, never deletes it automatically, checks it every 30 days and shows
+  how many other nodes still have it. Everything is listed under **Library → Preserved**, the rarest first. The count covers nodes that announce themselves in the
+  LBRY network. Servers such as Odysee's do not.
+- **Preserve a whole channel [in test]:** the same for everything from a channel, including what is added later. You see beforehand how much space it takes. The node
+  begins with the newest and deletes nothing else for it. Paid videos you have not bought are left out. A phone downloads for this on Wi-Fi only and does not
+  check again by itself.
 - **Home:** new videos from your subscriptions, **Discover** with trends, new items and topics, **Continue watching**. Shorts, articles, books, music,
   photos and software are under **Media**.
 - **A whole channel:** in the menu of a channel page, **Download all videos** fetches one video after the other, even with the page closed. Set the storage
@@ -244,7 +250,7 @@ without this release.
 
 Under **Node → Storage**. Everything is stored as files in the `blobs` folder, there is no database.
 
-- **Limit:** once it is reached, the node downloads nothing new. It deletes the oldest videos if you want it to.
+- **Limit:** once it is reached, the node downloads nothing new. It deletes the oldest videos if you want it to. Videos preserved long-term and your own uploads stay.
 - **External drives [in test]:** use a hard disk, SSD, USB stick, SD card or network drive as storage. The node copies everything, checks the copy and keeps running
   meanwhile. One drive is in use at a time. If you unplug it, the node waits and carries on later.
 - **Many terabytes [in test]:** from one million blobs on, the node spreads new ones over subfolders, because a single folder on ordinary Linux disks holds only about

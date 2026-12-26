@@ -677,6 +677,35 @@ pub fn linked() -> bool {
     SEED_LINKS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|l| l.1)
 }
 
+/// Adressen der Brücken, mit denen dieser Node gerade verbunden ist, soweit bekannt.
+pub fn link_ips() -> Vec<std::net::Ipv4Addr> {
+    let links = SEED_LINKS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let found = FOUND.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut v: Vec<String> = Vec::new();
+    for (id, _) in links.into_iter().filter(|l| l.1) {
+        v.extend(hint_get(&id).map(|a| a.to_string()));
+        v.extend(found.iter().find(|f| f.id == id).map(|f| f.addr.clone()));
+        v.push(ip_get(&id));
+    }
+    v.iter().filter_map(|a| v4_of(a)).collect()
+}
+
+/// `1.2.3.4:5` oder `[::ffff:1.2.3.4]:5`
+fn v4_of(addr: &str) -> Option<std::net::Ipv4Addr> {
+    match addr.parse::<std::net::SocketAddr>().ok()?.ip() {
+        std::net::IpAddr::V4(a) => Some(a),
+        std::net::IpAddr::V6(a) => a.to_ipv4_mapped(),
+    }
+}
+
+/// Merkt sich, unter welcher Adresse die Brücke steht, sobald eine direkte Verbindung besteht (für `link_ips`).
+async fn note_ip(conn: &Connection, id: &str) {
+    loop {
+        ip_set(id, ip_of(conn));
+        tokio::time::sleep(Duration::from_secs(20)).await;
+    }
+}
+
 /// Seeder, der über eine Brücke abgibt: seine Videos kündigt nur die Brücke an, mit ihrer Adresse (Entscheidung in way.rs).
 pub fn behind_bridge() -> bool {
     crate::way::now().bridge
@@ -3061,6 +3090,7 @@ async fn run_link(ep: Endpoint, bridge: String) {
                     _ = report(&conn) => {}
                     _ = serve_bridge(&conn) => {}
                     _ = until_direct() => {}
+                    _ = note_ip(&conn, &bridge) => {}
                 }
                 conn.close(0u32.into(), b"ende");
                 if !crate::way::now().bridge {

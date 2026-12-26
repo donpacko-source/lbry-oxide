@@ -271,6 +271,28 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;p
 .libhd::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,color-mix(in srgb,var(--card) 94%,transparent) 28%,color-mix(in srgb,var(--card) 45%,transparent))}
 .libin{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:space-between;gap:14px;min-height:128px;padding:calc(14px*var(--dn,1))}
 .libst{display:flex;gap:6px;flex-wrap:wrap}.libst span{border:1px solid var(--bd);background:color-mix(in srgb,var(--card) 70%,transparent);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);border-radius:14px;padding:4px 10px;font-size:12px;color:var(--fg);white-space:nowrap}.libst b{font-weight:700}
+/* Langfristig sichern (67b-sichern.js) */
+.pns{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.pns .hk{fill:none}
+#ppin .pns .hk{display:none}#ppin.on{color:var(--ac)}#ppin.on .pns{fill:color-mix(in srgb,var(--ac) 18%,transparent)}#ppin.on .pns .hk{display:inline}#ppin.run .pns{animation:pnrun 1.6s ease-in-out infinite}@keyframes pnrun{50%{opacity:.45}}
+.player.mini #ppin,.player.mini .pncard{display:none!important}
+.pncard{margin:6px 0 10px;padding:14px;border:1px solid var(--bd);border-radius:14px;background:var(--card);max-width:640px}.pncard[hidden]{display:none}
+.pntop{display:flex;gap:12px;align-items:flex-start}.pntop .pns{width:30px;height:30px;color:var(--ac);fill:color-mix(in srgb,var(--ac) 18%,transparent)}.pntop>div{flex:1;min-width:0}.pntop b{font-size:15.5px}
+.pnsub{font-size:12.5px;color:var(--mut);line-height:1.5}.pntop .pnsub{font-size:13px;margin-top:2px}
+.pnbar{height:4px;border-radius:2px;background:var(--bd);overflow:hidden;margin-top:8px}.pnbar i{display:block;height:100%;background:var(--ac)}
+.pnoth{font-size:12.5px;line-height:1.5}.pnoth.low{color:var(--warn)}.pncard .pnoth{font-size:13.5px;margin-top:12px;padding-top:12px;border-top:1px solid var(--bd)}
+.pndots{display:inline-flex;gap:4px;vertical-align:1px;margin-right:8px}.pndots i{width:7px;height:7px;border-radius:50%;background:var(--bd)}.pndots .on{background:var(--ac)}.low .pndots .on{background:var(--warn)}
+.pnfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12.5px;color:var(--mut);margin-top:6px}.pnfoot .pnx{background:none;border:0;box-shadow:none;color:var(--ac);font-size:12.5px;font-weight:600;padding:4px 0}
+.pnhead{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mut);margin:14px 0 4px}.pnhead b{color:var(--fg)}
+.pnlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));column-gap:28px}
+.pnrow{position:relative;display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--bd);cursor:pointer;min-width:0}.pnrow .av,.lmi .av{width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;color:#041014;font-size:16px;font-weight:800;overflow:hidden}
+.pnth{position:relative;width:112px;aspect-ratio:16/9;flex:none;border-radius:10px;overflow:hidden;background:var(--soft);border:1px solid var(--bd)}.pnth img{width:100%;height:100%;object-fit:cover;display:block}.pnth .ph{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-weight:700}
+.pntx{flex:1;min-width:0}.pntx .tt{display:block;font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pntx .pnsub{display:block}.pnrow .tt{padding-right:34px}.pnrow .dots{position:absolute;right:-8px;top:2px}
+.pnopen{margin-bottom:22px}.pnopen>.sm{margin-top:8px}.pnwhy{font-size:12.5px;line-height:1.5;color:var(--warn);margin:4px 0 6px}
+.pnnote{font-size:12px;color:var(--mut);line-height:1.5;margin-top:12px}.pnempty{display:flex;gap:14px;align-items:flex-start;padding:16px 0 2px}.pnempty .pns{width:32px;height:32px;color:var(--mut)}
+.pnadd{display:flex;gap:12px;align-items:center;width:100%;max-width:640px;margin-top:16px;padding:14px;border:1px solid var(--bd);border-radius:14px;background:var(--card);color:var(--fg);text-align:left;box-shadow:none}.pnadd .pns{width:28px;height:28px;color:var(--ac)}.pnadd .pns .hk{display:none}.pnadd>span{flex:1}.pnadd b{display:block;font-size:14.5px}.pnadd small{display:block;font-size:12.5px;font-weight:400;color:var(--mut);line-height:1.45;margin-top:2px}.pnadd>.go{flex:none;color:var(--ac);font-size:20px}
+.pntext{padding:2px 8px 12px;font-size:14px;line-height:1.5}.pnsz{margin-top:10px;color:var(--mut)}.pnsz div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid var(--bd)}.pnsz b{color:var(--fg)}
+.pnbadge{position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:50%;background:rgba(4,16,20,.72);display:grid;place-items:center;color:var(--ac)}.pnbadge .pns{width:16px;height:16px}
+.lmi .av{width:36px;height:36px;font-size:14px}.lmi .pns{stroke-width:1.8}
 .libtabs{display:flex;gap:18px;border-bottom:1px solid var(--bd);margin:10px 0 4px;overflow-x:auto;scrollbar-width:none}.libtabs::-webkit-scrollbar{display:none}
 .libtabs button{background:transparent;border:0;box-shadow:none;color:var(--mut);font-size:14px;font-weight:600;padding:8px 0;border-bottom:2px solid transparent;border-radius:0;white-space:nowrap}.libtabs button.on{color:var(--ac);border-bottom-color:var(--ac)}.libtabs small{margin-left:4px;color:inherit;opacity:.8}
 .lsec{display:flex;justify-content:space-between;align-items:center;margin:16px 0 8px}.lsec b{font-size:16px}.lsec button{background:transparent;border:0;box-shadow:none;color:var(--ac);font-size:13px;padding:2px 4px}
@@ -1145,7 +1167,7 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
  <div class="light" id="lt4"><i class="dot" id="d4"></i><div><b id="l4">Nodes im Netz</b><span id="s4">…</span></div></div>
 </div>
 <div class="band ownonly" id="band" hidden aria-label="Kennzahlen"><div class="btrk" id="btrk"></div></div>
-<div class="player card" id="playbox" style="display:none"><div class="phead"><div class="pmt"><b id="playtitle"></b><small id="pmsub"></small></div><div class="pacts"><button class="alt" id="pkeep" type="button" style="display:none;padding:6px 10px;font-size:13px" title="Das Video wird nach dem Abspielen gelöscht. Tippen, damit es auf deinem Node bleibt.">Behalten</button><button class="ib" id="pshare" style="display:none" title="Teilen" aria-label="Teilen"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8"/></svg></button><button class="ib" id="ptip" style="display:none" title="Tip / Unterstützen" aria-label="Tip"><span class="lbci" style="width:22px;height:22px;margin:0"></span></button><button class="ib" id="pmore" style="display:none" title="Mehr: Listen, Repost" aria-label="Mehr"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button><button class="ib" id="pmin" title="Minimieren" aria-label="Minimieren"><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg></button><button class="ib" id="pexp" title="Öffnen" aria-label="Öffnen"><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></svg></button><button class="ib" id="playclose" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><canvas id="pmap" hidden aria-hidden="true"></canvas><div class="sm mut" id="pmapt" hidden></div><div class="sm mut" id="psrc" hidden></div><video id="player" controls playsinline preload="auto"></video><div id="pmbar"><div class="pmprog" id="pmprog"><i id="pmprogi"></i></div><div class="pmrow"><span class="pmtm" id="pmtm"></span><span class="pmsp"></span><button type="button" class="ib pmsk" id="pmb10" title="10 Sekunden zurück" aria-label="10 Sekunden zurück">−10</button><button type="button" class="ib pmpp" id="pmpp" title="Abspielen oder Pause" aria-label="Abspielen oder Pause"><svg viewBox="0 0 24 24"><path id="pmppi" d="M9 6l9 6-9 6z"/></svg></button><button type="button" class="ib pmsk" id="pmf10" title="10 Sekunden vor" aria-label="10 Sekunden vor">+10</button><button type="button" class="ib" id="pmnx" title="Nächstes Video" aria-label="Nächstes Video" hidden><svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM17 6v12"/></svg></button></div><div class="pmfoot"><span id="pmst"></span><span id="pmrem"></span></div></div><div id="pchan" class="pchan" hidden></div><div class="ptabs" id="ptabs" hidden><button class="fc on" data-s="c" type="button">💬 Kommentare <small id="ptc"></small></button><button class="fc" data-s="n" type="button">Nächste</button><button class="fc" data-s="i" type="button">Info</button></div><div id="pdesc" class="pdesc" style="display:none"></div><div id="pnext" class="pnext" style="display:none"></div><div id="cmbox" style="display:none;margin-top:12px"><div class="inl" style="margin:0"><b>Kommentare</b><span class="mut sm" id="cmcount" style="align-self:center"></span></div>
+<div class="player card" id="playbox" style="display:none"><div class="phead"><div class="pmt"><b id="playtitle"></b><small id="pmsub"></small></div><div class="pacts"><button class="alt" id="pkeep" type="button" style="display:none;padding:6px 10px;font-size:13px" title="Das Video wird nach dem Abspielen gelöscht. Tippen, damit es auf deinem Node bleibt.">Behalten</button><button class="ib" id="ppin" type="button" style="display:none"></button><button class="ib" id="pshare" style="display:none" title="Teilen" aria-label="Teilen"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8"/></svg></button><button class="ib" id="ptip" style="display:none" title="Tip / Unterstützen" aria-label="Tip"><span class="lbci" style="width:22px;height:22px;margin:0"></span></button><button class="ib" id="pmore" style="display:none" title="Mehr: Listen, Repost" aria-label="Mehr"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button><button class="ib" id="pmin" title="Minimieren" aria-label="Minimieren"><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg></button><button class="ib" id="pexp" title="Öffnen" aria-label="Öffnen"><svg viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></svg></button><button class="ib" id="playclose" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div><div id="ppinc" class="pncard" hidden></div><canvas id="pmap" hidden aria-hidden="true"></canvas><div class="sm mut" id="pmapt" hidden></div><div class="sm mut" id="psrc" hidden></div><video id="player" controls playsinline preload="auto"></video><div id="pmbar"><div class="pmprog" id="pmprog"><i id="pmprogi"></i></div><div class="pmrow"><span class="pmtm" id="pmtm"></span><span class="pmsp"></span><button type="button" class="ib pmsk" id="pmb10" title="10 Sekunden zurück" aria-label="10 Sekunden zurück">−10</button><button type="button" class="ib pmpp" id="pmpp" title="Abspielen oder Pause" aria-label="Abspielen oder Pause"><svg viewBox="0 0 24 24"><path id="pmppi" d="M9 6l9 6-9 6z"/></svg></button><button type="button" class="ib pmsk" id="pmf10" title="10 Sekunden vor" aria-label="10 Sekunden vor">+10</button><button type="button" class="ib" id="pmnx" title="Nächstes Video" aria-label="Nächstes Video" hidden><svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM17 6v12"/></svg></button></div><div class="pmfoot"><span id="pmst"></span><span id="pmrem"></span></div></div><div id="pchan" class="pchan" hidden></div><div class="ptabs" id="ptabs" hidden><button class="fc on" data-s="c" type="button">💬 Kommentare <small id="ptc"></small></button><button class="fc" data-s="n" type="button">Nächste</button><button class="fc" data-s="i" type="button">Info</button></div><div id="pdesc" class="pdesc" style="display:none"></div><div id="pnext" class="pnext" style="display:none"></div><div id="cmbox" style="display:none;margin-top:12px"><div class="inl" style="margin:0"><b>Kommentare</b><span class="mut sm" id="cmcount" style="align-self:center"></span></div>
 <div id="cmform" style="margin-top:8px"><select id="cmch" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></select>
 <div id="cmreply" class="sm mut" style="display:none;margin-top:6px"></div>
 <textarea id="cmtext" rows="2" maxlength="2000" placeholder="Kommentar schreiben …" style="margin-top:6px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></textarea>
@@ -1362,12 +1384,13 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 <div id="libov"><div id="lresume" style="display:none"></div><div id="libshelves"></div></div>
 <div id="libch" hidden></div>
 <div id="libdl" hidden></div>
+<div id="libpn" hidden></div>
 <div id="libal">
 <div class="fchips" id="fchips"></div>
 <div class="fchips" id="fstat"></div>
 <div class="fchips" id="fchan"></div>
 <div class="lsortrow"><label class="sm mut" for="lsort">Sortieren</label><select id="lsort"><option value="new">Neueste zuerst</option><option value="seen">Zuletzt gesehen</option><option value="az">Titel A–Z</option><option value="chan">Kanal A–Z</option><option value="big">Größte zuerst</option><option value="small">Kleinste zuerst</option></select></div>
-<div class="lmeta"><span class="sm mut" id="scount"></span><button id="delsel" class="ghost danger" style="display:none" disabled>Löschen (0)</button></div>
+<div class="lmeta"><span class="sm mut" id="scount"></span><button id="pinsel" class="ghost" style="display:none" disabled></button><button id="delsel" class="ghost danger" style="display:none" disabled>Löschen (0)</button></div>
 <div id="jobs" class="sm mut"></div>
 <div id="streams" class="vgrid lib mut">…</div>
 <details class="more"><summary>Stream per Hash laden</summary>
@@ -1681,7 +1704,7 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 <div id="lim_sug" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
 <div id="lim_meas" class="sm mut" style="margin-top:8px"></div>
 <label class="sm" style="display:block;margin-top:12px"><input type="checkbox" id="st_evict"> Älteste Videos automatisch löschen, wenn das Limit erreicht ist<span id="st_evmsg"></span></label>
-<details class="mdet"><summary class="sm">Was bedeutet das?</summary><div class="sm mut" style="margin:2px 0 0 24px">Statt neue Blobs abzulehnen, werden ganze, vollständig geladene Videos gelöscht, das am längsten veröffentlichte zuerst. Videos, die gerade laden, bleiben geschützt. Achtung: Das gilt auch für eigene Uploads.</div></details>
+<details class="mdet"><summary class="sm">Was bedeutet das?</summary><div class="sm mut" style="margin:2px 0 0 24px">Statt neue Blobs abzulehnen, werden ganze, vollständig geladene Videos gelöscht, das am längsten veröffentlichte zuerst. Geschützt sind Videos, die gerade laden, langfristig Gesichertes und eigene Uploads.</div></details>
 <details class="mdet"><summary class="sm">Hinweis</summary><div class="sm mut" style="margin-top:4px">Gilt sofort. Ist die Reflector-Quota größer als das neue Limit, wird sie mit gesenkt. Beim Senken wird nichts sofort gelöscht. Ist „Älteste Videos automatisch löschen“ an, räumt der Node erst auf, wenn neue Blobs ankommen. Sonst nimmt er neue Blobs nicht mehr an, bis wieder Platz ist.</div></details></div>
 <div class="card"><h2>Was belegt den Speicher?</h2>
 <div id="sm_bar" class="smbar" role="img" aria-label="Aufteilung des belegten Speichers"></div>
@@ -2146,7 +2169,7 @@ if(GUEST){document.body.classList.add('guest');
   return Promise.resolve(new Response('{"ok":false,"error":"Im Gast-Zugang nicht verfügbar"}',{status:403,headers:{'Content-Type':'application/json'}}))}}
 (function(){const i=document.querySelector('.logo img');if(i)(i.parentNode.style.setProperty('--logo','url('+i.src+')'),document.documentElement.style.setProperty('--lg','url('+i.src+')'))})();
 const $=id=>document.getElementById(id);
-const fmt=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?(b/1024).toFixed(0)+' KB':b+' B';
+const fmt=b=>(b>=1073741824?(b/1073741824).toFixed(2)+' GB':b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?(b/1024).toFixed(0)+' KB':b+' B').replace('.',DEC);
 const dur=s=>s<0?'nie':s<90?s+' s':s<5400?Math.round(s/60)+' min':s<172800?Math.round(s/3600)+' h':Math.round(s/86400)+' Tage';
 const ago=s=>s<0?'noch nie':'vor '+dur(s);
 /*Große Bereiche (Handel, Studio) erst beim Öffnen laden. teil(gruppe) lädt einmal, ein Fehlversuch darf wiederholt werden*/
@@ -2370,12 +2393,13 @@ function openMenu(btn,items){closeMenu();const m=el('div','menu');
 document.addEventListener('click',e=>{if(menuEl&&!menuEl.contains(e.target))closeMenu()});window.addEventListener('scroll',closeMenu,{passive:true});
 function copyText(t,msg){const done=()=>{$('scount').textContent=msg};try{navigator.clipboard.writeText(t).then(done,done)}catch(e){done()}}
 async function delStreams(list,label){
- if(!confirm((list.length===1?'„'+label+'“':list.length+' Einträge')+' wirklich löschen? Die Dateien werden vom Server entfernt.'))return;
+ const pin=new Set((allStreams||[]).filter(x=>x.pin).map(x=>x.sd)),np=list.filter(h=>pin.has(h)).length;
+ if(!confirm((list.length===1?'„'+label+'“':list.length+' Einträge')+' wirklich löschen? Die Dateien werden vom Server entfernt.'+(np?'\n\n'+(list.length===1?T0('Achtung: Es ist langfristig gesichert.'):T0('Achtung, davon langfristig gesichert:')+' '+np):'')))return;
  let freed=0;
- for(const h of list){try{const j=await (await fetch('/api/streams/del/'+h,{method:'POST'})).json();if(j.ok)freed+=j.bytes;sel.delete(h)}catch(e){}}
+ for(const h of list){try{const j=await (await fetch('/api/streams/del/'+h+(pin.has(h)?'?pinned=1':''),{method:'POST'})).json();if(j.ok)freed+=j.bytes;else if(j.pinned)rToast('<span class="x">'+T0(j.error)+'</span>');sel.delete(h)}catch(e){}}
  selMode=false;libSig='';$('scount').textContent=fmt(freed)+' freigegeben';loadStreams();load();
 }
-function selInfo(){const b=$('delsel');b.style.display=selMode?'':'none';b.textContent='Löschen ('+sel.size+')';b.disabled=!sel.size;
+function selInfo(){const b=$('delsel');b.style.display=selMode?'':'none';b.textContent='Löschen ('+sel.size+')';b.disabled=!sel.size;{const p=$('pinsel');p.style.display=b.style.display;p.textContent=T0('Langfristig sichern')+' ('+sel.size+')';p.disabled=!sel.size}
  $('selmode').textContent=selMode?'Fertig':'Auswählen';$('streams').classList.toggle('selmode',selMode)}
 let rTimer=0;
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -2412,7 +2436,7 @@ function libTile(x){
   i.onload=()=>{th._done=true;ph.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryPoster;i.src=thumbSrc(m.th)}else tryPoster();
  const pct=x.total?Math.round(100*x.have/x.total):0;
  if(!x.complete){const pg=el('div','pg');const f=el('i');f.style.width=pct+'%';pg.appendChild(f);th.appendChild(pg)}
- const ck=el('div','ck','✓');th.appendChild(ck);
+ const ck=el('div','ck','✓');th.appendChild(ck);if(x.pin){const p=el('div','pnbadge');p.innerHTML=PNS;p.title=T0('Langfristig gesichert');th.appendChild(p)}
  if(type!=='video'){const e=(fext(x.title)||({audio:'AUDIO',image:'FOTO',doc:'DOK',model:'3D',ai:'KI',app:'SOFTWARE'})[type]||'').toUpperCase();const tb=el('div','tb'+(type==='app'?' w':''),e);th.appendChild(tb)}
  {const ss=seenState(x.sd),sm=seenMap[x.sd];if(ss==='done'){d.classList.add('seen');th.appendChild(el('div','seenb','✓ gesehen'))}else if(ss==='part'&&sm&&sm.d>0){const w=el('div','wp'),i=el('i');i.style.width=Math.min(100,100*sm.p/sm.d)+'%';w.appendChild(i);th.appendChild(w)}}
  if(x.complete){const pl=el('div','play');pl.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';th.appendChild(pl)}
@@ -2434,6 +2458,7 @@ function libTile(x){
  const dots=el('button','dots','⋯');dots.title='Mehr';
  dots.onclick=e=>{e.stopPropagation();const it=[];
   if(x.complete)it.push([/\.(md|markdown|txt)$/i.test(x.title||'')?'Lesen':'Abspielen',()=>libOpenItem(x,title,m)]);else it.push(['Fehlende Blobs nachladen',()=>start(x.sd)]);
+  it.push(x.pin?[T0('Nicht mehr sichern'),()=>pnDel(x.sd)]:[T0('Langfristig sichern'),()=>pnAdd([x.sd])]);
   if(x.complete)it.push(['An Reflector senden',()=>reflectStart(x.sd,title)]);
   if(m.ch)it.push(['Zum Kanal '+m.ch,goCh]);
   if(m.id)it.push(['Tip / Unterstützen',()=>tipOpen('',m.id,title)]);
@@ -2443,7 +2468,7 @@ function libTile(x){
 function showStreams(list){
  if(list){allStreams=list;ldKeep(list)}
  const q=$('q').value.trim().toLowerCase();
- const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
+ const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
  if(sig===libSig)return;libSig=sig;
  const box=$('streams');box.textContent='';box.classList.remove('mut');
  // Filterleiste mit Zahlen
@@ -2487,7 +2512,7 @@ function showStreams(list){
 
 /* ---- Bibliothek: Kopf, Reiter, Übersicht, Kanäle, Lädt ---- */
 let libTab='ov';try{libTab=localStorage.getItem('lib:tab')||'ov'}catch(e){}
-function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra()}
+function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra();if(t==='pn')pnList()}
 let libExSig='';
 function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t||x.title||('Stream '+x.sd.slice(0,8));
  const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):title.trim()[0]||'?').toUpperCase()));
@@ -2514,12 +2539,12 @@ function libHead(all,inc,bytes,chs){
  for(let k=0;k<4;k++){const x=top[k],m=x?(metaMap[x.sd]||{}):{},c=el('i');const u=(thumbs&&m.th&&thumbSrc(m.th))||(x&&posterGet(x.sd))||'';
   if(u)c.style.backgroundImage='url("'+u+'")';else c.style.background='linear-gradient(135deg,'+avColor(m.ch||String(k))+'55,#0b1118)';mo.appendChild(c)}}
 function libExtra(){
- const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs]);
+ const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs]);
  if(sig===libExSig)return;libExSig=sig;
  const inc=all.filter(x=>!x.complete),bytes=all.reduce((a,x)=>a+(x.size||0),0),chs=libChanStats();
  libHead(all,inc,bytes,chs);
- const tb=$('libtabs');tb.textContent='';[['ov','Übersicht',0],['all','Alles',all.length],['ch','Kanäle',chs.length],['dl','Lädt',inc.length]].forEach(t=>{const b=el('button',(libTab===t[0]?'on':''),t[1]);b.type='button';if(t[2]){b.appendChild(el('small',null,String(t[2])))}b.onclick=()=>libSetTab(t[0]);tb.appendChild(b)});
- $('libov').hidden=libTab!=='ov';$('libal').hidden=libTab!=='all';$('libch').hidden=libTab!=='ch';$('libdl').hidden=libTab!=='dl';
+ const tb=$('libtabs');tb.textContent='';[['ov','Übersicht',0],['all','Alles',all.length],['ch','Kanäle',chs.length],['dl','Lädt',inc.length],...(GUEST?[]:[['pn',T0('Gesichert'),all.filter(x=>x.pin).length]])].forEach(t=>{const b=el('button',(libTab===t[0]?'on':''),t[1]);b.type='button';if(t[2]){b.appendChild(el('small',null,String(t[2])))}b.onclick=()=>libSetTab(t[0]);tb.appendChild(b)});
+ $('libov').hidden=libTab!=='ov';$('libal').hidden=libTab!=='all';$('libch').hidden=libTab!=='ch';$('libdl').hidden=libTab!=='dl';$('libpn').hidden=libTab!=='pn';
  if(libTab==='ov'){const sh=$('libshelves');sh.textContent='';const done=all.filter(x=>x.complete);
   const rt=x=>(metaMap[x.sd]||{}).rt||0;
   const neu=done.slice().sort((a,b)=>rt(b)-rt(a)).slice(0,12);
@@ -2540,6 +2565,7 @@ $('q').oninput=()=>showStreams();
 $('lsort').value=libSort;$('lsort').onchange=e=>{libSort=e.target.value;try{localStorage.setItem('lib:sort',libSort)}catch(x){}showStreams()};
 $('selmode').onclick=()=>{selMode=!selMode;if(!selMode)sel.clear();libSig='';showStreams()};
 $('delsel').onclick=()=>delStreams([...sel],'');
+$('pinsel').onclick=async()=>{const l=[...sel];if(!await pnAdd(l))return;selMode=false;sel.clear();libSig='';showStreams();rToast('<span class="x">✓</span> '+T0('Langfristig gesichert')+': '+l.length)};
 let askFn=null;
 function askLoadWatch(title,size,fn){askFn=fn;$('adt').textContent=title||'Video';$('adinfo').textContent='Das Video wird abgespielt'+(size?' ('+fmt(size)+')':'')+' und danach wieder gelöscht. Mit „Behalten“ im Player bleibt es auf deinem Node.';$('adnever').checked=false;$('adyes').textContent='Abspielen';$('adnever').parentNode.style.display='none';$('askdlg').style.display='flex'}
 function askLoad(title,size,fn,subscribed){let skip=!!subscribed;try{skip=skip||localStorage.getItem('askload')==='0'}catch(e){}
@@ -3561,7 +3587,7 @@ function showSubs(j){
  if(!modeInit){modeInit=true;setFeedMode(feedMode||(subList.length?'abos':'disc'),false)}
  else if(!feedAt&&!feedBusy&&tabNow==='abos'&&feedMode==='abos')loadFeed();
  const box=$('subs');
- subTools(j);const bsg=JSON.stringify([j.subs,j.busy,j.status,Math.floor((j.now||0)/60),document.documentElement.lang,subSt(),SUBLIVE,SUBGRP(),subSort==='size'||subSort==='mine'?Object.keys(window.SUBSZ||{}).length:0]);
+ subTools(j);const bsg=JSON.stringify([j.subs,j.busy,j.status,Math.floor((j.now||0)/60),document.documentElement.lang,subSt(),[...pnChans],SUBLIVE,SUBGRP(),subSort==='size'||subSort==='mine'?Object.keys(window.SUBSZ||{}).length:0]);
  if(!box.offsetParent){subBoxSig='';$('submsg').textContent=j.busy?(j.status||'prüfe …'):'';return}
  if(bsg===subBoxSig&&box.childElementCount){$('submsg').textContent=j.busy?(j.status||'prüfe …'):'';return}
  subBoxSig=bsg;box.textContent='';
@@ -3600,12 +3626,12 @@ var SUBLIVE={};
 let subSort=lsGet('subsort','new'),subFlt=lsGet('subflt','all'),subGrpSel=lsGet('subgrpsel','');
 function subSt(){return [subSort,subFlt,subGrpSel]}
 function SUBGRP(){try{return JSON.parse(localStorage.getItem('subgroups')||'{}')||{}}catch(e){return{}}}
-function SUBRULE(){try{return JSON.parse(localStorage.getItem('subrule')||'{}')||{}}catch(e){return{}}}
-function subRuleOf(x){if(!x.auto)return 'view';return SUBRULE()[x.id]==='all'?'all':'new'}
+/*„Alles sichern“ merkt sich der Node selbst (67b-sichern.js), die anderen beiden stehen im Abo*/
+function subRuleOf(x){return pnChans.has(x.id)?'all':x.auto?'new':'view'}
 async function subRuleSet(x,r,j){
- const o=SUBRULE();if(r==='all')o[x.id]='all';else delete o[x.id];try{localStorage.setItem('subrule',JSON.stringify(o))}catch(e){}
+ if(r==='all'){if(!pnChans.has(x.id))pnChan(x.id,x.name||'',()=>subRuleSet(x,'all+',j));return}
+ if(r!=='all+'&&pnChans.has(x.id)&&!await pnChanDel(x.id))return;
  x.auto=r!=='view';await subSet(x.id,'auto',x.auto);
- if(r==='all'){try{const k=await (await fetch('/api/getall/start?id='+encodeURIComponent(x.id)+'&name='+encodeURIComponent(x.name||''),{method:'POST'})).json();if(k&&k.ok===false)rToast('<span class="x">'+T0('Alles sichern')+':</span> '+esc(k.error||'Fehler'));else rToast('<span class="x">'+T0('Alles sichern')+':</span> '+T0('Das Laden aller Videos hat begonnen.'))}catch(e){}}
  showSubs(j)}
 function subGroupAsk(x,j,anchor){
  const o=SUBGRP(),names=[...new Set(Object.values(o))].sort();
@@ -3641,7 +3667,7 @@ async function subLiveCheck(){
  if(ch){subBoxSig='';loadSubs()}}
 setTimeout(subLiveCheck,6000);setInterval(subLiveCheck,300000);
 async function subSet(id,k,v){try{await fetch('/api/subs/set?id='+id+'&'+k+'='+(v?1:0),{method:'POST'})}catch(e){}}
-async function loadSubs(){try{showSubs(await (await fetch('/api/subs')).json())}catch(e){}}
+async function loadSubs(){try{const j=await (await fetch('/api/subs')).json();showSubs(j);if(!GUEST&&await pnChanLoad(60000))showSubs(j)}catch(e){}}
 $('subchk').onclick=async()=>{try{showSubs(await (await fetch('/api/subs/check',{method:'POST'})).json())}catch(e){}};
 
 function lbcS(n){const v=n/1e8;return (v>=1000?Math.round(v).toLocaleString(LOC):v.toLocaleString('de-DE',{maximumFractionDigits:8}))+' LBC'}
@@ -4244,7 +4270,7 @@ async function gaPoll(id){clearTimeout(gaTimer);let j=null;try{j=await (await fe
   el_.textContent=j.running?t:(en?'Finished. ':'Beendet. ')+t;
   if(j.running)gaTimer=setTimeout(()=>gaPoll(id),6000)}else el_.hidden=true}
 async function chanMenu(id,name){
- lsClose();let g=null;try{g=await (await fetch('/api/getall')).json()}catch(e){}
+ lsClose();let g=null;try{g=(await Promise.all([(await fetch('/api/getall')).json(),GUEST?0:pnChanLoad()]))[0]}catch(e){}
  const m=el('div','lmenu');m.id='lmenu';const bg=el('div','lmbg');bg.onclick=lsClose;const box=el('div','lmbox');m.appendChild(bg);m.appendChild(box);document.body.appendChild(m);
  const mine=g&&g.ok&&g.running&&g.id===id,other=g&&g.ok&&g.running&&g.id!==id,en=LANG==='en';
  function item(svg,txt,fn){const b=el('button','lmi');b.type='button';b.innerHTML=svg;b.appendChild(el('span',null,txt));b.onclick=fn;return b}
@@ -4253,6 +4279,7 @@ async function chanMenu(id,name){
   if(mine)box.appendChild(item(ST,'Laden anhalten',async()=>{try{await fetch('/api/getall/stop',{method:'POST'})}catch(e){}lsClose();gaPoll(id)}));
   else if(other)box.appendChild(el('div','sm mut','Es läuft schon ein Auftrag für einen anderen Kanal.'));
   else box.appendChild(item(DL,'Alle Videos laden …',confirm_));
+  if(!GUEST)box.appendChild(pnChans.has(id)?item(PNS,T0('Kanal nicht mehr sichern'),()=>{lsClose();pnChanDel(id)}):item(PNS,T0('Ganzen Kanal sichern')+' …',()=>pnChan(id,name)));
   box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>','Schließen',lsClose))}
  function confirm_(){box.textContent='';let st=null;try{st=JSON.parse(localStorage.getItem('chsz2:'+id)||'null')}catch(e){}
   const sz=st&&st.b?(st.done?'':'≈ ')+chSzFmt(st.done?st.b:(st.est||st.b)):'',cnt=st&&st.cnt?st.cnt.toLocaleString(en?'en':'de'):'';
@@ -4319,6 +4346,7 @@ async function lsMenu(x){
   if(!GUEST&&x.sd_hash&&/^[0-9a-f]{40}$/i.test(x.claim_id||''))box.appendChild(item(LSI.rp,'Reposten (LBRY-Netz) …',()=>{lsClose();window.repostOpen(x)}));
   box.appendChild(item(LSI.later,'Später ansehen',async()=>{await lsToggle('later',x);main()},lsHas('later',x.claim_id)));
   box.appendChild(item(LSI.add,'Zu Liste hinzufügen …',()=>pick()));
+  if(!GUEST&&x.sd_hash&&!x.fee){const p=(allStreams||[]).some(s=>s.sd===x.sd_hash&&s.pin);box.appendChild(item(PNS,T0(p?'Langfristig gesichert':'Langfristig sichern'),async()=>{lsClose();if(p){pnDel(x.sd_hash);return}metaPut(x);if(await pnAdd([x.sd_hash],x.size))rToast('<span class="x">✓</span> '+T0('Wird gesichert. Du findest es in der Bibliothek unter „Gesichert“.'))},p))}
   if(x.sd_hash)box.appendChild(item(LSI.sh,'Teilen',()=>{lsClose();shareOpen({sd:x.sd_hash,title:x.title||x.name,claim_id:x.claim_id,size:x.size,name:x.name,thumb:x.thumbnail||''})}));
   if(cdOwn(x))box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>','Aus dem Netz löschen …',()=>cdOpen(x,box,main)));
   if(x.claim_id&&window.fdVideo&&!(typeof GUEST!=='undefined'&&GUEST))box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>','Diskussion im Feed',()=>{lsClose();window.fdVideo({vid:x.claim_id,title:x.title||x.name||'',chan:chanOfUrl(x.url)||cleanName(x._chan)||'',thumb:x.thumbnail||''})}));
@@ -6567,6 +6595,100 @@ if(NAV.ok){
   v.addEventListener('playing',()=>{try{ms.playbackState='playing'}catch(e){}});v.addEventListener('pause',()=>{try{ms.playbackState='paused'}catch(e){}})}
 })();
 
+/* ---- Langfristig sichern: Schild am Player, Reiter „Gesichert“ in der Bibliothek, ganze Kanäle. Der Node dazu: pins.rs ---- */
+const PNS='<svg class="pns" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6z"/><path class="hk" d="M8.8 12.2l2.3 2.3 4.2-4.6"/></svg>';
+let pnT=0,pnLT=0,pnN=30,pnMeta=0,pnCT=0,pnChans=new Set();
+const pnOk=h=>/^[0-9a-f]{96}$/.test(h||'');
+/*heute, 14:20*/
+function pnWhen(t){const d=new Date(t*1000),n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(d)-day(n))/864e5),w={'-1':'gestern',0:'heute',1:'morgen'}[k];
+ return(w?T0(w):d.toLocaleDateString(LOC))+', '+d.toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit'})}
+async function pnCall(p,body){let j;try{j=await (await fetch('/api/pins/'+p,{method:'POST',body:body?JSON.stringify(body):undefined})).json()}catch(e){j={error:'nicht erreichbar'}}if(!j.ok)rToast('<span class="x">'+esc(T0(j.error||'Fehler'))+'</span>');return!!j.ok}
+/*In der Liste der Bibliothek sofort zeigen, die nächste Antwort des Nodes bestätigt es*/
+function pnMark(l,on){const s=new Set(l);(allStreams||[]).forEach(x=>{if(s.has(x.sd))x.pin=on});libSig=libExSig='';if(!GUEST)showStreams();if(playInfo&&s.has(playInfo.sd))pnLoad();pnList()}
+async function pnAdd(l,size){const sz=Object.fromEntries((allStreams||[]).map(x=>[x.sd,x.size])),pi=playInfo||{};
+ try{metaPush(l)}catch(e){}
+ const items=l.map(sd=>{const m=metaMap[sd]||{},p=pi.sd===sd?pi:{},c=p.chan||{};return{sd,size:sz[sd]||size||p.size||0,claim:m.id||p.claim_id||'',cid:m.cid||c.id||'',ch:m.ch||c.name||'',title:m.t||p.title||'',rt:m.rt||0}});
+ if(!await pnCall('add',{items}))return false;if(window.tmpKeep)l.forEach(tmpKeep);pnMark(l,true);return true}
+async function pnDel(sd){if(!confirm(T0('Nicht mehr sichern?')+'\n'+T0('Das Video bleibt liegen. Es gilt dann wieder als normales Video und kann bei vollem Speicher gelöscht werden.')))return;if(await pnCall('del?sd='+sd))pnMark([sd],false)}
+/*Fünf Punkte und ein Satz: So viele andere haben es. Bis einer ist es selten*/
+function pnOthers(p){const n=p.others,w=el('div','pnoth'+(n>=0&&n<2?' low':''));if(n>=0){const d=el('span','pndots');for(let i=0;i<5;i++)d.appendChild(el('i',i<n?'on':''));w.appendChild(d)}
+ w.appendChild(document.createTextNode(n<0?T0(cur&&!cur.dht_contacts?'Das LBRY-Netz ist gerade nicht erreichbar':'Zählt gerade, wer es noch hat'):n===0?T0('Im LBRY-Netz nur bei dir'):n+' '+T0(n===1?'anderer Node hat es auch':'andere Nodes haben es auch')));return w}
+/*Warum es gerade nicht weitergeht*/
+function pnWhy(p,wait,now){return wait==='space'?T0('Dafür reicht der Platz gerade nicht. Erhöhe das Speicher-Limit oder lösche etwas, dann lädt der Node von selbst weiter.'):wait==='wifi'?T0('Lädt von selbst weiter, sobald du WLAN hast.'):wait==='off'?T0('Dein Node ist ausgeschaltet. Er lädt weiter, sobald er wieder läuft.'):p&&p.tries&&p.next>now?T0('Ein Teil ist gerade nirgends zu finden. Nächster Versuch:')+' '+pnWhen(p.next):''}
+function pnBar(p){const b=el('div','pnbar'),i=el('i');i.style.width=(p.total?100*p.have/p.total:0)+'%';b.appendChild(i);return b}
+const pnPart=p=>p.total?Math.floor(100*p.have/p.total)+' %':T0('wird gesucht');
+
+/* Player: Schild in der Knopfreihe, Karte darunter */
+async function pnLoad(){clearTimeout(pnT);const sd=playInfo&&playInfo.sd,b=$('ppin'),c=$('ppinc'),on=()=>!!playInfo&&playInfo.sd===sd&&$('playbox').style.display!=='none';
+ if(GUEST||!pnOk(sd)||!on()){b.style.display='none';c.hidden=true;return}
+ if(b._sd!==sd){b._sd=sd;pnCard({sd,pin:false})}b.style.display='';let j=null;try{j=await (await fetch('/api/pins/one?sd='+sd)).json()}catch(e){}
+ if(!on()||playInfo.sd!==sd)return;if(j&&j.ok)pnCard(j);if(j&&j.pin)pnT=setTimeout(pnLoad,!j.done?2000:j.others<0?5000:60000)}
+function pnCard(j){const b=$('ppin'),c=$('ppinc'),sg=JSON.stringify([j,0].map((x,i)=>i?LANG:Object.assign({},x,{now:0})));if(c._sg===sg)return;c._sg=sg;
+ const t=T0(j.pin?'Langfristig gesichert':'Langfristig sichern');b.title=t;b.setAttribute('aria-label',t);b.setAttribute('aria-pressed',!!j.pin);b.classList.toggle('on',!!j.pin);b.classList.toggle('run',!!j.pin&&!j.done);
+ c.hidden=!j.pin;c.textContent='';if(!j.pin)return;
+ const top=el('div','pntop'),tx=el('div'),why=pnWhy(j,j.wait,j.now);top.innerHTML=PNS;tx.appendChild(el('b',null,T0(j.done?'Langfristig gesichert':'Wird gesichert')));
+ tx.appendChild(el('div','pnsub',j.done?T0('Liegt ganz bei dir')+' ('+fmt(j.size)+') '+T0('und wird nie von selbst gelöscht.'):why||pnPart(j)+(j.size?' · '+fmt(j.size):'')));
+ if(!j.done&&why&&j.total)tx.appendChild(el('div','pnsub',pnPart(j)));
+ if(j.chan&&j.ch){const d=el('div','pnsub',T0('Gesichert mit dem Kanal')+' ');const s=el('span',null,'@'+j.ch);s.translate=false;d.appendChild(s);tx.appendChild(d)}
+ top.appendChild(tx);c.appendChild(top);if(!j.done)c.appendChild(pnBar(j));
+ c.appendChild(pnOthers(j));const f=el('div','pnfoot');f.appendChild(el('span',null,!j.done?'':j.checked?T0('Zuletzt geprüft')+': '+pnWhen(j.checked):''));const x=el('button','pnx',T0('Aufheben'));x.type='button';x.onclick=()=>pnDel(j.sd);f.appendChild(x);c.appendChild(f)}
+$('ppin').innerHTML=PNS;$('ppin').onclick=async()=>{const b=$('ppin'),sd=playInfo&&playInfo.sd;if(!pnOk(sd))return;if(b.classList.contains('on')){$('ppinc').scrollIntoView({block:'center',behavior:'smooth'});return}b.disabled=true;await pnAdd([sd]);b.disabled=false};
+{const op=window.play;window.play=function(){const r=op.apply(this,arguments);setTimeout(pnLoad,0);return r}}
+
+/* Bibliothek: Reiter „Gesichert“, das Seltenste zuerst */
+async function pnList(){clearTimeout(pnLT);const box=$('libpn');if(!box||GUEST||libTab!=='pn'||tabNow!=='videos'||document.hidden)return;
+ let j=null;try{j=await (await fetch('/api/pins?n='+pnN)).json()}catch(e){}
+ if(!j||!j.ok){if(!box.childElementCount)box.appendChild(el('div','sm mut',T0('nicht erreichbar')));pnLT=setTimeout(pnList,8000);return}
+ pnChans=new Set(j.channels.map(c=>c.id));
+ /*Titel und Bilder, die der Node selbst dazugelegt hat (ganze Kanäle)*/
+ if(Date.now()-pnMeta>60000&&[...j.loading,...j.items].some(p=>!metaMap[p.sd])){pnMeta=Date.now();metaPull().then(()=>pnList())}
+ pnDraw(box,j);clearTimeout(pnLT);pnLT=setTimeout(pnList,j.open&&!j.wait?4000:j.items.some(p=>p.others<0)||j.channels.some(c=>!c.looked)?6000:30000)}
+function pnDraw(box,j){const all=[...j.loading,...j.items],sg=JSON.stringify([Object.assign({},j,{now:0}),all.map(p=>metaMap[p.sd]?1:0),LANG,thumbs,cur&&!cur.dht_contacts]);if(box._sg===sg)return;box._sg=sg;box.textContent='';
+ const n=j.count,b=x=>'<b>'+x+'</b>';
+ if(j.open){const w=el('div','pnopen'),h=el('div','pnhead');h.innerHTML='<span>'+T0('Noch zu laden')+': '+b(nf(j.open))+' · '+b(fmt(j.open_bytes))+'</span>';w.appendChild(h);const y=pnWhy(null,j.wait,j.now);if(y)w.appendChild(el('div','pnwhy',y));const g=el('div','pnlist');j.loading.forEach(p=>g.appendChild(pnRow(p,j)));w.appendChild(g);if(j.open>j.loading.length)w.appendChild(el('div','sm mut',T0('und')+' '+nf(j.open-j.loading.length)+' '+T0('weitere')));box.appendChild(w)}
+ if(n){const h=el('div','pnhead');h.innerHTML='<span>'+b(nf(n))+' '+T0(n===1?'Eintrag':'Einträge')+' · '+b(fmt(j.bytes))+'</span><span>'+T0('Seltenste zuerst')+'</span>';box.appendChild(h);const g=el('div','pnlist');j.items.forEach(p=>g.appendChild(pnRow(p,j)));box.appendChild(g);
+  if(n>j.items.length){const m=el('button','alt',T0('Mehr anzeigen')+' ('+nf(n-j.items.length)+')');m.type='button';m.style.margin='12px 0 0';m.onclick=()=>{pnN=Math.min(200,pnN+30);pnList()};if(pnN<200)box.appendChild(m)}
+  box.appendChild(el('div','pnnote',T0('Gezählt sind Nodes, die sich im LBRY-Netz melden. Server wie die von Odysee fehlen.')))}
+ if(!n&&!j.open&&!j.channels.length){const e=el('div','pnempty');e.innerHTML=PNS;e.appendChild(el('div','sm mut',T0('Tippe bei einem Video auf das Schild, dann behält dein Node es dauerhaft: Er löscht es nie von selbst, prüft es regelmäßig und zeigt dir, wie viele andere es noch haben.')));box.appendChild(e)}
+ if(j.channels.length){const h=el('div','lsec');h.appendChild(el('b',null,T0('Gesicherte Kanäle')));box.appendChild(h);const g=el('div','pnlist');j.channels.forEach(c=>g.appendChild(pnChanRow(c,j.now)));box.appendChild(g)}
+ if(!j.viewer){const a=el('button','pnadd');a.type='button';a.innerHTML=PNS;const t=el('span');t.appendChild(el('b',null,T0('Ganzen Kanal sichern')));t.appendChild(el('small',null,T0('Alle Videos eines Kanals, auch neue. Du siehst vorher, wie viel Platz das braucht.')));a.append(t,el('span','go','›'));a.onclick=pnPick;box.appendChild(a)}}
+function pnRow(p,j){const s=(allStreams||[]).find(x=>x.sd===p.sd)||{},m=metaMap[p.sd]||{},file=s.title||'',type=ftype(file||m.t),title=m.t||p.title||file||('Stream '+p.sd.slice(0,8));
+ const d=el('div','pnrow'),th=el('div','pnth');th.appendChild(el('div','ph',(type!=='video'&&fext(file)||title.trim()[0]||'?').toUpperCase()));const poster=()=>lazyPoster(th,p.sd,p.done?type:'');
+ if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';i.onload=()=>{th._done=true;const h=th.querySelector('.ph');if(h)h.remove();th.insertBefore(i,th.firstChild)};i.onerror=poster;i.src=thumbSrc(m.th)}else poster();
+ const tx=el('div','pntx'),ch=cleanName(m.ch||p.ch);tx.appendChild(el('div','tt',title));const sub=el('div','pnsub');if(ch){const c=el('span',null,'@'+ch);c.translate=false;sub.append(c,' · ')}sub.append(fmt(p.size)+(p.done?'':' · '+pnPart(p)));tx.appendChild(sub);
+ if(p.done)tx.appendChild(pnOthers(p));else{const y=j.wait?'':pnWhy(p,'',j.now);if(y)tx.appendChild(el('div','pnsub',y));tx.appendChild(pnBar(p))}
+ const open=()=>p.done&&file?libOpenItem({sd:p.sd,title:file,size:p.size},title,Object.assign({id:p.claim},m)):play(p.sd,title,m.id||p.claim,p.size,!p.done);d.onclick=open;
+ const k=el('button','dots','⋯');k.type='button';k.title=T0('Mehr');k.setAttribute('aria-label',T0('Mehr'));k.onclick=e=>{e.stopPropagation();openMenu(k,[[T0('Abspielen'),open],[T0('Nicht mehr sichern'),()=>pnDel(p.sd)],[T0('Löschen'),()=>delStreams([p.sd],title),'d']])};
+ d.append(th,tx,k);return d}
+function pnChanRow(c,now){const d=el('div','pnrow'),tx=el('div','pntx'),nm=c.name||c.id.slice(0,8),open=()=>{showTab('suchen');window.scrollTo(0,0);loadChannel(c.id,0,nm)};d.appendChild(avatar(nm,'av',c.id));tx.appendChild(el('div','tt',nm));
+ tx.appendChild(el('div','pnsub',!c.looked&&c.wait>now?T0('Der Suchserver antwortet nicht'):!c.looked&&!c.count?T0('wird durchgesehen …'):nf(c.have)+' '+T0('von')+' '+nf(c.count)+' · '+fmt(c.have_bytes)+(c.have<c.count?' '+T0('von')+' '+fmt(c.bytes):'')));if(c.have<c.count)tx.appendChild(pnBar({have:c.have_bytes,total:c.bytes}));d.onclick=open;
+ const k=el('button','dots','⋯');k.type='button';k.title=T0('Mehr');k.setAttribute('aria-label',T0('Mehr'));k.onclick=e=>{e.stopPropagation();openMenu(k,[[T0('Kanal öffnen'),open],[T0('Nicht mehr sichern'),()=>pnChanDel(c.id)]])};d.append(tx,k);return d}
+
+/* Ganze Kanäle */
+/*Welche es sind, höchstens alle `max` ms neu gefragt. true: Es hat sich etwas geändert*/
+async function pnChanLoad(max){if(max&&Date.now()-pnCT<max)return false;pnCT=Date.now();try{const j=await (await fetch('/api/pins?n=0')).json(),o=[...pnChans].join();if(j.ok)pnChans=new Set(j.channels.map(c=>c.id));return[...pnChans].join()!==o}catch(e){return false}}
+async function pnChanDel(id){if(!confirm(T0('Den Kanal nicht mehr sichern?')+'\n'+T0('Die Videos bleiben liegen, gelten dann aber wieder als normale Videos. Einzeln Gesichertes bleibt gesichert.'))||!await pnCall('channel/del?id='+id))return false;pnChans.delete(id);libSig=libExSig='';loadStreams();pnList();return true}
+function pnSheet(){lsClose();const m=el('div','lmenu');m.id='lmenu';const bg=el('div','lmbg');bg.onclick=lsClose;const box=el('div','lmbox');m.append(bg,box);document.body.appendChild(m);return box}
+function pnItem(svg,t,fn){const b=el('button','lmi');b.type='button';b.innerHTML=svg;b.appendChild(el('span',null,t));b.onclick=fn;return b}
+const PNB='<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>';
+/*Auswahl: gefolgte Kanäle und solche aus der Bibliothek*/
+async function pnPick(){const box=pnSheet(),l=new Map();(subList||[]).forEach(s=>l.set(s.id,cleanName(s.name)||s.id.slice(0,8)));libChanStats().forEach(c=>{if(c.id&&!l.has(c.id))l.set(c.id,c.n)});pnChans.forEach(id=>l.delete(id));
+ box.appendChild(el('div','lmt',T0('Welchen Kanal sichern?')));if(!l.size)box.appendChild(el('div','pntext',T0('Folge zuerst einem Kanal oder lade ein Video von ihm. Auf jeder Kanalseite geht es auch direkt über das Menü mit den drei Punkten.')));
+ const at={};[...l].sort((a,b)=>a[1].localeCompare(b[1])).forEach(([id,n])=>{const b=el('button','lmi');b.type='button';b.appendChild(avatar(n,'av',id));const t=el('span','pntx');t.appendChild(el('span','tt',n));at[id]=el('small','pnsub');t.appendChild(at[id]);b.appendChild(t);b.onclick=()=>pnChan(id,n);box.appendChild(b)});
+ box.appendChild(pnItem(PNB,T0('Schließen'),lsClose));
+ const ids=[...l.keys()];for(let i=0;i<ids.length;i+=100){try{const j=await (await fetch('/api/chansize?ids='+ids.slice(i,i+100).join(','))).json();for(const id in j.sizes||{}){const s=j.sizes[id];if(s.cnt&&at[id])at[id].textContent=nf(s.cnt)+' '+T0(s.cnt===1?'Eintrag':'Einträge')+' · '+fmt(s.bytes)}}catch(e){}}}
+/*Vorher zeigen, wie viel Platz es braucht*/
+function pnChan(id,name,done){const box=pnSheet(),nm=cleanName(name)||name;box.appendChild(el('div','lmt',T0('Ganzen Kanal sichern')));const t=el('div','pntext'),h=el('b',null,'@'+nm);h.translate=false;t.appendChild(h);
+ t.appendChild(el('div',null,T0('Dein Node lädt alles aus diesem Kanal, auch was neu dazukommt. Er löscht es nie von selbst und prüft es regelmäßig.')));const sz=el('div','pnsz',T0('wird gezählt …')),w=el('div','pnwhy');w.hidden=true;t.append(sz,w);box.appendChild(t);
+ const go=pnItem(PNS,T0('Kanal sichern'),async()=>{go.disabled=true;if(await pnCall('channel/add?id='+id+'&name='+encodeURIComponent(nm))){pnChans.add(id);lsClose();rToast('<span class="x">✓</span> '+T0('Der Kanal wird gesichert. Du findest ihn in der Bibliothek unter „Gesichert“.'));if(done)done();pnList()}else go.disabled=false});box.append(go,pnItem(PNB,T0('Abbrechen'),lsClose));
+ (async function ask(){let s=null;try{s=((await (await fetch('/api/chansize?ids='+id+'&want=1')).json()).sizes||{})[id]}catch(e){}if(!sz.isConnected)return;
+  const p=s&&(s.cnt?s:s.part);if(p&&p.cnt){const need=Math.max(0,p.bytes-(p.local||0)),free=cur?Math.max(0,cur.limit_bytes-cur.used_bytes):0,row=(a,b)=>{const d=el('div');d.append(el('span',null,a),el('b',null,b));sz.appendChild(d)};sz.textContent='';
+   row(T0('Kanal'),(s.cnt?'':'≥ ')+nf(p.cnt)+' '+T0(p.cnt===1?'Eintrag':'Einträge')+', '+fmt(p.bytes));if(p.local)row(T0('Schon auf deinem Node'),fmt(p.local));if(cur)row(T0('Frei bis zum Speicher-Limit'),fmt(free));
+   w.hidden=!cur||need<=free;w.textContent=T0('Alles passt gerade nicht. Der Node beginnt mit dem Neuesten, lädt, solange Platz ist, und löscht dafür nichts anderes.')}
+  if(!s||!s.cnt)setTimeout(ask,3000)})()}
+
+{const st=window.showTab;window.showTab=function(n){const r=st.apply(this,arguments);if(tabNow==='videos')pnList();return r}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){pnList();pnLoad()}});
 /* ---- App-Installation (PWA): Service Worker und Installieren-Knopf ---- */
 (function(){
  let ev=null;const card=$('pwacard'),go=$('pwago');
@@ -7097,7 +7219,7 @@ function wr(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
 function mark(h){const o=rd();o[h]=Date.now();wr(o)}
 function unmark(h){const o=rd();if(o[h]){delete o[h];wr(o)}}
 function marked(h){return !!rd()[h]}
-window.tmpPlay=marked;
+window.tmpPlay=marked;window.tmpKeep=h=>{unmark(h);btn()};
 function btn(){const b=document.getElementById('pkeep');if(b)b.style.display=(cur&&marked(cur))?'':'none'}
 async function purge(h,beacon){
  if(!ok(h)||busy[h])return;
@@ -7105,7 +7227,7 @@ async function purge(h,beacon){
  busy[h]=1;
  try{for(let i=0;i<20;i++){
   if(!marked(h))return;
-  try{await fetch('/api/streams/del/'+h,{method:'POST',keepalive:true})}catch(e){}
+  try{if((await (await fetch('/api/streams/del/'+h,{method:'POST',keepalive:true})).json()).pinned){unmark(h);return}}catch(e){}/*langfristig gesichert: bleibt*/
   await new Promise(r=>setTimeout(r,i?20000:4000));
   if(!marked(h))return;
   let l=[];try{const j=await (await fetch('/api/streams')).json();l=Array.isArray(j)?j:(j.streams||[])}catch(e){}

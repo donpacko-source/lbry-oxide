@@ -1087,6 +1087,23 @@ pub fn count_peers(blob_hash_hex: &str) -> usize {
     peers_of(blob_hash_hex, DhtNode::find_all).len()
 }
 
+/// Wie viele andere diesen Blob anbieten, jede Internet-Adresse einmal gezählt. Nicht dabei sind dieser Node selbst, andere Geräte
+/// an demselben Anschluss und die Brücken, mit denen er verbunden ist: Unter ihrer Adresse steht auch, was er selbst abgibt.
+/// `None`: Das LBRY-Netz hat nicht geantwortet.
+pub fn count_others(blob_hash_hex: &str) -> Option<usize> {
+    let (node, key) = (NODE.get()?, from_hex::<48>(blob_hash_hex.trim())?);
+    let peers = node.find_sure(key);
+    keep_list(node);
+    let (me, mut own) = (node.node_id(), crate::bridge_iroh::link_ips());
+    own.extend(own_public_ip());
+    own.extend(crate::bridge_iroh::own_ip().parse::<Ipv4Addr>());
+    own.extend(crate::portmap::ext_ip());
+    let mut ips: Vec<Ipv4Addr> = peers?.into_iter().filter(|p| p.node_id != me && !own.contains(&p.ip)).map(|p| p.ip).collect();
+    ips.sort_unstable();
+    ips.dedup();
+    Some(ips.len())
+}
+
 fn peers_of(hash: &str, find: impl Fn(&DhtNode, [u8; 48]) -> Vec<lbry_dht::wire::CompactPeer>) -> Vec<String> {
     let (Some(node), Some(key)) = (NODE.get(), from_hex::<48>(hash.trim())) else { return Vec::new() };
     let mut out: Vec<String> = Vec::new();

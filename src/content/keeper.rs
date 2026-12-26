@@ -91,6 +91,12 @@ fn saved() -> Vec<Saved> {
     parse_saved(&t).into_iter().filter(|s| crate::shelf::exists(&s.sd)).collect()
 }
 
+/// Alles, was die Funktion geladen hat. Der Node löscht es nie von selbst (siehe pins.rs).
+pub fn held() -> Vec<String> {
+    let t = std::fs::read(FILE).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    parse_saved(&t).into_iter().map(|s| s.sd).collect()
+}
+
 /// Seltenste zuerst, bei Gleichstand das kleinere; was mehr als `max` Nodes haben oder nicht mehr passt, fällt weg.
 fn choose(mut v: Vec<(u64, Cand)>, max: u64, mut room: u64) -> Vec<(u64, Cand)> {
     v.retain(|(h, c)| *h <= max && c.size > 0 && c.size <= MAX_ONE);

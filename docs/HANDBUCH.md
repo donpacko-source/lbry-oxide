@@ -3,7 +3,7 @@
 So richtest du LBRY Oxide ein und nutzt es. Wie es innen arbeitet, steht in [TECHNIK.md](TECHNIK.md). English version:
 [HANDBOOK.md](HANDBOOK.md).
 
-Stand: Version 0.7.6, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
+Stand: Version 0.7.7, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
 noch nicht mit vielen unabhängigen Menschen erprobt. Was kein Zeichen trägt, läuft im Alltag.
 
 ## Inhalt
@@ -115,6 +115,12 @@ erreichbar.
   sehen willst.
 - **Behalten:** **Laden** unter einem Video holt es ganz auf deinen Node. Der Knopf zeigt, wie weit es ist, und am Ende **Fertig**. Fehlt gerade ein
   Teil, macht **Nochmal** an derselben Stelle weiter.
+- **Langfristig sichern [im Test]:** Tippe auf das Schild unter einem Video. Der Node lädt es ganz, löscht es nie von selbst, prüft es alle
+  30 Tage und zeigt, wie viele andere Nodes es noch haben. Alles beisammen steht unter **Bibliothek → Gesichert**, das Seltenste zuerst. Gezählt
+  wird, wer sich im LBRY-Netz meldet. Server wie die von Odysee tun das nicht.
+- **Ganzen Kanal sichern [im Test]:** Dasselbe für alles aus einem Kanal, auch was später dazukommt. Vorher siehst du, wie viel Platz das braucht.
+  Der Node beginnt mit dem Neuesten und löscht dafür nichts anderes. Bezahlte Videos, die du nicht gekauft hast, bleiben außen vor. Ein Handy lädt
+  dafür nur im WLAN und prüft nicht von selbst nach.
 - **Start:** neue Videos deiner Abos, **Entdecken** mit Trends, Neuem und Themen, **Weiterschauen**. Dazu Shorts, Artikel, Bücher, Musik,
   Fotos und Software unter **Medien**.
 - **Ganzen Kanal laden:** Im Menü einer Kanalseite holt **Alle Videos laden** ein Video nach dem anderen, auch bei geschlossener Seite.
@@ -257,7 +263,7 @@ er das zurück. Ohne Freigabe wird nichts ausgegeben.
 
 Unter **Node → Speicher**. Alles liegt als Dateien im Ordner `blobs`, eine Datenbank gibt es nicht.
 
-- **Limit:** Ist es erreicht, lädt der Node nichts Neues. Auf Wunsch löscht er die ältesten Videos.
+- **Limit:** Ist es erreicht, lädt der Node nichts Neues. Auf Wunsch löscht er die ältesten Videos. Langfristig Gesichertes und eigene Uploads bleiben.
 - **Externe Laufwerke [im Test]:** Festplatte, SSD, USB-Stick, SD-Karte oder Netzlaufwerk als Speicher nutzen. Der Node kopiert alles, prüft
   die Kopie und läuft dabei weiter. Es ist immer ein Laufwerk in Benutzung. Ziehst du es ab, wartet er und macht später weiter.
 - **Viele Terabyte [im Test]:** Ab einer Million Blobs verteilt der Node neue auf Unterordner, denn ein einzelner Ordner fasst auf

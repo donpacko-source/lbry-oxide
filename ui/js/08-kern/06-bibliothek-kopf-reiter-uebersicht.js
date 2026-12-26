@@ -1,6 +1,6 @@
 /* ---- Bibliothek: Kopf, Reiter, Übersicht, Kanäle, Lädt ---- */
 let libTab='ov';try{libTab=localStorage.getItem('lib:tab')||'ov'}catch(e){}
-function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra()}
+function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra();if(t==='pn')pnList()}
 let libExSig='';
 function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t||x.title||('Stream '+x.sd.slice(0,8));
  const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):title.trim()[0]||'?').toUpperCase()));
@@ -27,12 +27,12 @@ function libHead(all,inc,bytes,chs){
  for(let k=0;k<4;k++){const x=top[k],m=x?(metaMap[x.sd]||{}):{},c=el('i');const u=(thumbs&&m.th&&thumbSrc(m.th))||(x&&posterGet(x.sd))||'';
   if(u)c.style.backgroundImage='url("'+u+'")';else c.style.background='linear-gradient(135deg,'+avColor(m.ch||String(k))+'55,#0b1118)';mo.appendChild(c)}}
 function libExtra(){
- const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs]);
+ const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs]);
  if(sig===libExSig)return;libExSig=sig;
  const inc=all.filter(x=>!x.complete),bytes=all.reduce((a,x)=>a+(x.size||0),0),chs=libChanStats();
  libHead(all,inc,bytes,chs);
- const tb=$('libtabs');tb.textContent='';[['ov','Übersicht',0],['all','Alles',all.length],['ch','Kanäle',chs.length],['dl','Lädt',inc.length]].forEach(t=>{const b=el('button',(libTab===t[0]?'on':''),t[1]);b.type='button';if(t[2]){b.appendChild(el('small',null,String(t[2])))}b.onclick=()=>libSetTab(t[0]);tb.appendChild(b)});
- $('libov').hidden=libTab!=='ov';$('libal').hidden=libTab!=='all';$('libch').hidden=libTab!=='ch';$('libdl').hidden=libTab!=='dl';
+ const tb=$('libtabs');tb.textContent='';[['ov','Übersicht',0],['all','Alles',all.length],['ch','Kanäle',chs.length],['dl','Lädt',inc.length],...(GUEST?[]:[['pn',T0('Gesichert'),all.filter(x=>x.pin).length]])].forEach(t=>{const b=el('button',(libTab===t[0]?'on':''),t[1]);b.type='button';if(t[2]){b.appendChild(el('small',null,String(t[2])))}b.onclick=()=>libSetTab(t[0]);tb.appendChild(b)});
+ $('libov').hidden=libTab!=='ov';$('libal').hidden=libTab!=='all';$('libch').hidden=libTab!=='ch';$('libdl').hidden=libTab!=='dl';$('libpn').hidden=libTab!=='pn';
  if(libTab==='ov'){const sh=$('libshelves');sh.textContent='';const done=all.filter(x=>x.complete);
   const rt=x=>(metaMap[x.sd]||{}).rt||0;
   const neu=done.slice().sort((a,b)=>rt(b)-rt(a)).slice(0,12);
@@ -53,6 +53,7 @@ $('q').oninput=()=>showStreams();
 $('lsort').value=libSort;$('lsort').onchange=e=>{libSort=e.target.value;try{localStorage.setItem('lib:sort',libSort)}catch(x){}showStreams()};
 $('selmode').onclick=()=>{selMode=!selMode;if(!selMode)sel.clear();libSig='';showStreams()};
 $('delsel').onclick=()=>delStreams([...sel],'');
+$('pinsel').onclick=async()=>{const l=[...sel];if(!await pnAdd(l))return;selMode=false;sel.clear();libSig='';showStreams();rToast('<span class="x">✓</span> '+T0('Langfristig gesichert')+': '+l.length)};
 let askFn=null;
 function askLoadWatch(title,size,fn){askFn=fn;$('adt').textContent=title||'Video';$('adinfo').textContent='Das Video wird abgespielt'+(size?' ('+fmt(size)+')':'')+' und danach wieder gelöscht. Mit „Behalten“ im Player bleibt es auf deinem Node.';$('adnever').checked=false;$('adyes').textContent='Abspielen';$('adnever').parentNode.style.display='none';$('askdlg').style.display='flex'}
 function askLoad(title,size,fn,subscribed){let skip=!!subscribed;try{skip=skip||localStorage.getItem('askload')==='0'}catch(e){}

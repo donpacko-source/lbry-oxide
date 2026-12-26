@@ -415,8 +415,8 @@ private fun Over(d: Proj.D, a: Proj.At, mine: Boolean) {
             if (!sure) sure = true else work {
                 sure = false
                 try {
-                    miss.forEach { Lib.know(it.x) }
-                    Pro.call("keep", miss.joinToString("\n") { it.x.sd + "\t" + it.x.size + "\t" + it.x.head.replace(Regex("\\s+"), " ") })
+                    free.forEach { Lib.know(it.x) }
+                    Pro.call("keep", free.joinToString("\n") { it.x.sd + "\t" + it.x.size + "\t" + it.x.head.replace(Regex("\\s+"), " ") })
                 } catch (e: Failed) {
                     Store.say(e.message ?: "Fehler")
                 }

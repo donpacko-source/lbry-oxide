@@ -231,6 +231,8 @@ object Icons {
     val nope = listOf("M7 10V3M7 10l4.5 7.5a2 2 0 0 0 3.7-1.3L14.5 13H19a2 2 0 0 0 2-2.3l-1.4-8A2 2 0 0 0 17.6 1H7")
     val snd = listOf("M4 9v6h4l5 4V5L8 9z", "M16.5 9a4 4 0 0 1 0 6")
     val mute = listOf("M4 9v6h4l5 4V5L8 9z", "M17 9l5 6M22 9l-5 6")
+    val shield = listOf("M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6z")
+    val hook = listOf("M8.8 12.2l2.3 2.3 4.2-4.6")
     val share = listOf(circle(6f, 12f, 2.5f), circle(18f, 6f, 2.5f), circle(18f, 18f, 2.5f), "M8.2 10.9l7.6-3.8M8.2 13.1l7.6 3.8")
 }
 

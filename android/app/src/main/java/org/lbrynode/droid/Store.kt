@@ -62,7 +62,7 @@ object Store {
         Resume.load(sp.getString("resume", "[]") ?: "[]")
         Lib.init(sp.getString("libtab", "ov") ?: "ov", sp.getString("libsort", "new") ?: "new")
         Acc.load(sp.getString("acc", "{}") ?: "{}")
-        Subs.init(sp.getString("subgroups", "{}") ?: "{}", sp.getString("subrule", "{}") ?: "{}")
+        Subs.init(sp.getString("subgroups", "{}") ?: "{}")
         Posts.init(get("fd_mode"), get("fd_bm").ifEmpty { "[]" })
         Media.init(sp.getString("mdkind", "article") ?: "article")
         Subs.sort = sp.getString("subsort", "new") ?: "new"

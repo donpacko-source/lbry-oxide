@@ -72,14 +72,12 @@ object Subs {
     var fresh by mutableStateOf(false)
     var group by mutableStateOf("")
 
-    /** Gruppen und „Alles sichern“ merkt sich nur dieses Gerät, wie bisher die Webseite */
+    /** Gruppen merkt sich nur dieses Gerät, wie die Webseite */
     var groups by mutableStateOf<Map<String, String>>(emptyMap())
         private set
-    private var rules: Set<String> = emptySet()
 
-    fun init(g: String, r: String) {
+    fun init(g: String) {
         groups = map(g)
-        rules = map(r).filter { it.value == "all" }.keys
     }
 
     private fun map(s: String): Map<String, String> = try {
@@ -88,10 +86,7 @@ object Subs {
         emptyMap()
     }
 
-    private fun save() {
-        Store.put("subgroups", JSONObject(groups).toString())
-        Store.put("subrule", JSONObject(rules.associateWith { "all" }).toString())
-    }
+    private fun save() = Store.put("subgroups", JSONObject(groups).toString())
 
     private fun take(j: JSONObject) {
         val a = j.optJSONArray("subs") ?: return
@@ -105,6 +100,7 @@ object Subs {
 
     suspend fun pull() {
         try {
+            Pins.pull(0)
             take(Api.get("/api/subs"))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -172,20 +168,15 @@ object Subs {
     fun drop(x: S) = post("/api/subs/del?id=" + x.id)
     fun offer(x: S) = post("/api/subs/set?id=" + x.id + "&announce=" + if (x.announce) 0 else 1)
 
-    /** view: nur ansehen, new: neue behalten, all: alles sichern */
-    fun rule(x: S): String = if (!x.auto) "view" else if (x.id in rules) "all" else "new"
+    /** view: nur ansehen, new: neue behalten, all: alles sichern. Das letzte merkt sich der Node (Pins). */
+    fun rule(x: S): String = if (x.id in Pins.chans) "all" else if (x.auto) "new" else "view"
 
     fun rule(x: S, r: String) {
-        rules = if (r == "all") rules + x.id else rules - x.id
-        save()
-        post("/api/subs/set?id=" + x.id + "&auto=" + if (r == "view") 0 else 1)
-        if (r == "all") Store.scope.launch {
-            try {
-                val j = Api.post("/api/getall/start?id=" + x.id + "&name=" + Api.enc(x.name))
-                Store.say(tr("Alles sichern") + ": " + if (j.optBoolean("ok", true)) tr("Das Laden aller Videos hat begonnen.") else tr(j.optString("error", "Fehler")))
-            } catch (e: Exception) {
-                Store.say("nicht erreichbar")
-            }
+        val set = { post("/api/subs/set?id=" + x.id + "&auto=" + if (r == "view") 0 else 1) }
+        when {
+            r == "all" -> if (x.id !in Pins.chans) Pins.ask = Pins.Ask(x.id, x.title) { set() }
+            x.id in Pins.chans -> Pins.dropChan(x.id) { set() }
+            else -> set()
         }
     }
 

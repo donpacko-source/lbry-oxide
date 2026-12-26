@@ -481,9 +481,15 @@ pub fn all() -> Vec<Info> {
     v
 }
 
+/// Ergebnis 4 s gemerkt: mehrere offene Oberflächen fragen dauernd und bauten jedes Mal denselben Text neu (2000+ Streams).
+static JC: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+
+/// Etwas zu einem Video ist anders (gesichert, aufgehoben): den Text neu bauen.
+pub fn json_stale() {
+    *JC.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 pub fn json() -> String {
-    // Ergebnis 4 s gemerkt: mehrere offene Oberflächen fragen dauernd und bauten jedes Mal denselben Text neu (2000+ Streams).
-    static JC: Mutex<Option<(Instant, String)>> = Mutex::new(None);
     if let Ok(g) = JC.lock() {
         if let Some((t, s)) = g.as_ref() {
             if t.elapsed() < Duration::from_secs(4) {
@@ -500,18 +506,20 @@ pub fn json() -> String {
 
 fn json_build() -> String {
     let noann = crate::subs_run::no_announce();
+    let pins = crate::pins::all();
     let items: Vec<String> = all()
         .iter()
         .map(|i| {
             format!(
-                "{{\"sd\":{},\"title\":{},\"size\":{},\"have\":{},\"total\":{},\"complete\":{},\"offer\":{}}}",
+                "{{\"sd\":{},\"title\":{},\"size\":{},\"have\":{},\"total\":{},\"complete\":{},\"offer\":{}{}}}",
                 json_str(&i.sd_hash),
                 json_str(&i.title),
                 i.size,
                 i.have,
                 i.total,
                 i.complete(),
-                !noann.contains(&i.sd_hash.to_ascii_lowercase())
+                !noann.contains(&i.sd_hash.to_ascii_lowercase()),
+                if pins.contains(&i.sd_hash) { ",\"pin\":true" } else { "" }
             )
         })
         .collect();

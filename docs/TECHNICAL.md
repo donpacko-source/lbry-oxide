@@ -3,7 +3,7 @@
 For everyone who wants to understand the node, talk to it or build on it. How to use it is described in [HANDBOOK.md](HANDBOOK.md). Deutsche
 Fassung: [TECHNIK.md](TECHNIK.md).
 
-As of version 0.7.6, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
+As of version 0.7.7, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
 nodes. What has been measured and what has not is in section 11.
 
 ## Contents
@@ -322,6 +322,17 @@ the free memory, at most 4096.
 **Integrity check** (`scrub_days`, 90 days per pass). Damage only counts after the second read. The old file stays until a checked replacement is there. If a lot of
 damage appears in a short time, the check stops, because that points to a dying drive.
 
+**Preserved long-term** (`src/content/pins.rs`, lists in `pins.tsv` and `pin_channels.tsv`) **[in test]**.
+
+- Protection: a full limit (`evict_oldest`) and viewer mode delete none of it, nor your own uploads, nor what “Saving rare content” fetched. Through the API,
+  `POST /api/streams/del/<hash>` deletes something preserved only with `?pinned=1`.
+- Downloading: whatever someone taps at once, the rest one after the other. If nobody offers a piece right now, the pauses grow from 10 minutes to 3 days. For whole
+  channels 5 % of the limit stays free (at most 20 GB). The node looks through a channel for new items every 6 hours, and completely once a week.
+- Checking: every 30 days it reads every piece and compares it with its hash, at most 10 MB/s. The integrity check repairs damage. If the drive is missing, the node
+  does not download everything again.
+- Counting: the number of others comes from the DHT, each internet address counts once. Your own connection is left out, and so are the bridges the node is connected to,
+  because their address also stands for what the node itself serves. If too few nodes answer, the old number stays.
+
 ## 5. Announcing and searching in the DHT
 
 - **What is announced:** the SD blob and the first blob of every complete video, renewed every 6 hours. Entries expire after 24.
@@ -458,7 +469,7 @@ Plain text, UTF-8, at most 64 KiB, one `key=value` per line after a first line `
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.6
+ver=lbry-oxide-0.7.7
 at=1796375100
 up=86400
 streams=300
@@ -471,7 +482,7 @@ cover=<8192 hex characters>
 
 | Key | Meaning |
 |---|---|
-| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.6`. Use your own client name so mixed networks can be told apart |
+| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.7`. Use your own client name so mixed networks can be told apart |
 | `at` | Time of the measurement, seconds since 1970 |
 | `up` | Uptime in seconds |
 | `streams` | Streams known (complete or not) |
@@ -697,6 +708,7 @@ In the node's working folder you will find, among others:
 | `dht_seeds.txt` | Start addresses for the DHT (`IP:port`, one per line) |
 | `dht_nodes.txt` | List of all reachable DHT nodes for the direct search (the node creates it itself) |
 | `hubs_found.tsv` | Wallet servers found by the node (it creates the file) |
+| `pins.tsv`, `pin_channels.tsv` | What is preserved long-term: videos and whole channels |
 | `bridge_key.bin` | **Secret key of the bridge/seeder.** Back it up, do not share. Lost = new ID |
 | `bridge_id.txt` | The matching public ID (to hand out) |
 | `bridge_banned.txt` | Blocked endpoint IDs |
@@ -717,7 +729,7 @@ All figures are measured unless stated otherwise. They come from single set-ups,
 | Passing through 100.7 MB (49 blobs), November | PC on Wi-Fi 21 s (37.6 Mbit/s), phone on mobile data 94 s (8.6 Mbit/s) |
 | Phone to bridge, 20 MB | 20.93 MB directly over IPv6, nothing over a relay |
 | Announcing in bulk, 22 December | 5,016 of 5,016 entries at 155 nodes in 96 s, 10 of 10 samples found from outside. One by one: 965 entries in 49 minutes |
-| Nodes that show our entries, one server on 26 December | before 79 of 218, with 0.7.6 121 of 138 (10 do not show them, 7 do not answer) |
+| Nodes that show our entries, one server on 26 December | before 79 of 218. With 0.7.6 121 of 138 at 14:15 and 86 at 18:50 (18 do not show them at the moment, 34 have gone silent since) |
 
 The limit on the phone's path was the phone's upload, not iroh and not the bridge.
 
@@ -772,7 +784,8 @@ The whole video takes the same time or up to 10 % longer. When an old daemon ser
 - Home seeding with real disks, many terabytes on exFAT or FAT32.
 - The new serving figures on Windows and between unrelated nodes on the internet.
 - Spare wallet servers: checked with stand-in hubs, not with a real outage.
-- Whether being easier to find since 0.7.6 lasts for days. So far only the first afternoon has been measured.
+- Whether being easier to find since 0.7.6 lasts for days. So far one afternoon has been measured: of the nodes that answer, 83 % showed us at the end, 68 % before.
+- Preserving over months. The check every 30 days was tested with shifted dates, not by waiting.
 - The permission in Windows Firewall on an ordinary PC. Every build checks it on Windows Server 2025 from a second system. There Windows agrees
   without asking.
 
@@ -782,7 +795,7 @@ Before the release, the public history of the LBRY SDK (`lbrynet`) was read for 
 1,806 issues and the neighbouring projects (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android, lbcd). This is a review, not a benchmark. These gaps were found
 in our node:
 
-| Gap | Old problem | State in 0.7.6 |
+| Gap | Old problem | State in 0.7.7 |
 |---|---|---|
 | A client that does not read blocks a session forever | #950 | fixed: 30 s without progress end it |
 | A trickling peer holds a downloader | #2070, #701 | fixed: at least 64 KB per 20 s, at most 5 minutes per blob |

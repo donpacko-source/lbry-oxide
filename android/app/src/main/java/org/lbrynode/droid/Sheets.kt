@@ -204,6 +204,13 @@ fun ItemMenu(x: Item) {
         }
         MenuRow(Icons.later, "Später ansehen", Lists.has("later", x)) { Lists.toggle("later", x) }
         MenuRow(Icons.add, "Zu Liste hinzufügen …") { pick = true }
+        if (x.sd.isNotEmpty()) {
+            val on = Lib.all.any { it.sd == x.sd && it.pin }
+            MenuRow(Icons.shield + Icons.hook, if (on) "Langfristig gesichert" else "Langfristig sichern", on) {
+                close()
+                if (on) Pins.drop(x.sd) else Pins.from(x)
+            }
+        }
         MenuRow(Icons.out, "Teilen") {
             close()
             share(ctx, x)
@@ -234,6 +241,7 @@ fun ChannelMenu(id: String, name: String, close: () -> Unit) {
         }
     }
     var sure by remember { mutableStateOf(false) }
+    LaunchedEffect(id) { Pins.pull(0) }
     Sheet(if (sure) tr("Alle Videos laden?") else name, close) {
         val run = g?.optBoolean("running") == true
         if (sure) {
@@ -267,6 +275,13 @@ fun ChannelMenu(id: String, name: String, close: () -> Unit) {
             }
             run -> T("Es läuft schon ein Auftrag für einen anderen Kanal.", 14f, 400, p.mut, Modifier.padding(8.dp, 4.dp, 8.dp, 8.dp))
             else -> MenuRow(Icons.load, "Alle Videos laden …") { sure = true }
+        }
+        if (id in Pins.chans) MenuRow(Icons.shield + Icons.hook, "Kanal nicht mehr sichern", true) {
+            close()
+            Pins.dropChan(id)
+        } else MenuRow(Icons.shield + Icons.hook, tr("Ganzen Kanal sichern") + " …", raw = true) {
+            close()
+            Pins.ask = Pins.Ask(id, name) {}
         }
         MenuRow(Icons.left, "Schließen", act = close)
     }

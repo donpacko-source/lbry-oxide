@@ -191,9 +191,8 @@ private fun ColumnScope.Used() {
     if (msg.isNotEmpty()) Hint(msg)
 }
 
-private suspend fun drop(sd: String) = try {
-    Api.post("/api/streams/del/$sd")
-    true
+private suspend fun drop(x: Lib.S) = try {
+    Api.post("/api/streams/del/" + x.sd + if (x.pin) "?pinned=1" else "").optBoolean("ok")
 } catch (e: Exception) {
     false
 }
@@ -204,10 +203,11 @@ private fun ColumnScope.Unfinished(done: () -> Unit) {
     LaunchedEffect(Unit) { Lib.pull() }
     val l = Lib.all.filter { !it.complete }.sortedByDescending { it.size }
     if (l.isEmpty()) return Hint("Nichts vorhanden.", Modifier.padding(bottom = 8.dp))
-    Btn(n.ifEmpty { tr("Alle unvollständigen löschen") + " (${nf(l.size)})" }) {
-        Ask.open(tr("Alle unvollständigen Downloads löschen?") + " " + nf(l.size) + " " + tr("Streams, bereits geladene Teile gehen verloren."), "Löschen") {
+    val part = l.filter { !it.pin } // Gesichertes lädt der Node von selbst weiter
+    if (part.isNotEmpty()) Btn(n.ifEmpty { tr("Alle unvollständigen löschen") + " (${nf(part.size)})" }) {
+        Ask.open(tr("Alle unvollständigen Downloads löschen?") + " " + nf(part.size) + " " + tr("Streams, bereits geladene Teile gehen verloren."), "Löschen") {
             work {
-                l.forEachIndexed { i, x -> drop(x.sd); n = tr("lösche") + " … ${i + 1}/${l.size}" }
+                part.forEachIndexed { i, x -> drop(x); n = tr("lösche") + " … ${i + 1}/${part.size}" }
                 n = ""
                 Lib.pull()
                 done()
@@ -216,7 +216,7 @@ private fun ColumnScope.Unfinished(done: () -> Unit) {
     }
     l.take(100).forEach { x ->
         Entry2(Lib.title(x), sz(x.size) + " · ${x.pct} % " + tr("geladen")) {
-            Btn("Löschen") { Ask.open(tr("Diesen Stream löschen?") + "\n" + Lib.title(x), "Löschen") { work { drop(x.sd); Lib.pull(); done() } } }
+            Btn("Löschen") { Ask.open(tr("Diesen Stream löschen?") + "\n" + Lib.title(x) + if (x.pin) "\n\n" + tr("Achtung: Es ist langfristig gesichert.") else "", "Löschen") { work { drop(x); Lib.pull(); done() } } }
         }
     }
     if (l.size > 100) Hint(tr("… und") + " " + nf(l.size - 100) + " " + tr("weitere. Nutze die Bibliothek."), Modifier.padding(vertical = 8.dp), raw = true)

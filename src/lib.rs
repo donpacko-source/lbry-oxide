@@ -195,6 +195,8 @@ mod droid;
 mod relbatch;
 #[path = "content/keeper.rs"]
 mod keeper;
+#[path = "content/pins.rs"]
+mod pins;
 #[path = "content/filecheck.rs"]
 mod filecheck;
 #[path = "blobs/dellog.rs"]
@@ -509,6 +511,7 @@ fn run_with_args(mut args: Vec<String>) {
     export_clean::start();
     scrub::start(port);
     keeper::start(port);
+    pins::start(port);
     projects::start(port);
     mirror::start();
     bridge_iroh::set_blob_port(port);

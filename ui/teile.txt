@@ -73,6 +73,7 @@ js+ js/08-kern/63-status-chips-details-beim.js
 js+ js/08-kern/64-verlauf-zurueck-taste-adressen.js
 js+ js/08-kern/65-vorladen-verweilt-der-zeiger.js
 js+ js/08-kern/67-player-extras-geschwindigkeit-tastatur.js
+js+ js/08-kern/67b-sichern.js
 js+ js/08-kern/68-app-installation-pwa-service.js n
 js+ js/08-kern/69-anonym.js
 js+ js/08-kern/70-schriftart.js

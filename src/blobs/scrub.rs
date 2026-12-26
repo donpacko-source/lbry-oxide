@@ -389,9 +389,42 @@ fn wait_days(tries: u32) -> u64 {
     }
 }
 
-fn ready() -> bool {
+/// Ist der Bestand gerade zu beurteilen?
+pub fn ready() -> bool {
     // Fehlt das Laufwerk oder zieht der Bestand gerade um, sagt ein Lesefehler nichts aus.
     crate::shelf::entries().next().is_some() && !crate::volumes::job_running()
+}
+
+/// Ein Video ganz lesen. Was nicht stimmt, geht an die laufende Prüfung: Sie liest es noch einmal, vermerkt den Schaden und behebt ihn.
+/// `step` erfährt nach jedem Stück Größe und Dauer und sagt, ob es weitergeht.
+/// Zurück kommt, wie viele Stücke auffielen oder fehlen. `None`: abgebrochen.
+pub fn check_stream(sd_hash: &str, mut step: impl FnMut(u64, Duration) -> bool) -> Option<usize> {
+    let mut hashes = vec![sd_hash.to_string()];
+    match crate::streams::read_sd(sd_hash) {
+        Some(sd) => hashes.extend(sd.blobs.iter().map(|b| b.blob_hash.trim().to_string()).filter(|h| !h.is_empty())),
+        None if ready() => {} // die Beschreibung selbst ist beschädigt
+        None => return None,
+    }
+    let mut buf = vec![0u8; 128 * 1024];
+    let mut hits = (hashes.len() == 1) as usize;
+    for h in hashes.iter().filter_map(|h| h48(h)) {
+        let t0 = Instant::now();
+        let (r, there) = (look(&path_of(&h), &h, &mut buf), std::path::Path::new(&path_of(&h)).exists());
+        let size = match r {
+            Look::Good(n) => n,
+            Look::Skip if there => 0, // eben erst geschrieben, also eben erst geprüft
+            _ if !ready() => return None,
+            _ => {
+                suspect(&hex48(&h));
+                hits += (hashes.len() > 1) as usize;
+                0
+            }
+        };
+        if !step(size, t0.elapsed()) {
+            return None;
+        }
+    }
+    Some(hits)
 }
 
 /// Höchstens einen fälligen Schaden beheben.

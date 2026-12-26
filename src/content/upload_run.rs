@@ -342,6 +342,12 @@ pub(crate) fn running() -> Option<(String, u64)> {
     jobs().iter().rev().find(|x| x.state == "läuft").map(|x| (x.name.clone(), if x.total > 0 { 100 * x.done.load(Ordering::Relaxed) / x.total } else { 0 }))
 }
 
+/// SD-Hashes aller Streams, die auf diesem Node entstanden sind, auch der noch nicht veröffentlichten.
+pub fn prepared() -> Vec<String> {
+    let t = std::fs::read_to_string(Dirs::default().list).unwrap_or_default();
+    t.lines().filter_map(|l| l.split('\t').next()).filter(|h| crate::streams::is_hash(h)).map(String::from).collect()
+}
+
 /// SD-Hash eines schon vorbereiteten Streams nach Dateiname.
 pub(crate) fn sd_by_name(name: &str) -> Option<String> {
     let t = std::fs::read_to_string(Dirs::default().list).ok()?;

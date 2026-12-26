@@ -3,14 +3,14 @@ name: Release
 # Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, den Windows-Installer und die Android-App.
 # Die Android-App bekommt ihre feste Unterschrift im Schritt "apk" aus dem Geheimnis ANDROID_KEY des Projekts: "Passwort:Schlüsseldatei",
 # die Datei (PKCS12, Name "lbry") in Base64. Fehlt es, unterschreibt ein Lauf ohne Version nur zur Probe, und ein Release bricht ab.
-# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.6"
+# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.7"
 # entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release", dabei setzt GitHub auch den Tag.
 # Ein Tag startet absichtlich keinen Bau: Sonst legt das Veröffentlichen gleich den nächsten Entwurf an.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release als Entwurf anlegen, zum Beispiel v0.7.6 (leer: nur bauen)"
+        description: "Release als Entwurf anlegen, zum Beispiel v0.7.7 (leer: nur bauen)"
         type: string
         default: ""
       nur:

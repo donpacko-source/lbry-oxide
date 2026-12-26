@@ -96,7 +96,7 @@ object Kind {
 
 /** Alles, was der Node geladen hat, mit den gemerkten Angaben (Titel, Bild, Kanal). */
 object Lib {
-    class S(val sd: String, val file: String, val size: Long, val have: Int, val total: Int, val complete: Boolean, val offer: Boolean) {
+    class S(val sd: String, val file: String, val size: Long, val have: Int, val total: Int, val complete: Boolean, val offer: Boolean, val pin: Boolean = false) {
         val pct: Int get() = if (total > 0) Math.round(100f * have / total) else 0
     }
 
@@ -167,7 +167,7 @@ object Lib {
                     val a = JSONArray(s)
                     (0 until a.length()).map { i ->
                         val j = a.getJSONObject(i)
-                        S(j.optString("sd"), j.optString("title"), j.optLong("size"), j.optInt("have"), j.optInt("total"), j.optBoolean("complete"), j.optBoolean("offer", true))
+                        S(j.optString("sd"), j.optString("title"), j.optLong("size"), j.optInt("have"), j.optInt("total"), j.optBoolean("complete"), j.optBoolean("offer", true), j.optBoolean("pin"))
                     }
                 }
                 last = s
@@ -201,6 +201,12 @@ object Lib {
     private fun again() {
         last = ""
         Store.scope.launch { pull() }
+    }
+
+    /** Es hat sich etwas geändert, zum Beispiel ist ein Video jetzt gesichert */
+    suspend fun fresh() {
+        last = ""
+        if (loaded) pull()
     }
 
     private val sent = HashMap<String, Int>()
@@ -294,11 +300,13 @@ object Lib {
     fun delete(l: List<S>) {
         val q = if (german) (if (l.size == 1) "„${title(l[0])}“" else "${l.size} Einträge") + " wirklich löschen? Die Dateien werden vom Node entfernt."
         else "Really delete " + (if (l.size == 1) "“${title(l[0])}”" else "${l.size} entries") + "? The files are removed from the node."
-        Ask.open(q, "Löschen") {
+        val pin = l.count { it.pin }
+        val warn = if (pin == 0) "" else "\n\n" + if (l.size == 1) tr("Achtung: Es ist langfristig gesichert.") else tr("Achtung, davon langfristig gesichert:") + " $pin"
+        Ask.open(q + warn, "Löschen") {
             Store.scope.launch {
                 var free = 0L
                 for (s in l) try {
-                    val j = Api.post("/api/streams/del/" + s.sd)
+                    val j = Api.post("/api/streams/del/" + s.sd + if (s.pin) "?pinned=1" else "")
                     if (j.optBoolean("ok")) free += j.optLong("bytes")
                 } catch (e: Exception) {
                 }
@@ -306,6 +314,7 @@ object Lib {
                 picked.clear()
                 Store.say(Fmt.size(free).ifEmpty { "0 B" } + " " + tr("freigegeben"))
                 again()
+                if (pin > 0) Pins.pull()
             }
         }
     }
@@ -318,7 +327,7 @@ object Lib {
                 Store.say("Node nicht erreichbar")
             }
             // Der Node merkt sich die Liste vier Sekunden lang
-            all = all.map { x -> if (l.any { it.sd == x.sd }) S(x.sd, x.file, x.size, x.have, x.total, x.complete, on) else x }
+            all = all.map { x -> if (l.any { it.sd == x.sd }) S(x.sd, x.file, x.size, x.have, x.total, x.complete, on, x.pin) else x }
             delay(4_200)
             again()
         }
@@ -602,6 +611,7 @@ fun LibraryScreen() {
     BackHandler { if (Lib.pick) { Lib.pick = false; Lib.picked.clear() } else if (Lib.tab != "ov") Lib.go("ov") else openArea("abos") }
     LaunchedEffect(Unit) { Lib.watch() }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Lib.rest() } }
+    if (Lib.tab == "pn") PinWatch()
     val all = Lib.all
     val meta = Lib.meta
     val chs = remember(all, meta) { Lib.chans() }
@@ -668,7 +678,7 @@ fun LibraryScreen() {
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                listOf(Triple("ov", "Übersicht", 0), Triple("all", "Alles", all.size), Triple("ch", "Kanäle", chs.size), Triple("dl", "Lädt", all.count { !it.complete })).forEach { (k, n, c) ->
+                listOf(Triple("ov", "Übersicht", 0), Triple("all", "Alles", all.size), Triple("ch", "Kanäle", chs.size), Triple("dl", "Lädt", all.count { !it.complete }), Triple("pn", "Gesichert", all.count { it.pin })).forEach { (k, n, c) ->
                     val sel = Lib.tab == k
                     val col = if (sel) p.ac else p.mut
                     Row(
@@ -723,6 +733,7 @@ fun LibraryScreen() {
                     }
                 }
             }
+            "pn" -> pinned()
             "dl" -> {
                 val inc = all.filter { !it.complete }
                 if (inc.isEmpty()) item("dx") { T("Nichts in Arbeit. Alles ist vollständig geladen.", 13f, 400, p.mut, Modifier.padding(Side, 14.dp)) }
@@ -774,6 +785,13 @@ fun LibraryScreen() {
                             val open = shown.count { !it.complete }
                             val n = if (german) (if (shown.size == 1) "1 Eintrag" else "${shown.size} Einträge") else if (shown.size == 1) "1 entry" else "${shown.size} entries"
                             T(n + if (open > 0) " · $open " + tr("unvollständig") else "", 13f, 400, p.mut, Modifier.weight(1f), raw = true)
+                            if (Lib.pick) T(
+                                tr("Langfristig sichern") + " (${Lib.picked.size})", 14f, 500, p.fg.copy(alpha = if (Lib.picked.isEmpty()) .45f else 1f),
+                                Modifier.tap {
+                                    val l = all.filter { it.sd in Lib.picked }
+                                    if (l.isNotEmpty()) Pins.add(l.map { Lib.item(it) }) { Lib.pick = false; Lib.picked.clear(); Store.say(tr("Langfristig gesichert") + ": ${l.size}") }
+                                }.padding(4.dp, 8.dp), max = 1, raw = true,
+                            )
                             if (Lib.pick) T(
                                 tr("Löschen") + " (${Lib.picked.size})", 14f, 500, Color(0xffff6b5e).copy(alpha = if (Lib.picked.isEmpty()) .45f else 1f),
                                 Modifier.tap { if (Lib.picked.isNotEmpty()) Lib.delete(all.filter { it.sd in Lib.picked }) }.padding(10.dp, 8.dp), raw = true,
@@ -835,6 +853,7 @@ private fun Tile(s: Lib.S) {
     Column(Modifier.padding(Side, 8.dp, Side, 12.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(r).background(p.soft).then(if (on) Modifier.border(2.dp, p.ac, r) else Modifier).tap { hit() }) {
             LibPic(s, Modifier.fillMaxSize(), 34f)
+            if (s.pin) Box(Modifier.align(Alignment.TopEnd).padding(end = if (Lib.kind(s) == "video") 8.dp else 92.dp, top = 8.dp).size(24.dp).background(Color(0xb8041014), CircleShape), Alignment.Center) { Shield(true, 16.dp) }
             if (Resume.done(s.sd)) Mark("✓ " + tr("gesehen"), Modifier.align(Alignment.TopStart).padding(start = if (Lib.pick) 40.dp else 6.dp, top = 6.dp), 11f)
             val k = Lib.kind(s)
             if (k != "video") T(
@@ -886,6 +905,7 @@ private fun Tile(s: Lib.S) {
             MenuButton(true) {
                 buildList {
                     if (s.complete) add(Pop.I(if (Kind.TEXT.containsMatchIn(s.file)) "Lesen" else "Abspielen") { Lib.open(s) }) else add(Pop.I("Fehlende Blobs nachladen") { Lib.fetch(s) })
+                    add(if (s.pin) Pop.I("Nicht mehr sichern") { Pins.drop(s.sd) } else Pop.I("Langfristig sichern") { Pins.add(listOf(x)) })
                     if (s.complete) add(Pop.I("An Reflector senden") { Lib.reflect(s) })
                     if (x.channelId.isNotEmpty()) add(Pop.I(tr("Zum Kanal") + " " + x.channel, raw = true) { Store.channel(x.channelId, x.channel) })
                     if (x.claim.isNotEmpty()) add(Pop.I("Tip / Unterstützen") { Tip.open(x.name, x.claim, x.head) })

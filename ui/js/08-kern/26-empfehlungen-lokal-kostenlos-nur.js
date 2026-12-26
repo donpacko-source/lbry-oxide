@@ -8,7 +8,7 @@ async function gaPoll(id){clearTimeout(gaTimer);let j=null;try{j=await (await fe
   el_.textContent=j.running?t:(en?'Finished. ':'Beendet. ')+t;
   if(j.running)gaTimer=setTimeout(()=>gaPoll(id),6000)}else el_.hidden=true}
 async function chanMenu(id,name){
- lsClose();let g=null;try{g=await (await fetch('/api/getall')).json()}catch(e){}
+ lsClose();let g=null;try{g=(await Promise.all([(await fetch('/api/getall')).json(),GUEST?0:pnChanLoad()]))[0]}catch(e){}
  const m=el('div','lmenu');m.id='lmenu';const bg=el('div','lmbg');bg.onclick=lsClose;const box=el('div','lmbox');m.appendChild(bg);m.appendChild(box);document.body.appendChild(m);
  const mine=g&&g.ok&&g.running&&g.id===id,other=g&&g.ok&&g.running&&g.id!==id,en=LANG==='en';
  function item(svg,txt,fn){const b=el('button','lmi');b.type='button';b.innerHTML=svg;b.appendChild(el('span',null,txt));b.onclick=fn;return b}
@@ -17,6 +17,7 @@ async function chanMenu(id,name){
   if(mine)box.appendChild(item(ST,'Laden anhalten',async()=>{try{await fetch('/api/getall/stop',{method:'POST'})}catch(e){}lsClose();gaPoll(id)}));
   else if(other)box.appendChild(el('div','sm mut','Es läuft schon ein Auftrag für einen anderen Kanal.'));
   else box.appendChild(item(DL,'Alle Videos laden …',confirm_));
+  if(!GUEST)box.appendChild(pnChans.has(id)?item(PNS,T0('Kanal nicht mehr sichern'),()=>{lsClose();pnChanDel(id)}):item(PNS,T0('Ganzen Kanal sichern')+' …',()=>pnChan(id,name)));
   box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>','Schließen',lsClose))}
  function confirm_(){box.textContent='';let st=null;try{st=JSON.parse(localStorage.getItem('chsz2:'+id)||'null')}catch(e){}
   const sz=st&&st.b?(st.done?'':'≈ ')+chSzFmt(st.done?st.b:(st.est||st.b)):'',cnt=st&&st.cnt?st.cnt.toLocaleString(en?'en':'de'):'';
@@ -83,6 +84,7 @@ async function lsMenu(x){
   if(!GUEST&&x.sd_hash&&/^[0-9a-f]{40}$/i.test(x.claim_id||''))box.appendChild(item(LSI.rp,'Reposten (LBRY-Netz) …',()=>{lsClose();window.repostOpen(x)}));
   box.appendChild(item(LSI.later,'Später ansehen',async()=>{await lsToggle('later',x);main()},lsHas('later',x.claim_id)));
   box.appendChild(item(LSI.add,'Zu Liste hinzufügen …',()=>pick()));
+  if(!GUEST&&x.sd_hash&&!x.fee){const p=(allStreams||[]).some(s=>s.sd===x.sd_hash&&s.pin);box.appendChild(item(PNS,T0(p?'Langfristig gesichert':'Langfristig sichern'),async()=>{lsClose();if(p){pnDel(x.sd_hash);return}metaPut(x);if(await pnAdd([x.sd_hash],x.size))rToast('<span class="x">✓</span> '+T0('Wird gesichert. Du findest es in der Bibliothek unter „Gesichert“.'))},p))}
   if(x.sd_hash)box.appendChild(item(LSI.sh,'Teilen',()=>{lsClose();shareOpen({sd:x.sd_hash,title:x.title||x.name,claim_id:x.claim_id,size:x.size,name:x.name,thumb:x.thumbnail||''})}));
   if(cdOwn(x))box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>','Aus dem Netz löschen …',()=>cdOpen(x,box,main)));
   if(x.claim_id&&window.fdVideo&&!(typeof GUEST!=='undefined'&&GUEST))box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>','Diskussion im Feed',()=>{lsClose();window.fdVideo({vid:x.claim_id,title:x.title||x.name||'',chan:chanOfUrl(x.url)||cleanName(x._chan)||'',thumb:x.thumbnail||''})}));

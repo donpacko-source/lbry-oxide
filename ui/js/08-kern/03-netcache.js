@@ -46,6 +46,6 @@ if(GUEST){document.body.classList.add('guest');
   return Promise.resolve(new Response('{"ok":false,"error":"Im Gast-Zugang nicht verfügbar"}',{status:403,headers:{'Content-Type':'application/json'}}))}}
 (function(){const i=document.querySelector('.logo img');if(i)(i.parentNode.style.setProperty('--logo','url('+i.src+')'),document.documentElement.style.setProperty('--lg','url('+i.src+')'))})();
 const $=id=>document.getElementById(id);
-const fmt=b=>b>=1073741824?(b/1073741824).toFixed(2)+' GB':b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?(b/1024).toFixed(0)+' KB':b+' B';
+const fmt=b=>(b>=1073741824?(b/1073741824).toFixed(2)+' GB':b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?(b/1024).toFixed(0)+' KB':b+' B').replace('.',DEC);
 const dur=s=>s<0?'nie':s<90?s+' s':s<5400?Math.round(s/60)+' min':s<172800?Math.round(s/3600)+' h':Math.round(s/86400)+' Tage';
 const ago=s=>s<0?'noch nie':'vor '+dur(s);

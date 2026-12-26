@@ -17,7 +17,7 @@
 Written in Rust, used in the browser or as an app. LBRY Oxide speaks the protocols of the LBRY network. Existing wallets, channels and videos keep
 working, and LBRY apps can download from you.
 
-> **Early version (0.7.6).** The node runs every day on the maintainer's server, PC and phone. What is marked **in test** below has not been tried by
+> **Early version (0.7.7).** The node runs every day on the maintainer's server, PC and phone. What is marked **in test** below has not been tried by
 > many people yet. Keep wallet amounts small and keep your 12 words.
 
 ## What is new
@@ -26,7 +26,7 @@ working, and LBRY apps can download from you.
 
 - **No open port needed:** a phone, laptop or NAS behind any router helps out. A bridge makes it reachable.
 - **Home seeding** *(in test)*: offer many terabytes from home, through your own small server.
-- **Saving rare content** *(in test)*: the node keeps videos hardly anyone else still has, and checks what it stores.
+- **Preserving videos** *(in test)*: one tap on the shield and the node keeps a video or a whole channel for good, checks it and shows how many others still have it. If you like, it looks for rare videos by itself.
 
 **Publishing**
 

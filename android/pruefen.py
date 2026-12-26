@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 PKG = "org.lbryoxide.app"
 PORT = "5780"
 # Der Prüflauf ist auf drei Rechner verteilt (siehe android.yml). NUR: von Hand gewählte Teile, dann nur auf einem
-TEILE = {"eins": ("wallet", "handel", "bild", "software"), "zwei": ("bereiche", "studio", "kdf", "laden"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
+TEILE = {"eins": ("wallet", "handel", "bild", "software"), "zwei": ("bereiche", "studio", "kdf", "laden", "sichern"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
 NUR = os.environ.get("NUR", "").strip()
 MEINE = tuple(NUR.split()) if NUR else TEILE.get(os.environ.get("TEIL", ""), sum(TEILE.values(), ()))
 
@@ -399,6 +399,8 @@ class Falsch(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(n) if n else None
         if u.path in MELD:
             a = MELD[u.path]
+            if callable(a):
+                a = a(dict(urllib.parse.parse_qsl(u.query)), body)
         elif any(u.path.startswith(k) for k in self.an):
             try:
                 b = json.loads(body or b"{}")
@@ -1212,6 +1214,148 @@ def laden():
     print("LADEN mit Lücke (erwartet Try again und den Grund)", da("Try again|Part of the video.*"))
     MELD.clear()
     falsch(())
+
+
+def zeichen(name):
+    """Mitte eines Knopfes ohne Text, gefunden über seine Beschreibung."""
+    adb("shell", "uiautomator", "dump", "/sdcard/u.xml", t=40)
+    m = re.search(r'content-desc="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(name), adb("exec-out", "cat", "/sdcard/u.xml"))
+    return ((int(m[1]) + int(m[3])) // 2, (int(m[2]) + int(m[4])) // 2) if m else None
+
+
+def sichern():
+    """Langfristig sichern: Schild am Player, Karte, Reiter „Preserved“, ganzer Kanal, löschen. Erst mit erdachten Antworten, dann ein echtes Video."""
+    sd = lambda i: "a%d" % i * 48
+    kan = "d1" * 20
+    namen = ("Garten im Winter", "Werkstatt am Abend", "Drei Tage am See", "Ein Dach aus Holz")
+    v = lambda i: dict(kind="stream", claim_id="c%d" % i * 20, name="v%d" % i, title=namen[i], url="lbry://@garten#d/v%d" % i, channel_id=kan, sd_hash=sd(i), size=222822400, duration=900, media_type="video/mp4",
+                       file_name="v.mp4", local=False, release_time=int(time.time()) - 5000, amount=100000, effective_amount=100000, thumbnail="", description="", tags=[])
+    da, gut, kanal, rufe = {2: 0, 3: 0}, {3: 0}, [], []  # auf dem Node, davon gesichert (Nummer -> seit wann)
+    fertig = lambda i: time.time() - da.get(i, 9e9) > 9
+
+    def zeile(i):
+        k = fertig(i)
+        return dict(sd=sd(i), pin=True, hand=True, chan=i == 2 and bool(kanal), done=k, have=106 if k else 45, total=106, size=222822400, rt=0, claim="c%d" % i * 20, cid=kan, ch="garten", title=namen[i],
+                    checked=int(time.time()) - 600 if k else 0, others=(3, 1, 7, 0)[i] if k else -1, asked=0, tries=0, next=0)
+
+    def eins(q, b):
+        i = [k for k in gut if sd(k) == q.get("sd")]
+        return dict(zeile(i[0]), ok=True, now=int(time.time()), wait="") if i else dict(ok=True, pin=False)
+
+    def liste(q, b):
+        a = [zeile(i) for i in gut]
+        l = sorted([z for z in a if z["done"]], key=lambda z: z["others"])
+        o = [z for z in a if not z["done"]]
+        return dict(ok=True, now=int(time.time()), count=len(l), bytes=222822400 * len(l), open=len(o), open_bytes=130000000 * len(o), wait="", viewer=False, items=l, loading=o,
+                    channels=[dict(id=kan, name="garten", looked=1, wait=0, count=4, bytes=891289600, have=len(l), have_bytes=222822400 * len(l))] if kanal else [])
+
+    def ruf(name, f):
+        def g(q, b):
+            rufe.append((name, q, (b or b"").decode()[:90]))
+            f(q, b)
+            return dict(ok=True, bytes=222822400)
+        return g
+
+    def add(q, b):
+        for x in json.loads(b)["items"]:
+            i = next(k for k in range(4) if sd(k) == x["sd"])
+            gut[i] = time.time()
+            da.setdefault(i, time.time())
+
+    weg = lambda d: lambda q, b: [d.pop(k) for k in list(d) if sd(k) == q.get("sd")]
+    MELD.update({
+        "/api/discover": dict(ok=True, total=4, offset=0, items=[v(i) for i in range(4)]), "/api/pins/one": eins, "/api/pins": liste, "/api/pins/add": ruf("sichern", add), "/api/pins/del": ruf("aufheben", weg(gut)),
+        "/api/pins/channel/add": ruf("Kanal sichern", lambda q, b: (kanal.append(1), gut.update({0: 0, 1: 0, 2: 0}), da.update({0: 0, 1: 0}))), "/api/pins/channel/del": ruf("Kanal aufheben", lambda q, b: kanal.clear()),
+        "/api/streams": lambda q, b: [dict(sd=sd(i), title="v.mp4", size=222822400, have=106 if fertig(i) else 45, total=106, complete=fertig(i), offer=True, **(dict(pin=True) if i in gut else {})) for i in da],
+        "/api/meta": dict(ok=True, meta={sd(i): dict(t=namen[i], th="", ch="@garten", cid=kan, rt=int(time.time()) - 5000, id="c%d" % i * 20) for i in range(4)}),
+        "/api/subs": dict(ok=True, now=int(time.time()), subs=[dict(id=kan, name="@garten", auto=True, announce=True, last_check=0, last_new=0)]),
+        "/api/chansize": dict(ok=True, now=0, sizes={kan: dict(cnt=4, bytes=891289600, local=222822400, upd=1, full_at=1, approx=0, zero=0, counting=False, part=None)}), "/api/get/" + sd(0): dict(ok=True),
+    })
+    for i in range(4):
+        MELD["/api/streams/del/" + sd(i)] = ruf("löschen", lambda q, b, i=i: (da.pop(i, 0), gut.pop(i, 0)))
+    falsch(("/api/nichts",))
+    neu(20)
+    for _ in range(8):
+        y = [n for n in nodes() if n[0] == namen[0]]
+        if y and y[0][2] < 1500:
+            break
+        adb("shell", "input", "swipe", "1050", "1700", "1050", "1250", "450")
+        time.sleep(1.2)
+    tap(y[0][1], y[0][2])
+    time.sleep(5)
+    if find("Play"):  # Rückfrage vor dem ersten Abspielen
+        direkt("Play", 5)
+    s = zeichen("Preserve long-term")
+    print("SICHERN Schild", s, texts(24))
+    shot("z0_schild")
+    if not s:
+        return falsch(())
+    tap(*s)
+    time.sleep(3)
+    print("SICHERN läuft (erwartet Being preserved und 42 %)", texts(24))
+    shot("z1_laeuft")
+    time.sleep(10)
+    print("SICHERN fertig (erwartet Preserved long-term, 3 other nodes have it too, Last checked: today)", texts(24))
+    shot("z2_fertig")
+    area("videos", 6)
+    if find("▶|❚❚"):
+        print("  Player liegt klein unten")
+    p = [n for n in nodes() if n[0].strip() == "Preserved"]
+    print("SICHERN Reiter", [n[0] for n in nodes() if n[0]][:26])
+    tap(*p[-1][1:])
+    time.sleep(6)
+    print("SICHERN Liste (erwartet: zuerst Ein Dach aus Holz, nur hier)", texts(40))
+    shot("z3_liste")
+    press("Preserve a whole channel", 5)
+    print("SICHERN Auswahl", texts(60)[-8:])
+    shot("z4_wahl")
+    g = [n for n in nodes() if n[0] == "garten"]
+    tap(*g[-1][1:])
+    time.sleep(5)
+    print("SICHERN Rückfrage (erwartet 4 entries, 850.0 MB)", texts(60)[-14:])
+    shot("z5_frage")
+    direkt("Preserve channel", 7)
+    print("SICHERN mit Kanal", texts(40))
+    shot("z6_kanal")
+    roll("Preserved channels")
+    shot("z7_unten")
+    oben(2)
+    # aufheben und löschen über die drei Punkte
+    for wahl, frage in (("Stop preserving", "Stop preserving"), ("Delete", "Delete")):
+        y = [n for n in nodes() if n[0] == namen[3]]
+        if not y:
+            print("  Zeile fehlt", texts(30))
+            break
+        tap(1010, y[0][2])
+        time.sleep(2)
+        shot("z8_menue") if wahl == "Delete" else None
+        direkt(wahl, 2)
+        print("SICHERN", wahl, texts(60)[-6:])
+        shot("z9_" + wahl[:4].lower())
+        direkt(frage, 5)
+        if wahl != "Delete":
+            gut[3] = 0
+            time.sleep(6)
+    print("SICHERN Rufe (erwartet sichern, Kanal sichern, aufheben, löschen mit pinned=1)", rufe)
+    crash()
+    MELD.clear()
+    falsch(())
+    # Jetzt der echte Node im echten Netz: ein kleines Video ganz sichern und zählen lassen, wer es noch hat
+    l = [x for x in (api("/api/discover?order=trending&n=40").get("items") or []) if x.get("sd_hash") and not x.get("fee") and 0 < (x.get("size") or 0) < 60e6]
+    l.sort(key=lambda x: x["size"])
+    for x in l[:3]:
+        print("ECHT sichern", x["size"], api("/api/pins/add", json.dumps(dict(items=[dict(sd=x["sd_hash"], size=x["size"], claim=x["claim_id"], title="Probe", rt=x.get("release_time") or 0)]))))
+        j = {}
+        for i in range(30):
+            time.sleep(4)
+            j = api("/api/pins/one?sd=" + x["sd_hash"])
+            if j.get("done") and j.get("others", -1) >= 0:
+                break
+        print("ECHT nach", i * 4 + 4, "s:", {k: j.get(k) for k in ("done", "have", "total", "size", "others", "checked", "tries", "wait")}, "| Anbieter insgesamt laut Suche", api("/api/holders?sd=" + x["sd_hash"]))
+        print("ECHT Löschen ohne Bestätigung (erwartet pinned)", api("/api/streams/del/" + x["sd_hash"], ""))
+        if j.get("done"):
+            break
+    print("ECHT Übersicht", {k: z for k, z in api("/api/pins").items() if k not in ("items", "loading")})
 
 
 def melden():

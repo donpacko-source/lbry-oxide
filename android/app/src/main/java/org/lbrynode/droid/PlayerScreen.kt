@@ -92,12 +92,14 @@ fun PlayerScreen() {
                 T(x.head, 15f, 600, lh = 20f, raw = true)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     T(speedText(), 12.5f, 600, p.mut, Modifier.tap { Play.faster() }.padding(10.dp, 8.dp))
+                    PinButton(x)
                     Box(Modifier.size(40.dp, 36.dp).tap { share(ctx, x) }, Alignment.Center) { Ic(Icons.share, 18.dp, p.mut, stroke = 1.8f) }
                     Box(Modifier.size(40.dp, 36.dp).tap { Tip.open(x.name, x.claim, x.head) }, Alignment.Center) {
                         Mark(Modifier.size(18.dp))
                     }
                     Box(Modifier.size(40.dp, 36.dp).tap { Store.more = x }, Alignment.Center) { Ic(Icons.more, 19.dp, p.mut, fill = true) }
                 }
+                PinCard(x)
                 T(Play.line, 11f, 400, p.mut, Modifier.padding(top = 4.dp), lh = 15f)
                 Play.soon?.let { (n, s) ->
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {

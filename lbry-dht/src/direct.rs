@@ -175,10 +175,13 @@ impl Node {
 
     /// Alle Anbieter zu `key`.
     pub fn find_all(&self, key: NodeId) -> Vec<CompactPeer> {
-        match self.inner.find_direct(key, false) {
-            Some(l) => l.peers,
-            None => self.inner.iterative_find(key, true).peers,
-        }
+        self.find_sure(key).unwrap_or_default()
+    }
+
+    /// Wie `find_all`, aber `None`, wenn zu wenige geantwortet haben, um „das hat niemand“ zu sagen.
+    pub fn find_sure(&self, key: NodeId) -> Option<Vec<CompactPeer>> {
+        let l = self.inner.find_direct(key, false).unwrap_or_else(|| self.inner.iterative_find(key, true));
+        (!l.peers.is_empty() || l.closest.len() >= SURE).then_some(l.peers)
     }
 
     /// Wie `find_all`, aber `None`, wenn es ohne brauchbare Liste nicht geht.

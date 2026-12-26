@@ -62,6 +62,11 @@ pub fn add_extra(port: u16, proto: &'static str) {
     }
 }
 
+/// Internet-Adresse laut Router.
+pub fn ext_ip() -> Option<Ipv4Addr> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|s| classify(&s.ext_ip) == "oeffentlich").and_then(|s| s.ext_ip.parse().ok())
+}
+
 /// Gleich noch einmal beim Router anfragen, zum Beispiel weil die Windows-Firewall seine Antworten bis eben verworfen hat.
 #[cfg(windows)]
 pub fn again() {

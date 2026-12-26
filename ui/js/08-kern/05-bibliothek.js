@@ -62,12 +62,13 @@ function openMenu(btn,items){closeMenu();const m=el('div','menu');
 document.addEventListener('click',e=>{if(menuEl&&!menuEl.contains(e.target))closeMenu()});window.addEventListener('scroll',closeMenu,{passive:true});
 function copyText(t,msg){const done=()=>{$('scount').textContent=msg};try{navigator.clipboard.writeText(t).then(done,done)}catch(e){done()}}
 async function delStreams(list,label){
- if(!confirm((list.length===1?'„'+label+'“':list.length+' Einträge')+' wirklich löschen? Die Dateien werden vom Server entfernt.'))return;
+ const pin=new Set((allStreams||[]).filter(x=>x.pin).map(x=>x.sd)),np=list.filter(h=>pin.has(h)).length;
+ if(!confirm((list.length===1?'„'+label+'“':list.length+' Einträge')+' wirklich löschen? Die Dateien werden vom Server entfernt.'+(np?'\n\n'+(list.length===1?T0('Achtung: Es ist langfristig gesichert.'):T0('Achtung, davon langfristig gesichert:')+' '+np):'')))return;
  let freed=0;
- for(const h of list){try{const j=await (await fetch('/api/streams/del/'+h,{method:'POST'})).json();if(j.ok)freed+=j.bytes;sel.delete(h)}catch(e){}}
+ for(const h of list){try{const j=await (await fetch('/api/streams/del/'+h+(pin.has(h)?'?pinned=1':''),{method:'POST'})).json();if(j.ok)freed+=j.bytes;else if(j.pinned)rToast('<span class="x">'+T0(j.error)+'</span>');sel.delete(h)}catch(e){}}
  selMode=false;libSig='';$('scount').textContent=fmt(freed)+' freigegeben';loadStreams();load();
 }
-function selInfo(){const b=$('delsel');b.style.display=selMode?'':'none';b.textContent='Löschen ('+sel.size+')';b.disabled=!sel.size;
+function selInfo(){const b=$('delsel');b.style.display=selMode?'':'none';b.textContent='Löschen ('+sel.size+')';b.disabled=!sel.size;{const p=$('pinsel');p.style.display=b.style.display;p.textContent=T0('Langfristig sichern')+' ('+sel.size+')';p.disabled=!sel.size}
  $('selmode').textContent=selMode?'Fertig':'Auswählen';$('streams').classList.toggle('selmode',selMode)}
 let rTimer=0;
 function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -104,7 +105,7 @@ function libTile(x){
   i.onload=()=>{th._done=true;ph.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryPoster;i.src=thumbSrc(m.th)}else tryPoster();
  const pct=x.total?Math.round(100*x.have/x.total):0;
  if(!x.complete){const pg=el('div','pg');const f=el('i');f.style.width=pct+'%';pg.appendChild(f);th.appendChild(pg)}
- const ck=el('div','ck','✓');th.appendChild(ck);
+ const ck=el('div','ck','✓');th.appendChild(ck);if(x.pin){const p=el('div','pnbadge');p.innerHTML=PNS;p.title=T0('Langfristig gesichert');th.appendChild(p)}
  if(type!=='video'){const e=(fext(x.title)||({audio:'AUDIO',image:'FOTO',doc:'DOK',model:'3D',ai:'KI',app:'SOFTWARE'})[type]||'').toUpperCase();const tb=el('div','tb'+(type==='app'?' w':''),e);th.appendChild(tb)}
  {const ss=seenState(x.sd),sm=seenMap[x.sd];if(ss==='done'){d.classList.add('seen');th.appendChild(el('div','seenb','✓ gesehen'))}else if(ss==='part'&&sm&&sm.d>0){const w=el('div','wp'),i=el('i');i.style.width=Math.min(100,100*sm.p/sm.d)+'%';w.appendChild(i);th.appendChild(w)}}
  if(x.complete){const pl=el('div','play');pl.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';th.appendChild(pl)}
@@ -126,6 +127,7 @@ function libTile(x){
  const dots=el('button','dots','⋯');dots.title='Mehr';
  dots.onclick=e=>{e.stopPropagation();const it=[];
   if(x.complete)it.push([/\.(md|markdown|txt)$/i.test(x.title||'')?'Lesen':'Abspielen',()=>libOpenItem(x,title,m)]);else it.push(['Fehlende Blobs nachladen',()=>start(x.sd)]);
+  it.push(x.pin?[T0('Nicht mehr sichern'),()=>pnDel(x.sd)]:[T0('Langfristig sichern'),()=>pnAdd([x.sd])]);
   if(x.complete)it.push(['An Reflector senden',()=>reflectStart(x.sd,title)]);
   if(m.ch)it.push(['Zum Kanal '+m.ch,goCh]);
   if(m.id)it.push(['Tip / Unterstützen',()=>tipOpen('',m.id,title)]);
@@ -135,7 +137,7 @@ function libTile(x){
 function showStreams(list){
  if(list){allStreams=list;ldKeep(list)}
  const q=$('q').value.trim().toLowerCase();
- const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
+ const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
  if(sig===libSig)return;libSig=sig;
  const box=$('streams');box.textContent='';box.classList.remove('mut');
  // Filterleiste mit Zahlen

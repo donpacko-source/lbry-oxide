@@ -213,6 +213,8 @@ private fun Root(bars: (Boolean) -> Unit) {
         if (Feed.sheet) FilterSheet()
         Store.more?.let { ItemMenu(it) }
         if (Chan.menu) ChannelMenu(Chan.id, Chan.name) { Chan.menu = false }
+        if (Pins.pick) PinPick()
+        Pins.ask?.let { PinAsk(it) }
         Proj.at?.let { ProjScreen(it) }
         FileSheet.item?.let { FileScreen(it) }
         Reader.item?.let { ReaderScreen(it) }

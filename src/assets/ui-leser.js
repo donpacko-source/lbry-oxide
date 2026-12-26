@@ -250,7 +250,7 @@ async function projOpen(cid,project,cn){const b=$('pcbody'),T=T0;b.textContent='
   const m=el('div','sm mut');m.style.marginTop='8px';
   if(miss.length){const k=el('button','alt',T('Alle Versionen sichern')+' ('+fmt(miss.reduce((s,z)=>s+z.x.size,0))+')');k.type='button';k.id='pr_keep';k.style.cssText='width:100%;margin-top:12px';
    k.onclick=async()=>{if(k.dataset.s!=='1'){k.dataset.s='1';k.textContent=T('Wirklich laden?')+' '+miss.length+' '+T(miss.length===1?'Datei':'Dateien')+', '+fmt(miss.reduce((s,z)=>s+z.x.size,0));return}
-    k.disabled=true;try{metaPush(miss.map(z=>z.x.sd_hash))}catch(er){}try{miss.forEach(z=>metaPut(z.x));await proCall('/api/projects/keep',miss.map(z=>z.x.sd_hash+'\t'+Math.round(z.x.size)+'\t'+String(z.x.title||z.x.name).replace(/\s+/g,' ')).join('\n'));k.remove();tick()}catch(er){m.textContent=T(er.message);k.disabled=false}};body.appendChild(k)}
+    k.disabled=true;try{metaPush(free.map(z=>z.x.sd_hash))}catch(er){}try{free.forEach(z=>metaPut(z.x));await proCall('/api/projects/keep',free.map(z=>z.x.sd_hash+'\t'+Math.round(z.x.size)+'\t'+String(z.x.title||z.x.name).replace(/\s+/g,' ')).join('\n'));k.remove();tick()}catch(er){m.textContent=T(er.message);k.disabled=false}};body.appendChild(k)}
   else if(free.length)m.textContent='✓ '+T('Alle Versionen liegen auf deinem Node.');
   body.appendChild(m);
   const tick=async()=>{clearTimeout(timer);if(!m.isConnected)return;try{await proCall('/api/projects');const a=await (await fetch('/api/streams')).json();if(!m.isConnected)return;if(Array.isArray(a)){const h=new Set(a.filter(s=>s.complete).map(s=>s.sd));all.forEach(z=>{z.x.local=h.has(z.x.sd_hash)});kv.querySelector('b').textContent=all.filter(z=>z.x.local).length+' '+T('von')+' '+all.length}}catch(er){}

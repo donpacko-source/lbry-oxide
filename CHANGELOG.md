@@ -1,7 +1,10 @@
 # Changes
 
-## Next version
+## 0.7.7
 
+- Preserve long-term: tap the shield under a video and the node keeps it for good. It downloads all of it, never deletes it automatically, checks it every 30 days and shows how many other nodes still have it. A new tab in the library lists everything, the rarest first
+- Preserve a whole channel, including what it publishes later. You see beforehand how much space it takes, and nothing else is deleted for it
+- Your own uploads now stay when the storage limit is reached and the oldest videos are deleted automatically
 - Windows: one switch allows the node in Windows Firewall, for this program only, and takes the permission back. It also lifts the block that Windows sets when the question at the first start was cancelled
 - The node asks the router for the DHT port (UDP 5557) too, not only for the video port
 - The page Network → Iroh → Ways shows whether the router opened the port

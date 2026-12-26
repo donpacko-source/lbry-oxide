@@ -206,6 +206,28 @@ pub fn put_body(body: &str) -> Result<usize, String> {
     Ok(changed)
 }
 
+/// Angaben zu Videos, die der Node selbst dazulegt (ganze Kanäle). Nur was noch fehlt, und nur solange reichlich Platz ist, damit
+/// ein großer Kanal nicht alles andere verdrängt.
+pub fn fill(list: Vec<(String, Meta)>) {
+    let text = with(|st| {
+        let mut n = false;
+        for (sd, mut m) in list {
+            if st.map.len() < MAX * 4 / 5 && !st.map.contains_key(&sd) {
+                m.t = clean(&m.t, 200);
+                m.ch = clean(&m.ch, 80);
+                if !m.th.starts_with("https://") || m.th.len() > 400 || m.th.contains(char::is_control) {
+                    m.th.clear();
+                }
+                n |= st.put(&sd, m);
+            }
+        }
+        n.then(|| st.to_tsv())
+    });
+    if let Some(t) = text {
+        save(&t);
+    }
+}
+
 /// Alle Angaben zu Streams, die auf diesem Node liegen.
 pub fn json_local() -> String {
     with(|st| st.json(&|sd| crate::shelf::exists(sd)))

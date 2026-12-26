@@ -56,19 +56,19 @@ async function smLoose(box){box.textContent=T0('lade …');let j;try{j=await (aw
 function smExport(box,x){box.textContent='';const b=el('button','alt',T0('Cache leeren')+' ('+fmt(x.bytes)+')');b.type='button';b.onclick=async e=>{e.stopPropagation();if(!confirm(T0('Export-Cache leeren? Die Dateien werden bei Bedarf neu zusammengebaut.')))return;b.disabled=true;try{const r=await (await fetch('/api/storage/export/clear',{method:'POST'})).json();$('sm_msg').textContent=r.ok?(nf(r.files)+' '+T0('Dateien gelöscht')+' · '+fmt(r.bytes)):'Fehler'}catch(e){$('sm_msg').textContent=T0('nicht erreichbar')}smLoad()};box.appendChild(b)}
 let smStreams=null;
 async function smGetStreams(force){if(!smStreams||force){try{smStreams=await (await fetch('/api/streams')).json()}catch(e){smStreams=[]}}return Array.isArray(smStreams)?smStreams:[]}
-async function smDel(sd){try{const r=await fetch('/api/streams/del/'+sd,{method:'POST'});return r.ok}catch(e){return false}}
+async function smDel(sd,pin){try{return!!(await (await fetch('/api/streams/del/'+sd+(pin?'?pinned=1':''),{method:'POST'})).json()).ok}catch(e){return false}}
 async function smFill(kind,box){box.textContent=T0('lade …');const all=await smGetStreams(true);box.textContent='';
  const list=all.filter(x=>kind==='done'?x.complete:!x.complete).sort((a,b)=>b.size-a.size);
  if(!list.length){box.appendChild(el('div','sm mut',T0('Nichts vorhanden.')));return}
  const tools=el('div','inl');tools.style.cssText='gap:6px;flex-wrap:wrap;margin:4px 0 6px';
  if(kind==='done'){const lb=el('button','alt',T0('Bibliothek öffnen'));lb.type='button';lb.onclick=e=>{e.stopPropagation();showTab('videos');window.scrollTo(0,0)};tools.appendChild(lb)}
  else{const da=el('button','alt',T0('Alle unvollständigen löschen')+' ('+nf(list.length)+')');da.type='button';
-  da.onclick=async e=>{e.stopPropagation();if(!confirm(T0('Alle unvollständigen Downloads löschen?')+' '+nf(list.length)+' '+T0('Streams, bereits geladene Teile gehen verloren.')))return;da.disabled=true;let n=0;for(const x of list){await smDel(x.sd);n++;da.textContent=T0('lösche')+' … '+n+'/'+list.length}smStreams=null;smLoad()};tools.appendChild(da)}
+  da.onclick=async e=>{e.stopPropagation();if(!confirm(T0('Alle unvollständigen Downloads löschen?')+' '+nf(list.length)+' '+T0('Streams, bereits geladene Teile gehen verloren.')))return;da.disabled=true;let n=0;for(const x of list){if(!x.pin)await smDel(x.sd);n++;da.textContent=T0('lösche')+' … '+n+'/'+list.length}smStreams=null;smLoad()};tools.appendChild(da)}
  box.appendChild(tools);
  const wrap=el('div');wrap.style.cssText='max-height:360px;overflow:auto';
  list.slice(0,200).forEach(x=>{const r=el('div','lrow');const t=el('div','lt');t.appendChild(el('b',null,x.title||x.sd.slice(0,16)));
   t.appendChild(el('small',null,fmt(x.size)+(kind==='part'&&x.total?' · '+Math.round(100*x.have/x.total)+' % '+T0('geladen'):'')));r.appendChild(t);
-  const d=el('button','alt',T0('Löschen'));d.type='button';d.onclick=async e=>{e.stopPropagation();if(!confirm(T0('Diesen Stream löschen?')+'\n'+(x.title||x.sd.slice(0,16))))return;d.disabled=true;const ok=await smDel(x.sd);if(ok){r.remove();smStreams=null}else d.textContent='Fehler'};r.appendChild(d);wrap.appendChild(r)});
+  const d=el('button','alt',T0('Löschen'));d.type='button';d.onclick=async e=>{e.stopPropagation();if(!confirm(T0('Diesen Stream löschen?')+'\n'+(x.title||x.sd.slice(0,16))+(x.pin?'\n\n'+T0('Achtung: Es ist langfristig gesichert.'):'')))return;d.disabled=true;const ok=await smDel(x.sd,x.pin);if(ok){r.remove();smStreams=null}else d.textContent='Fehler'};r.appendChild(d);wrap.appendChild(r)});
  if(list.length>200)wrap.appendChild(el('div','sm mut',T0('… und')+' '+nf(list.length-200)+' '+T0('weitere. Nutze die Bibliothek.')));
  box.appendChild(wrap)}
 async function smLoad(){const bar=$('sm_bar'),list=$('sm_list');if(!bar)return;$('sm_msg').textContent='';

@@ -5,6 +5,7 @@
 //! Streams, deren Blobs länger als `viewer_keep_min` Minuten nicht mehr angefasst wurden.
 //! Laufende Downloads werden nie gelöscht.
 //! Was beim Einschalten schon da war, bleibt: Diese Streams stehen in `viewer_keep.txt` (erste Zeile = Zeitpunkt).
+//! Langfristig Gesichertes und eigene Uploads bleiben auch (`pins::guarded`).
 
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -68,11 +69,12 @@ fn may_go(known: bool, newest: u64, since: u64, now: u64, limit: u64) -> bool {
 pub fn sweep(keep_min: u64) -> usize {
     let Some((since, known)) = stock() else { return 0 };
     let running = crate::stats::running_hashes();
+    let safe = crate::pins::guarded();
     let limit = keep_min.saturating_mul(60);
     let n = now();
     let mut gone = 0;
     for i in crate::streams::all() {
-        if i.have == 0 || running.contains(&i.sd_hash) {
+        if i.have == 0 || running.contains(&i.sd_hash) || safe.contains(&i.sd_hash) {
             continue;
         }
         let t = newest(&i.sd_hash);

@@ -6,7 +6,7 @@ function showSubs(j){
  if(!modeInit){modeInit=true;setFeedMode(feedMode||(subList.length?'abos':'disc'),false)}
  else if(!feedAt&&!feedBusy&&tabNow==='abos'&&feedMode==='abos')loadFeed();
  const box=$('subs');
- subTools(j);const bsg=JSON.stringify([j.subs,j.busy,j.status,Math.floor((j.now||0)/60),document.documentElement.lang,subSt(),SUBLIVE,SUBGRP(),subSort==='size'||subSort==='mine'?Object.keys(window.SUBSZ||{}).length:0]);
+ subTools(j);const bsg=JSON.stringify([j.subs,j.busy,j.status,Math.floor((j.now||0)/60),document.documentElement.lang,subSt(),[...pnChans],SUBLIVE,SUBGRP(),subSort==='size'||subSort==='mine'?Object.keys(window.SUBSZ||{}).length:0]);
  if(!box.offsetParent){subBoxSig='';$('submsg').textContent=j.busy?(j.status||'prüfe …'):'';return}
  if(bsg===subBoxSig&&box.childElementCount){$('submsg').textContent=j.busy?(j.status||'prüfe …'):'';return}
  subBoxSig=bsg;box.textContent='';
@@ -45,12 +45,12 @@ var SUBLIVE={};
 let subSort=lsGet('subsort','new'),subFlt=lsGet('subflt','all'),subGrpSel=lsGet('subgrpsel','');
 function subSt(){return [subSort,subFlt,subGrpSel]}
 function SUBGRP(){try{return JSON.parse(localStorage.getItem('subgroups')||'{}')||{}}catch(e){return{}}}
-function SUBRULE(){try{return JSON.parse(localStorage.getItem('subrule')||'{}')||{}}catch(e){return{}}}
-function subRuleOf(x){if(!x.auto)return 'view';return SUBRULE()[x.id]==='all'?'all':'new'}
+/*„Alles sichern“ merkt sich der Node selbst (67b-sichern.js), die anderen beiden stehen im Abo*/
+function subRuleOf(x){return pnChans.has(x.id)?'all':x.auto?'new':'view'}
 async function subRuleSet(x,r,j){
- const o=SUBRULE();if(r==='all')o[x.id]='all';else delete o[x.id];try{localStorage.setItem('subrule',JSON.stringify(o))}catch(e){}
+ if(r==='all'){if(!pnChans.has(x.id))pnChan(x.id,x.name||'',()=>subRuleSet(x,'all+',j));return}
+ if(r!=='all+'&&pnChans.has(x.id)&&!await pnChanDel(x.id))return;
  x.auto=r!=='view';await subSet(x.id,'auto',x.auto);
- if(r==='all'){try{const k=await (await fetch('/api/getall/start?id='+encodeURIComponent(x.id)+'&name='+encodeURIComponent(x.name||''),{method:'POST'})).json();if(k&&k.ok===false)rToast('<span class="x">'+T0('Alles sichern')+':</span> '+esc(k.error||'Fehler'));else rToast('<span class="x">'+T0('Alles sichern')+':</span> '+T0('Das Laden aller Videos hat begonnen.'))}catch(e){}}
  showSubs(j)}
 function subGroupAsk(x,j,anchor){
  const o=SUBGRP(),names=[...new Set(Object.values(o))].sort();
@@ -86,6 +86,6 @@ async function subLiveCheck(){
  if(ch){subBoxSig='';loadSubs()}}
 setTimeout(subLiveCheck,6000);setInterval(subLiveCheck,300000);
 async function subSet(id,k,v){try{await fetch('/api/subs/set?id='+id+'&'+k+'='+(v?1:0),{method:'POST'})}catch(e){}}
-async function loadSubs(){try{showSubs(await (await fetch('/api/subs')).json())}catch(e){}}
+async function loadSubs(){try{const j=await (await fetch('/api/subs')).json();showSubs(j);if(!GUEST&&await pnChanLoad(60000))showSubs(j)}catch(e){}}
 $('subchk').onclick=async()=>{try{showSubs(await (await fetch('/api/subs/check',{method:'POST'})).json())}catch(e){}};
 

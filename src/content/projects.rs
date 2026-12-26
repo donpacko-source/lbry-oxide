@@ -146,14 +146,22 @@ fn complete(sd: &str) -> bool {
     matches!(crate::streams::info(sd), Some(i) if i.complete())
 }
 
-/// Dateien in die Warteschlange stellen.
+/// Was hier gesichert ist, löscht der Node nicht von selbst (pins.rs).
+fn protect(v: &[Vec<String>]) {
+    crate::pins::protect(v.iter().map(|r| (r[0].as_str(), size(r), r[2].as_str())));
+}
+
+/// Dateien sichern: was fehlt, kommt in die Warteschlange.
 pub fn keep(text: &str) -> Result<String, String> {
     if crate::settings::viewer() || !crate::settings::node_on() {
         return Err("Im Zuschauer-Modus behält der Node nichts. Schalte ihn zuerst um.".into());
     }
-    let new: Vec<_> = parse_keep(text).into_iter().filter(|r| !complete(&r[0])).collect();
+    let (there, new): (Vec<_>, Vec<_>) = parse_keep(text).into_iter().partition(|r| complete(&r[0]));
+    if !there.is_empty() {
+        protect(&there);
+    }
     if new.is_empty() {
-        return Err("Alle Dateien sind schon auf dem Node".into());
+        return Ok(json());
     }
     {
         let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -217,6 +225,7 @@ fn work() {
                 std::thread::sleep(Duration::from_secs(s));
             };
             if complete(&r[0]) {
+                protect(&[r.clone()]);
                 drop_row(&r[0]);
                 continue;
             }
@@ -235,6 +244,7 @@ fn work() {
             run(|x| (x.current, x.note) = (r[2].clone(), "Lädt".into()));
             crate::network::download_job(PORT.load(Ordering::Relaxed), r[0].clone());
             if complete(&r[0]) {
+                protect(&[r.clone()]);
                 drop_row(&r[0]);
                 continue;
             }

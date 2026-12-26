@@ -342,6 +342,7 @@ mod tests {
             "/api/subs/add?u=x",
             "/api/reflect/abc",
             "/api/streams/del/abc",
+            "/api/pins/add",
             "/api/guest/create",
             "/api/comments/create",
             "/api/limit/5",

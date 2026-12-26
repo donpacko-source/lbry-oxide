@@ -52,10 +52,16 @@ pub fn json(limit: usize) -> String {
 
 /// Was der Nutzer selbst gelöscht hat (die Funktion „Seltenes sichern“ holt es nicht von allein zurück).
 pub fn by_hand() -> std::collections::HashSet<String> {
+    by_hand_since(0)
+}
+
+/// Wie `by_hand`, nur was seit diesem Zeitpunkt gelöscht wurde.
+pub fn by_hand_since(from: u64) -> std::collections::HashSet<String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let t = std::fs::read(FILE).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     t.lines().filter_map(|l| {
-        let mut p = l.split('\t').skip(1);
-        (p.next() == Some("hand")).then(|| p.next().unwrap_or("").to_string())
+        let mut p = l.split('\t');
+        let at = p.next()?.parse::<u64>().ok()?;
+        (p.next() == Some("hand") && at >= from).then(|| p.next().unwrap_or("").to_string())
     }).collect()
 }

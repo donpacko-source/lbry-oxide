@@ -19,7 +19,7 @@ object Fmt {
             v /= 1024
             i++
         }
-        return if (i == 0) "$n B" else String.format(Locale.US, "%.1f %s", v, u[i])
+        return if (i == 0) "$n B" else String.format(loc, "%.1f %s", v, u[i])
     }
 
     fun lbc(n: Long): String = (n / 1e8).let { v ->
@@ -46,6 +46,20 @@ object Fmt {
             d < 86400 * 30 -> Math.round(d / 86400.0).let { n -> past("$n " + if (german) (if (n == 1L) "Tag" else "Tagen") else (if (n == 1L) "day" else "days")) }
             else -> DateFormat.getDateInstance(DateFormat.MEDIUM, loc).format(Date(t * 1000))
         }
+    }
+
+    /** heute, 14:20 */
+    fun day(t: Long): String {
+        val z = java.util.TimeZone.getDefault()
+        val no = { ms: Long -> Math.floorDiv(ms + z.getOffset(ms), 86_400_000L) }
+        val d = Date(t * 1000)
+        val w = when (no(d.time) - no(System.currentTimeMillis())) {
+            -1L -> tr("gestern")
+            0L -> tr("heute")
+            1L -> tr("morgen")
+            else -> DateFormat.getDateInstance(DateFormat.MEDIUM, loc).format(d)
+        }
+        return w + ", " + DateFormat.getTimeInstance(DateFormat.SHORT, loc).format(d)
     }
 
     fun greet(): Pair<String, String> {
