@@ -785,6 +785,8 @@ Das ganze Video braucht gleich lang oder bis zu 10 % länger. Lieferte ein alter
 - Die neuen Zahlen zum Ausliefern unter Windows und zwischen fremden Nodes im Internet.
 - Ersatz-Wallet-Server: geprüft mit nachgebauten Hubs, nicht mit einem echten Ausfall.
 - Ob die bessere Auffindbarkeit aus 0.7.6 über Tage anhält. Gemessen ist bisher nur der erste Nachmittag.
+- Die Freigabe in der Windows-Firewall auf einem gewöhnlichen PC. Geprüft wird sie bei jedem Bau auf Windows Server 2025, von einem zweiten System aus.
+  Dort stimmt Windows ohne Rückfrage zu.
 
 ## 12. Abgleich mit dem LBRY-Daemon
 

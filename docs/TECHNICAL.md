@@ -773,6 +773,8 @@ The whole video takes the same time or up to 10 % longer. When an old daemon ser
 - The new serving figures on Windows and between unrelated nodes on the internet.
 - Spare wallet servers: checked with stand-in hubs, not with a real outage.
 - Whether being easier to find since 0.7.6 lasts for days. So far only the first afternoon has been measured.
+- The permission in Windows Firewall on an ordinary PC. Every build checks it on Windows Server 2025 from a second system. There Windows agrees
+  without asking.
 
 ## 12. Checked against the LBRY daemon
 
