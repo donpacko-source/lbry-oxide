@@ -318,7 +318,21 @@ fn zu_viele_anfragen_pro_sekunde_werden_verworfen() {
 }
 
 #[test]
-fn announced_at_zaehlt_eintraege() {
+fn token_bleibt_fuer_dieselbe_adresse_gleich() {
+    let (a, b, c) = (node(KeyStyle::Bytes, 3333), node(KeyStyle::Bytes, 3333), node(KeyStyle::Bytes, 3333));
+    let of = [addr(&b), addr(&c), "127.0.0.1:9".parse().unwrap()];
+    let sorted = |mut v: Vec<(SocketAddrV4, Vec<u8>)>| {
+        v.sort();
+        v
+    };
+    let first = sorted(a.tokens(&of));
+    assert_eq!(first.len(), 2, "wer schweigt, fehlt");
+    assert_ne!(first[0].1, first[1].1);
+    assert_eq!(first, sorted(a.tokens(&of)));
+}
+
+#[test]
+fn blick_von_aussen_zaehlt_eintraege() {
     let seed = node(KeyStyle::Bytes, 3333);
     let others: Vec<Node> = (0..4).map(|i| node(KeyStyle::Bytes, 7000 + i)).collect();
     for o in &others {
@@ -326,10 +340,14 @@ fn announced_at_zaehlt_eintraege() {
     }
     let blob = random_id();
     assert!(others[0].announce(blob) >= 1);
-    let (hits, asked) = others[1].announced_at(blob, Ipv4Addr::LOCALHOST);
-    assert!(asked >= 1 && hits >= 1, "hits {hits} asked {asked}");
-    let (hits2, _) = others[1].announced_at(blob, Ipv4Addr::new(10, 9, 8, 7));
-    assert_eq!(hits2, 0);
+    let who = others[0].node_id();
+    for ip in [None, Some(Ipv4Addr::LOCALHOST)] {
+        let p = others[1].announce_probe(blob, &who, ip);
+        assert!(p.asked >= 1 && p.seen >= 1 && p.other_ips.is_empty(), "{} von {}", p.seen, p.asked);
+    }
+    let moved = others[1].announce_probe(blob, &who, Some(Ipv4Addr::new(10, 9, 8, 7)));
+    assert_eq!((moved.seen, moved.other_ips), (0, vec![Ipv4Addr::LOCALHOST]), "unter anderer Adresse eingetragen");
+    assert_eq!(others[1].announce_probe(blob, &others[2].node_id(), None).seen, 0);
 }
 
 #[test]
@@ -540,4 +558,177 @@ fn ohne_liste_oder_ohne_netz() {
     assert!(off.find_first(key).is_empty());
     assert!(t.elapsed() < Duration::from_secs(12), "{:?}", t.elapsed());
     assert_eq!(off.directory_len(), 40);
+}
+
+// ---- Fremde Adresse und Einmal-Absender ------------------------------------------------------------------------------
+
+fn server(peer_port: u16) -> Node {
+    let mut cfg = Config::new(lo());
+    cfg.peer_port = peer_port;
+    cfg.rpc_timeout = Duration::from_millis(800);
+    cfg.extra_sockets = true;
+    Node::start(cfg).unwrap()
+}
+
+fn answer(to: &Request, id: [u8; HASH_LEN], result: Value) -> Vec<u8> {
+    let r = Message::Response(lbry_dht::wire::Response { rpc_id: to.rpc_id, node_id: id, result });
+    encode_message(&r, KeyStyle::Bytes, 1)
+}
+
+type Seen = std::sync::Arc<std::sync::Mutex<Vec<(SocketAddr, Request)>>>;
+
+/// Nachgebauter fremder Node. `only`: antwortet nur dieser Adresse (steht hinter einem Router).
+/// `home`: Bestätigungen gehen dorthin statt an den Absender (das Original kennt unseren Port und nimmt den).
+fn fake(only: Option<SocketAddr>, home: Option<SocketAddr>) -> (SocketAddrV4, UdpSocket, Seen) {
+    let sock = UdpSocket::bind(lo()).unwrap();
+    let SocketAddr::V4(at) = sock.local_addr().unwrap() else { unreachable!() };
+    let seen: Seen = Default::default();
+    let (s, log, id) = (sock.try_clone().unwrap(), seen.clone(), random_id());
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 2048];
+        while let Ok((n, src)) = s.recv_from(&mut buf) {
+            let Ok(Message::Request(q)) = decode_message(&buf[..n]) else { continue };
+            if only.is_some_and(|o| o != src) {
+                continue;
+            }
+            let result = match &q.method {
+                Method::Ping => Value::bytes("pong"),
+                Method::FindNode { .. } => Value::List(vec![]),
+                Method::FindValue { .. } => {
+                    let mut d = std::collections::BTreeMap::new();
+                    d.insert(b"token".to_vec(), Value::Bytes(vec![7; 48]));
+                    d.insert(b"contacts".to_vec(), Value::List(vec![]));
+                    Value::Dict(d)
+                }
+                _ => Value::bytes("OK"),
+            };
+            let to = if matches!(q.method, Method::Store { .. }) { home.unwrap_or(src) } else { src };
+            let _ = s.send_to(&answer(&q, id, result), to);
+            log.lock().unwrap().push((src, q));
+        }
+    });
+    (at, sock, seen)
+}
+
+/// Meldet sich bei `to`, ohne auf die Antwort zu warten (die liest der nachgebaute Node).
+fn knock(sock: &UdpSocket, to: SocketAddrV4) {
+    let q = Message::Request(Request { rpc_id: [9; RPC_ID_LEN], node_id: random_id(), method: Method::Ping });
+    sock.send_to(&encode_message(&q, KeyStyle::Bytes, 1), to).unwrap();
+}
+
+fn stores(seen: &Seen) -> Vec<(SocketAddr, [u8; HASH_LEN], u16)> {
+    let g = seen.lock().unwrap();
+    g.iter().filter_map(|(a, q)| if let Method::Store { port, .. } = &q.method { Some((*a, q.node_id, *port)) } else { None }).collect()
+}
+
+#[test]
+fn wer_nur_uns_antwortet_kommt_nicht_auf_die_liste() {
+    let me = server(4444);
+    let (hidden, sock, seen) = fake(Some(me.local_addr()), None);
+    let (open, sock2, _) = fake(None, None);
+    knock(&sock, addr(&me));
+    knock(&sock2, addr(&me));
+    wait_routing(&me, 1);
+    std::thread::sleep(Duration::from_millis(600));
+    let known: Vec<_> = me.contact_addrs().into_iter().map(|c| c.1).collect();
+    assert_eq!(known, vec![open], "nur wer auch Fremden antwortet");
+    // Uns selbst würde er antworten, und genau darauf fiele man herein
+    assert!(me.ping(hidden).is_ok());
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(me.routing_len(), 1);
+    assert_eq!(seen.lock().unwrap().len(), 1, "die Prüfung kam bei ihm nicht an");
+}
+
+#[test]
+fn eintraege_verschickt_ein_absender_der_nie_antwortet() {
+    let me = server(4444);
+    let (at, sock, seen) = fake(None, None);
+    assert_eq!(me.bootstrap(&[at]), 1);
+    assert_eq!(me.announce(random_id()), 1);
+    assert_eq!(me.announce(random_id()), 1);
+    assert_eq!(me.announce_port_verbose(random_id(), 7843).stored, 1);
+    let s = stores(&seen);
+    assert_eq!(s.len(), 3);
+    assert_ne!(s[0].0, me.local_addr(), "nicht über den eigenen Port");
+    assert_eq!((s[0].1, s[0].2), (me.node_id(), 4444), "aber unter unserer Kennung, sonst zählt jede Erneuerung als neuer Anbieter");
+    assert_eq!(s[0].0, s[1].0, "kurz nacheinander derselbe Absender");
+    assert_eq!(s[2].2, 7843);
+    assert!(s[2].1 != me.node_id() && s[2].0 != s[0].0, "ein anderer Port braucht eine eigene Kennung");
+    // Der eigene Port antwortet, der Absender nie. Die Antworten holt der nachgebaute Node ab, deshalb ein eigener Socket
+    drop(sock);
+    let probe = UdpSocket::bind(lo()).unwrap();
+    probe.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+    let mut buf = [0u8; 2048];
+    let SocketAddr::V4(from) = s[0].0 else { unreachable!() };
+    raw_ping(&probe, from);
+    assert!(probe.recv_from(&mut buf).is_err());
+    raw_ping(&probe, addr(&me));
+    assert!(probe.recv_from(&mut buf).is_ok());
+}
+
+#[test]
+fn bestaetigung_darf_auch_an_unseren_eigenen_port_gehen() {
+    let me = server(4444);
+    let (at, _sock, seen) = fake(None, Some(me.local_addr()));
+    assert_eq!(me.bootstrap(&[at]), 1);
+    let r = me.announce_verbose(random_id());
+    assert_eq!((r.stored, r.first_err.as_str()), (1, ""));
+    assert_eq!(stores(&seen).len(), 1, "gleich beim ersten Mal erkannt");
+}
+
+#[test]
+fn gesammelt_mit_absender_und_ohne_doppelte() {
+    let (nodes, list) = crowd(20);
+    let me = server(4444);
+    let (hidden, sock, _) = fake(Some(me.local_addr()), None);
+    knock(&sock, addr(&me));
+    me.set_directory(list, Duration::ZERO);
+    let keys: Vec<_> = (0..60).map(|_| random_id()).collect();
+    for _ in 0..2 {
+        let mut map = me.net_map(None).expect("Karte");
+        assert_eq!(map.len(), 20);
+        assert!(me.net_map_check(&map, random_id()).is_some(), "die fremde Adresse kann selbst suchen");
+        let res = me.announce_bulk(&mut map, &keys, Duration::from_secs(20));
+        assert!(res.len() == 60 && res.iter().all(|b| b.stored == 8), "{res:?}");
+    }
+    assert!(!me.directory().iter().any(|c| c.addr == hidden));
+    for key in &keys {
+        let near = nearest(&nodes, key);
+        assert!(near[8..].iter().all(|n| n.stored_peer_count(key) == 0));
+        for n in &near[..8] {
+            let v = me.find_value(addr(n), *key, None).unwrap();
+            assert_eq!(v.peers.len(), 1, "nach zwei Runden immer noch ein Eintrag");
+            assert_eq!((v.peers[0].node_id, v.peers[0].tcp_port), (me.node_id(), 4444));
+        }
+    }
+}
+
+#[test]
+fn ohne_netz_bleibt_die_liste_stehen() {
+    let me = server(4444);
+    let gone: Vec<_> = (0..20)
+        .map(|_| {
+            let SocketAddr::V4(a) = UdpSocket::bind(lo()).unwrap().local_addr().unwrap() else { unreachable!() };
+            lbry_dht::routing::Contact { id: random_id(), addr: a }
+        })
+        .collect();
+    me.set_directory(gone.clone(), Duration::ZERO);
+    assert!(me.net_map(None).is_none());
+    assert_eq!(me.directory_len(), 20, "schweigen alle, fehlt uns selbst das Netz");
+    assert_eq!(me.bootstrap(&[gone[0].addr]), 0);
+    assert_eq!(me.directory_len(), 20);
+}
+
+#[test]
+fn ungueltige_ports_gibt_der_node_nicht_weiter() {
+    let n = node(KeyStyle::Bytes, 3333);
+    let (good, bad) = (node(KeyStyle::Bytes, 4444), node(KeyStyle::Bytes, 80));
+    let key = random_id();
+    for x in [&good, &bad] {
+        let t = x.find_value(addr(&n), key, None).unwrap().token.unwrap();
+        x.store(addr(&n), key, t).unwrap();
+    }
+    assert_eq!(n.stored_peer_count(&key), 2);
+    let v = good.find_value(addr(&n), key, None).unwrap();
+    assert_eq!(v.peers.iter().map(|p| p.tcp_port).collect::<Vec<_>>(), vec![4444]);
 }

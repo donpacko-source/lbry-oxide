@@ -371,7 +371,10 @@ fn dht_round(round: u64) {
     if !crate::dht::reflector_operator() {
         return;
     }
-    if round % ANNOUNCE_EVERY_ROUNDS == 0 {
+    // Auch gleich nach einem Wechsel der Internet-Adresse
+    static MOVES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let moves = crate::dht::moves();
+    if MOVES.swap(moves, std::sync::atomic::Ordering::Relaxed) != moves || round % ANNOUNCE_EVERY_ROUNDS == 0 {
         match crate::dht::reflector_announce() {
             Ok(n) => println!("reflector: im DHT angekündigt, {n} Nodes haben gespeichert"),
             Err(e) => println!("reflector: Ankündigung im DHT fehlgeschlagen: {e}"),

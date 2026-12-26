@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,8 @@ const QUORUM: usize = 3;
 /// Wartezeit im zweiten, gründlichen Durchlauf und bei Einzelanfragen.
 const SLOW_TIMEOUT: Duration = Duration::from_secs(5);
 const GRACE: Duration = Duration::from_millis(300);
+/// So lange verschickt ein `Sender` Einträge. Das Original pingt einen neuen Absender nach 5 Minuten zum ersten Mal an.
+const SENDER_USE: Duration = Duration::from_secs(240);
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -63,6 +65,11 @@ pub struct Config {
     /// Wie lange angekündigte Peers gespeichert bleiben. Muss gegen
     /// `lbry/dht/constants.py` abgeglichen werden (dort nicht verifiziert).
     pub data_expiration: Duration,
+    /// Mit zwei weiteren Adressen arbeiten: einer fremden, die neue Kontakte prüft (`Inner::stranger`), und immer wieder
+    /// frischen, die Einträge verschicken (`Sender`). Für einen Node, der dauerhaft läuft.
+    pub extra_sockets: bool,
+    /// Fragt nur und antwortet niemandem.
+    pub(crate) quiet: bool,
 }
 
 impl Config {
@@ -77,6 +84,8 @@ impl Config {
             bucket_size: 8,
             alpha: 5,
             data_expiration: Duration::from_secs(86_400),
+            extra_sockets: false,
+            quiet: false,
         }
     }
 }
@@ -191,12 +200,16 @@ struct StoredPeer {
     stored_at: Instant,
 }
 
+/// Was ein Blick auf die nächsten Nodes eines Schlüssels ergeben hat.
 #[derive(Default)]
 pub struct Probe {
+    /// So viele haben geantwortet.
     pub asked: usize,
-    pub by_ip: usize,
-    pub by_node: usize,
+    /// So viele davon nennen den Gesuchten.
+    pub seen: usize,
+    /// Alle genannten Einträge.
     pub total: usize,
+    /// Andere als die erwartete Adresse, unter denen er genannt wird.
     pub other_ips: Vec<Ipv4Addr>,
 }
 
@@ -219,9 +232,33 @@ pub struct Lookup {
     pub tokens: HashMap<NodeId, (SocketAddrV4, Vec<u8>)>,
 }
 
+/// Absender für eigene Einträge. Er antwortet nie und wird nach vier Minuten durch einen neuen ersetzt.
+///
+/// Das Original-SDK merkt sich für jede Adresse, ob sie antwortet. Hat sie es einmal getan und bleibt später eine einzige
+/// Antwort aus (ein verlorenes Paket genügt), gilt sie als schlecht, bis der andere Node neu startet: Er bestätigt ihre
+/// Einträge weiter, zeigt sie aber niemandem mehr. Eine Adresse, die nie geantwortet hat, trifft das nicht. Sie wird nach
+/// jedem vergeblichen Ping nur für 12 Minuten ausgeblendet, das ist einmal in der Stunde.
+///
+/// Die Node-ID im Eintrag bleibt unsere eigene. Sonst stünden wir nach jeder Erneuerung einmal mehr in der Antwort, und
+/// LBRY-Apps lüden denselben Blob mehrfach.
+struct Sender {
+    sock: UdpSocket,
+    id: NodeId,
+    born: Instant,
+}
+
 struct Inner {
+    /// Für Threads, die unterwegs entstehen.
+    me: Weak<Inner>,
     cfg: Config,
     sock: UdpSocket,
+    /// Zweite Adresse, die sonst niemand kennt. Ein Node hinter einem Router antwortet uns, solange er uns kurz vorher selbst
+    /// geschrieben hat, einem Fremden nie. Er darf suchen und laden, taugt aber nicht als Ablage: Dort käme niemand an unsere
+    /// Einträge heran. Deshalb prüft diese Adresse jeden neuen Kontakt und fragt sich für die Liste aller Nodes durchs Netz.
+    /// (Das Original wartet zu demselben Zweck 5 Minuten mit dem ersten Ping.)
+    stranger: Option<Node>,
+    /// Der aktuelle Absender für Einträge.
+    sender: Mutex<Option<Arc<Sender>>>,
     routing: Mutex<RoutingTable>,
     tokens: TokenManager,
     store: Mutex<StoreState>,
@@ -262,8 +299,18 @@ impl Node {
     pub fn start(cfg: Config) -> io::Result<Node> {
         let sock = UdpSocket::bind(cfg.bind)?;
         // Nur fürs Aufräumen: Pakete wecken den Thread sofort, und beim Beenden schickt sich der Node selbst eines
-        sock.set_read_timeout(Some(Duration::from_secs(2)))?;
-        let inner = Arc::new(Inner {
+        sock.set_read_timeout(Some(Duration::from_secs(if cfg.quiet { 30 } else { 2 })))?;
+        let stranger = if cfg.extra_sockets {
+            let mut c = Config::new(SocketAddrV4::new(*cfg.bind.ip(), 0));
+            (c.key_style, c.protocol_version, c.rpc_timeout, c.quiet) = (cfg.key_style, cfg.protocol_version, cfg.rpc_timeout, true);
+            Some(Node::start(c)?)
+        } else {
+            None
+        };
+        let inner = Arc::new_cyclic(|me| Inner {
+            me: me.clone(),
+            stranger,
+            sender: Mutex::new(None),
             routing: Mutex::new(RoutingTable::new(cfg.node_id, cfg.bucket_size)),
             tokens: TokenManager::new(),
             store: Mutex::new(StoreState::default()),
@@ -282,8 +329,10 @@ impl Node {
         });
         let worker = inner.clone();
         let handle = thread::spawn(move || worker.recv_loop());
-        let verifier = inner.clone();
-        thread::spawn(move || verifier.verify_loop());
+        if !inner.cfg.quiet {
+            let verifier = inner.clone();
+            thread::spawn(move || verifier.verify_loop());
+        }
         Ok(Node { inner, handle: Some(handle) })
     }
 
@@ -297,6 +346,11 @@ impl Node {
 
     pub(crate) fn routing_snapshot(&self) -> Vec<Contact> {
         self.inner.routing.lock().unwrap().all()
+    }
+
+    /// Pingt alle auf einmal und nimmt die Antwortenden auf.
+    pub(crate) fn check_all(&self, addrs: &[SocketAddrV4]) -> Vec<SocketAddrV4> {
+        self.inner.check_all(addrs, false, Vec::new)
     }
 
     pub(crate) fn iterative_find_self(&self) {
@@ -329,7 +383,7 @@ impl Node {
     }
 
     pub fn stored_peer_count(&self, key: &NodeId) -> usize {
-        self.inner.peers_for(key).len()
+        self.inner.peers_for(key, None).len()
     }
 
     pub fn ping(&self, addr: SocketAddrV4) -> Result<NodeId, RpcError> {
@@ -395,53 +449,37 @@ impl Node {
         self.announce_verbose(key).stored
     }
 
-    /// Prüft, ob `ip` als Host für `key` bei den 10 nächsten Nodes eingetragen ist.
-    /// Gibt (Treffer, befragte Nodes) zurück.
-    pub fn announced_at(&self, key: NodeId, ip: Ipv4Addr) -> (usize, usize) {
-        let p = self.announce_probe(key, ip);
-        (p.by_ip, p.asked)
-    }
-
-    /// Wie `announced_at`, liefert aber Diagnosedaten: Einträge unter unserer IP, Einträge
-    /// unter unserer Node-ID (egal welche IP), Zahl aller gesehenen Einträge und die
-    /// abweichenden IPs, unter denen wir stehen.
-    pub fn announce_probe(&self, key: NodeId, ip: Ipv4Addr) -> Probe {
+    /// Nennen die nächsten Nodes `who` als Anbieter für `key`? `ip` ist seine Adresse, falls bekannt. Fragen muss jemand
+    /// anderes: Das Original verschweigt einem Node den eigenen Eintrag.
+    pub fn announce_probe(&self, key: NodeId, who: &NodeId, ip: Option<Ipv4Addr>) -> Probe {
         // Reine Knotensuche: Knoten mit Einträgen schicken keine Kontakte mit,
         // eine Wertsuche bräche früh ab und fände nicht die wirklich nächsten.
         let l = self.inner.nearest_nodes(key, false);
-        let own = self.inner.cfg.node_id;
         let mut out = Probe::default();
         for c in l.closest.iter().take(10) {
-            let Ok(first) = self.inner.find_value(c.addr, key, None, None, self.inner.slow_timeout()) else { continue };
+            let ask = |page| self.inner.find_value(c.addr, key, page, None, self.inner.slow_timeout());
+            let Ok(first) = ask(None) else { continue };
             out.asked += 1;
-            let mut by_ip = false;
-            let mut by_node = false;
-            let scan = |peers: &[CompactPeer], out: &mut Probe, by_ip: &mut bool, by_node: &mut bool| {
+            let mut look = |peers: &[CompactPeer]| {
                 out.total += peers.len();
-                for p in peers {
-                    if p.ip == ip {
-                        *by_ip = true;
-                    }
-                    if p.node_id == own {
-                        *by_node = true;
-                        if p.ip != ip && !out.other_ips.contains(&p.ip) {
-                            out.other_ips.push(p.ip);
-                        }
+                let mut seen = false;
+                for p in peers.iter().filter(|p| p.node_id == *who) {
+                    if ip.map_or(true, |ip| ip == p.ip) {
+                        seen = true;
+                    } else if !out.other_ips.contains(&p.ip) {
+                        out.other_ips.push(p.ip);
                     }
                 }
+                seen
             };
-            scan(&first.peers, &mut out, &mut by_ip, &mut by_node);
-            let pages = first.pages.unwrap_or(0).clamp(0, 16) as u32;
-            for pg in 1..pages {
-                if by_ip {
+            let mut seen = look(&first.peers);
+            for page in 1..first.pages.unwrap_or(0).clamp(0, 16) as u32 {
+                if seen {
                     break;
                 }
-                if let Ok(more) = self.inner.find_value(c.addr, key, Some(pg), None, self.inner.slow_timeout()) {
-                    scan(&more.peers, &mut out, &mut by_ip, &mut by_node);
-                }
+                seen = ask(Some(page)).is_ok_and(|more| look(&more.peers));
             }
-            out.by_ip += by_ip as usize;
-            out.by_node += by_node as usize;
+            out.seen += seen as usize;
         }
         out
     }
@@ -449,7 +487,7 @@ impl Node {
     /// Pingt die Seeds und sucht danach die eigene ID, um die Tabelle zu füllen.
     /// Gibt die Zahl der erreichbaren Seeds zurück.
     pub fn bootstrap(&self, seeds: &[SocketAddrV4]) -> usize {
-        let ok = seeds.iter().filter(|s| self.inner.ping(**s).is_ok()).count();
+        let ok = self.check_all(seeds).len();
         if ok > 0 {
             self.inner.iterative_find(self.inner.cfg.node_id, false);
         }
@@ -529,9 +567,61 @@ impl Inner {
     }
 
     fn send(&self, msg: &Message, to: SocketAddrV4) {
+        self.send_by(None, msg, to);
+    }
+
+    /// Verschickt über den eigenen Port oder über einen `Sender`.
+    fn send_by(&self, by: Option<&Sender>, msg: &Message, to: SocketAddrV4) {
         self.note_traffic(to, false);
         let bytes = encode_message(msg, self.cfg.key_style, self.cfg.protocol_version);
-        let _ = self.sock.send_to(&bytes, to);
+        let _ = by.map_or(&self.sock, |s| &s.sock).send_to(&bytes, to);
+    }
+
+    /// Eine Frage samt Kennung des Absenders.
+    fn question(&self, by: Option<&Sender>, rpc_id: RpcId, method: Method) -> Message {
+        Message::Request(Request { rpc_id, node_id: by.map_or(self.cfg.node_id, |s| s.id), method })
+    }
+
+    /// Ein neuer Absender mit der Kennung `id`. `None`: ohne eigene Adressen, dann geht alles über den eigenen Port.
+    fn fresh(&self, id: NodeId) -> Option<Arc<Sender>> {
+        if !self.cfg.extra_sockets {
+            return None;
+        }
+        let sock = UdpSocket::bind(SocketAddrV4::new(*self.cfg.bind.ip(), 0)).ok()?;
+        sock.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+        let s = Arc::new(Sender { sock, id, born: Instant::now() });
+        let (me, ear) = (self.me.upgrade()?, s.clone());
+        thread::Builder::new().name("dht-absender".into()).stack_size(256 * 1024).spawn(move || me.listen(&ear)).ok()?;
+        Some(s)
+    }
+
+    /// Der Absender für die nächsten Einträge.
+    fn sender(&self) -> Option<Arc<Sender>> {
+        let mut g = self.sender.lock().unwrap();
+        if g.as_ref().map_or(true, |s| s.born.elapsed() > SENDER_USE) {
+            *g = self.fresh(self.cfg.node_id);
+        }
+        g.clone()
+    }
+
+    /// Nimmt die Bestätigungen eines Absenders entgegen, Fragen überhört er. Wer unseren eigenen Port kennt, bestätigt dorthin,
+    /// deshalb liegen die offenen Anfragen für beide an einer Stelle.
+    fn listen(&self, s: &Sender) {
+        let mut buf = [0u8; 2048];
+        while self.running.load(Ordering::Relaxed) && s.born.elapsed() < SENDER_USE + Duration::from_secs(60) {
+            match s.sock.recv_from(&mut buf) {
+                Ok((n, SocketAddr::V4(src))) => match decode_message(&buf[..n]) {
+                    Ok(Message::Request(_)) | Err(_) => {}
+                    Ok(m) => self.handle_message(m, src),
+                },
+                Err(e) if !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => thread::sleep(Duration::from_millis(50)),
+                _ => {}
+            }
+        }
+        let mut g = self.sender.lock().unwrap();
+        if g.as_ref().is_some_and(|x| std::ptr::eq(&**x, s)) {
+            *g = None;
+        }
     }
 
     fn reply(&self, req: &Request, result: Value) -> Message {
@@ -547,13 +637,14 @@ impl Inner {
         })
     }
 
-    fn contacts_value(&self, key: &NodeId, requester: &NodeId, n: usize) -> Value {
-        let list = self.routing.lock().unwrap().closest(key, n, Some(requester));
-        Value::List(list.iter().map(|c| contact_value(&c.id, c.addr)).collect())
+    fn contacts_value(&self, key: &NodeId, requester: &NodeId, asker: Ipv4Addr, n: usize) -> Value {
+        let list = self.routing.lock().unwrap().closest(key, usize::MAX, Some(requester));
+        let fit = list.iter().filter(|c| presentable(*c.addr.ip(), c.addr.port(), asker));
+        Value::List(fit.take(n).map(|c| contact_value(&c.id, c.addr)).collect())
     }
 
-    /// Alle nicht abgelaufenen Peers zu `key`, deterministisch nach Node-ID sortiert.
-    fn peers_for(&self, key: &NodeId) -> Vec<CompactPeer> {
+    /// Alle nicht abgelaufenen Peers zu `key`, deterministisch nach Node-ID sortiert. `asker`: nur, was man ihm nennen darf.
+    fn peers_for(&self, key: &NodeId, asker: Option<Ipv4Addr>) -> Vec<CompactPeer> {
         let ttl = self.cfg.data_expiration;
         let mut st = self.store.lock().unwrap();
         let mut gone: Vec<Ipv4Addr> = Vec::new();
@@ -569,6 +660,7 @@ impl Inner {
         });
         let mut out: Vec<CompactPeer> = list
             .iter()
+            .filter(|p| asker.map_or(true, |a| presentable(p.ip, p.tcp_port, a)))
             .map(|p| CompactPeer { ip: p.ip, tcp_port: p.tcp_port, node_id: p.node_id })
             .collect();
         for ip in gone {
@@ -596,10 +688,16 @@ impl Inner {
     /// Adresse) wandern in die Warteschlange und kommen erst nach einem Ping
     /// in die Tabelle, denn UDP-Absender lassen sich fälschen.
     fn note_contact(&self, id: NodeId, addr: SocketAddrV4) {
-        let known = self.routing.lock().unwrap().knows(&id, &addr);
-        if known {
+        let (listed, silent) = {
+            let d = self.dir.lock().unwrap();
+            (d.nodes.get(&addr).is_some_and(|n| n.0 == id), d.dead.get(&addr).is_some_and(|t| t.elapsed() < direct::DEAD_FOR))
+        };
+        if listed || self.routing.lock().unwrap().knows(&id, &addr) {
             self.routing.lock().unwrap().add(Contact { id, addr });
             return;
+        }
+        if silent && self.stranger.is_some() {
+            return; // hat einem Fremden gerade erst nicht geantwortet
         }
         let mut q = self.candidates.lock().unwrap();
         if q.len() < MAX_CANDIDATES && !q.iter().any(|(i, a)| *i == id && *a == addr) {
@@ -610,24 +708,17 @@ impl Inner {
 
     fn verify_loop(&self) {
         while self.running.load(Ordering::SeqCst) {
-            let next = {
-                let mut q = self.candidates.lock().unwrap();
-                if q.is_empty() {
-                    q = self.candidate_ready.wait_timeout(q, Duration::from_secs(5)).unwrap().0;
-                    if !q.is_empty() {
-                        // Kurz warten, bis unsere Antwort beim neuen Kontakt ist: Käme der Ping vorher an, kennte er uns noch
-                        // nicht und pingte seinerseits zurück.
-                        drop(q);
-                        thread::sleep(Duration::from_millis(200));
-                    }
+            {
+                let q = self.candidates.lock().unwrap();
+                if q.is_empty() && self.candidate_ready.wait_timeout(q, Duration::from_secs(5)).unwrap().0.is_empty() {
                     continue;
                 }
-                q.pop_front()
-            };
-            // `ping` trägt den Antwortenden bei Erfolg selbst ein.
-            if let Some((_, addr)) = next {
-                let _ = self.ping(addr);
             }
+            // Kurz warten, bis unsere Antwort beim neuen Kontakt ist: Käme der Ping vorher an, kennte er uns noch nicht und
+            // pingte seinerseits zurück.
+            thread::sleep(Duration::from_millis(200));
+            let next = || self.candidates.lock().unwrap().drain(..).map(|c| c.1).collect::<Vec<_>>();
+            self.check_all(&next(), true, next);
         }
     }
 
@@ -642,7 +733,7 @@ impl Inner {
     }
 
     fn handle_request(&self, req: Request, src: SocketAddrV4) {
-        if self.rate_limited(*src.ip()) {
+        if self.cfg.quiet || self.rate_limited(*src.ip()) {
             return;
         }
         self.note_traffic(src, true);
@@ -650,18 +741,18 @@ impl Inner {
         let out = match &req.method {
             Method::Ping => self.reply(&req, Value::bytes("pong")),
             Method::FindNode { key } => {
-                let v = self.contacts_value(key, &req.node_id, FIND_NODE_CONTACTS);
+                let v = self.contacts_value(key, &req.node_id, *src.ip(), FIND_NODE_CONTACTS);
                 self.reply(&req, v)
             }
             Method::FindValue { key, page } => {
-                let peers = self.peers_for(key);
+                let peers = self.peers_for(key, Some(*src.ip()));
                 let pages = peers.chunks(PEERS_PER_PAGE).count() as i64;
                 let mut d: BTreeMap<Vec<u8>, Value> = BTreeMap::new();
                 d.insert(b"protocolVersion".to_vec(), Value::Int(PROTOCOL_VERSION));
                 d.insert(b"token".to_vec(), Value::Bytes(self.tokens.generate(*src.ip())));
                 d.insert(b"p".to_vec(), Value::Int(pages));
                 if peers.is_empty() {
-                    d.insert(b"contacts".to_vec(), self.contacts_value(key, &req.node_id, FIND_VALUE_CONTACTS));
+                    d.insert(b"contacts".to_vec(), self.contacts_value(key, &req.node_id, *src.ip(), FIND_VALUE_CONTACTS));
                 } else {
                     let idx = page.unwrap_or(0) as usize;
                     let chunk: Vec<Value> = peers
@@ -787,15 +878,8 @@ impl Inner {
     }
 
     fn store(&self, addr: SocketAddrV4, key: NodeId, token: Vec<u8>) -> Result<(), RpcError> {
-        self.store_port(addr, key, token, self.cfg.peer_port)
-    }
-
-    fn store_method(&self, key: NodeId, token: Vec<u8>, port: u16) -> Method {
-        Method::Store { key, token, port, publisher: self.cfg.node_id, age: 0 }
-    }
-
-    fn store_port(&self, addr: SocketAddrV4, key: NodeId, token: Vec<u8>, port: u16) -> Result<(), RpcError> {
-        if self.request(addr, self.store_method(key, token, port))?.is_ok() {
+        let entry = Method::Store { key, token, port: self.cfg.peer_port, publisher: self.cfg.node_id, age: 0 };
+        if self.request(addr, entry)?.is_ok() {
             Ok(())
         } else {
             Err(RpcError::Malformed("store nicht mit OK beantwortet"))
@@ -985,6 +1069,20 @@ impl Inner {
     }
 }
 
+/// Adressen, die im Internet gelten (dieselbe Liste wie `is_valid_public_ipv4` im Original).
+fn public(ip: Ipv4Addr) -> bool {
+    let [a, b, c, _] = ip.octets();
+    !(matches!(a, 0 | 10 | 127 | 224..=255)
+        || matches!((a, b), (100, 64..=127) | (169, 254) | (172, 16..=31) | (192, 168) | (198, 18 | 19))
+        || matches!((a, b, c), (192, 0, 0 | 2) | (192, 88, 99) | (198, 51, 100) | (203, 0, 113)))
+}
+
+/// Darf man dem Fragenden diese Adresse nennen? Das Original verwirft Ports unter 1024 und Adressen aus Heimnetzen und wertet
+/// die Antwort als Fehlverhalten dessen, der sie gibt. Wer selbst im Heimnetz sitzt, bekommt sie.
+fn presentable(ip: Ipv4Addr, port: u16, asker: Ipv4Addr) -> bool {
+    port >= 1024 && (public(ip) || !public(asker))
+}
+
 /// Schätzung aus den (antwortenden) nächsten Nodes eines Schlüssels. Braucht mindestens 4.
 pub fn estimate_from_closest(key: &NodeId, ids: &[NodeId]) -> Option<f64> {
     if ids.len() < 4 {
@@ -1041,6 +1139,21 @@ mod size_tests {
 #[cfg(test)]
 mod store_tests {
     use super::*;
+
+    #[test]
+    fn nur_brauchbare_adressen_werden_genannt() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        for p in ["8.8.8.8", "169.253.1.1", "172.32.0.1", "100.128.0.1", "192.0.1.1", "198.20.0.1"] {
+            assert!(public(ip(p)), "{p}");
+        }
+        for p in ["10.1.1.1", "127.0.0.1", "192.168.1.5", "172.16.0.1", "100.64.0.1", "169.254.1.1", "0.0.0.0", "224.0.0.1", "250.1.1.1", "192.88.99.1", "203.0.113.9"] {
+            assert!(!public(ip(p)), "{p}");
+        }
+        assert!(presentable(ip("8.8.8.8"), 4444, ip("9.9.9.9")));
+        assert!(!presentable(ip("8.8.8.8"), 80, ip("9.9.9.9")), "das Original verwirft Ports unter 1024");
+        assert!(!presentable(ip("192.168.1.5"), 4444, ip("9.9.9.9")), "das Heimnetz geht Fremde nichts an");
+        assert!(presentable(ip("192.168.1.5"), 4444, ip("192.168.1.9")));
+    }
 
     fn peer(ip: [u8; 4], id: u8) -> StoredPeer {
         StoredPeer { ip: Ipv4Addr::from(ip), tcp_port: 4444, node_id: [id; 48], stored_at: Instant::now() }

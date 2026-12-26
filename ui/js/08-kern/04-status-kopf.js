@@ -82,9 +82,9 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  else if((r.state==='ok'||r.state==='fehlt')&&r.ago>1800)light(2,'warn','Erreichbarkeit: Messung ist alt',ago(r.ago)+' zuletzt geprüft, die neue Prüfung läuft nach der Ankündigung ('+(r.state==='ok'?'zuletzt: auffindbar':'zuletzt: nicht auffindbar')+')');
  else if(r.state==='ok'&&s.way&&s.way.reach==='unknown')light(2,'warn','Im Netz eingetragen','Ob Port '+s.tcp_port+' von außen offen ist, konnte noch niemand prüfen ('+ago(r.ago)+' geprüft)');
  else if(r.state==='ok')light(2,'ok','Von außen auffindbar',r.detail+' ('+ago(r.ago)+' geprüft)');
- else if(r.state==='fehlt')light(2,'bad','Nicht auffindbar',r.detail+' ('+ago(r.ago)+' geprüft). Port '+s.tcp_port+' offen? Firewall?');
+ else if(r.state==='fehlt')light(2,'bad','Nicht auffindbar',r.detail+' ('+ago(r.ago)+' geprüft)');
  else if(r.state==='keine_sd')light(2,'warn','Noch nichts anzubieten',r.detail);
- else light(2,'warn','Erreichbarkeit wird geprüft','Test läuft nach der ersten Ankündigung');
+ else light(2,'warn','Erreichbarkeit wird geprüft',r.detail||'Test läuft nach der ersten Ankündigung');
  // 3 Abrufe
  const t=s.traffic;
  if(t.last_delivery_ago>=0&&t.last_delivery_ago<86400)light(3,'ok','Abrufe von außen',t.blobs+' Blobs ausgeliefert, letzter '+ago(t.last_delivery_ago));
@@ -112,7 +112,7 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
   const on=s.dht_running&&(r.state==='ok'||r.state==='bruecke'||r.state==='handy');$('n_pill').textContent=on?'● online':s.dht_running?'● eingeschränkt':'● aus';$('n_pill').className='npill '+(on?'ok':s.dht_running?'warn':'bad');
   dp('nd_dht',s.dht_running?'ok':'bad');$('nv_dht').textContent=s.dht_running?(s.dht_contacts>=5?'verbunden':s.dht_contacts>0?'schwach':'keine Kontakte'):'aus';
   dp('nd_blob',r.state==='ok'&&!(s.way&&s.way.reach==='unknown')||r.state==='bruecke'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn');$('ns_blob').textContent='TCP '+s.tcp_port;
-  $('nv_blob').textContent=r.state==='ok'?(s.way&&s.way.reach==='unknown'?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'||r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
+  $('nv_blob').textContent=r.state==='ok'?(s.way&&s.way.reach==='unknown'?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
   dp('nd_refl',rf.listening?'ok':'warn');$('ns_refl').textContent=rf.port?'TCP '+rf.port:'';
   $('nv_refl').textContent=rf.listening?(rf.quota_bytes?fmt(rf.used_bytes)+' / '+fmt(rf.quota_bytes):'bereit'):'nicht aktiv';
   $('n_stor').textContent='Limit '+fmt(s.limit_bytes)+(s.limit_bytes>0?' · '+Math.round(100*s.used_bytes/s.limit_bytes)+' % voll':'');

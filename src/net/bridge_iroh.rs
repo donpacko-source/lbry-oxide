@@ -1069,7 +1069,10 @@ fn spawn_dht_announcer(ep: &Endpoint) {
                     Err(_) => {}
                 }
             }
-            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+            let (t, moves) = (Instant::now(), crate::dht::moves());
+            while t.elapsed() < Duration::from_secs(6 * 3600) && crate::dht::moves() == moves {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            }
         }
     });
 }
@@ -2956,6 +2959,7 @@ async fn report_vids(conn: &Connection) -> Result<(), String> {
     let mut full: Option<Instant> = None;
     let mut maybe: HashSet<H48> = HashSet::new(); // letzte Meldung passte nur zum Teil
     loop {
+        let seen = crate::seedset::generation();
         let now = crate::seedset::current();
         let del: Vec<String> = known.iter().chain(maybe.iter()).filter(|h| !now.contains_key(*h)).map(hex).collect();
         // Ist die Brücke voll, nur alle zehn Minuten wieder versuchen
@@ -2996,8 +3000,11 @@ async fn report_vids(conn: &Connection) -> Result<(), String> {
         } else if !matches!(ask(conn, &Req::Ping).await?, Resp::Ok) {
             return Err("kein PING".into());
         }
-        // Solange der erste Durchgang läuft, schneller nachmelden
-        tokio::time::sleep(Duration::from_secs(if crate::seedset::filling() || crate::seedset::current().is_empty() { 5 } else { 30 })).await;
+        // Bis zum nächsten Lebenszeichen warten, Neues aber gleich melden
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(30) && crate::seedset::generation() == seen {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
     }
 }
 

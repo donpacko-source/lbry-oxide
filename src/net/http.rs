@@ -11,7 +11,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 const MAX_HEAD: usize = 32 * 1024;
@@ -504,7 +504,7 @@ fn via_curl(
     sink: &mut dyn FnMut(&[u8]) -> Result<bool, String>,
 ) -> Result<Head, String> {
     let secs = req.timeout.as_secs().max(1).to_string();
-    let mut cmd = Command::new("curl");
+    let mut cmd = crate::prog::command("curl");
     cmd.args(["-sS", "-i", "--http1.1", "--max-time", &secs, "--max-redirs", "0", "-X", req.method, "-A", USER_AGENT]);
     if !req.allow_http {
         cmd.args(["--proto", "=https"]);

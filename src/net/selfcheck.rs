@@ -33,7 +33,7 @@ pub fn trigger() {
 
 /// Freier Platz im Arbeitsordner in GB. 0 = unbekannt.
 fn disk_free_gb() -> u64 {
-    let out = match std::process::Command::new("df").args(["-Pk", "."]).output() {
+    let out = match crate::prog::command("df").args(["-Pk", "."]).output() {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).to_string(),
         _ => return 0,
     };

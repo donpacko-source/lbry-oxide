@@ -35,3 +35,4 @@ projects_queue.tsv
 mirrors.tsv
 /dht_*.txt
 /hubs_found.tsv
+__pycache__/

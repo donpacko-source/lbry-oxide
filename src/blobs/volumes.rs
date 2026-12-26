@@ -15,7 +15,7 @@ use crate::stats::json_str;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use crate::prog::command;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -114,7 +114,7 @@ fn df_many(mounts: &[String]) -> HashMap<String, (u64, u64, u64)> {
     if mounts.is_empty() {
         return out;
     }
-    let Ok(o) = Command::new("df").arg("-kP").args(mounts).output() else { return out };
+    let Ok(o) = command("df").arg("-kP").args(mounts).output() else { return out };
     for l in String::from_utf8_lossy(&o.stdout).lines().skip(1) {
         let t: Vec<&str> = l.split_whitespace().collect();
         if t.len() < 6 {
@@ -129,7 +129,7 @@ fn df_many(mounts: &[String]) -> HashMap<String, (u64, u64, u64)> {
 // ───────────── Erkennung ─────────────
 
 fn lsblk_rows(mts: &[(String, String, String, bool)]) -> Option<Vec<Row>> {
-    let o = Command::new("lsblk")
+    let o = command("lsblk")
         .args(["-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,FSTYPE,LABEL,MOUNTPOINT,RM,RO,ROTA,TRAN,MODEL,HOTPLUG"])
         .output()
         .ok()?;
@@ -385,7 +385,7 @@ pub fn mount_dev(dev: &str) -> Result<String, String> {
     }
     let (rows, _) = detect();
     let row = rows.iter().find(|r| r.dev == dev && r.mount.is_empty() && FS_OK.contains(&r.fstype.as_str())).ok_or("Gerät nicht gefunden oder schon eingebunden")?;
-    if let Ok(o) = Command::new("udisksctl").args(["mount", "-b", dev]).output() {
+    if let Ok(o) = command("udisksctl").args(["mount", "-b", dev]).output() {
         if o.status.success() {
             invalidate();
             return Ok(String::from_utf8_lossy(&o.stdout).trim().to_string());
@@ -398,7 +398,7 @@ pub fn mount_dev(dev: &str) -> Result<String, String> {
     let tag: String = row.name.chars().filter(|c| c.is_ascii_alphanumeric()).take(20).collect();
     let dir = format!("/mnt/lbry-{}", if tag.is_empty() { dev.trim_start_matches("/dev/").replace('/', "-") } else { tag });
     fs::create_dir_all(&dir).map_err(|e| format!("Ordner {dir}: {e}"))?;
-    let o = Command::new("mount").arg(dev).arg(&dir).output().map_err(|e| e.to_string())?;
+    let o = command("mount").arg(dev).arg(&dir).output().map_err(|e| e.to_string())?;
     invalidate();
     if o.status.success() {
         Ok(format!("eingebunden unter {dir}"))
@@ -418,14 +418,14 @@ pub fn unmount(mount: &str) -> Result<String, String> {
     if !cur.missing && cur.mount == mount {
         return Err("Hier liegen gerade die Blobs. Erst auf anderen Speicher umstellen.".into());
     }
-    let o = Command::new("udisksctl").args(["unmount", "-b", &r.dev]).output();
+    let o = command("udisksctl").args(["unmount", "-b", &r.dev]).output();
     if let Ok(o) = &o {
         if o.status.success() {
             invalidate();
             return Ok("gelöst, du kannst das Laufwerk abziehen".into());
         }
     }
-    let o = Command::new("umount").arg(mount).output().map_err(|e| e.to_string())?;
+    let o = command("umount").arg(mount).output().map_err(|e| e.to_string())?;
     invalidate();
     if o.status.success() {
         Ok("gelöst, du kannst das Laufwerk abziehen".into())
@@ -571,7 +571,7 @@ fn run_switch(target: PathBuf, src: PathBuf, src_is_link: bool) -> Result<(), St
         return Err(format!("Prüfung fehlgeschlagen: Ziel {n2} Dateien, Quelle {n_now}"));
     }
     job_set(|j| j.phase = "tausche".into());
-    let _ = Command::new("sync").output();
+    let _ = command("sync").output();
     // Link umlegen. Ein echter Ordner wird zur alten Kopie `blobs.alt-<Zeit>`, ein Link wird nur ersetzt.
     let alt = format!("blobs.alt-{}", now());
     if src_is_link {

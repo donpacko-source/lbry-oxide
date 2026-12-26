@@ -88,6 +88,7 @@ html html/31-abstand.html 0
 js js/schichten/32-caps-v1.js n
 js js/schichten/33-viewdel-v1.js n
 css css/34-zusatz.css n
+css css/35-pc.css n
 js js/schichten/35-discmore-v1.js n
 js js/player/36-playonly-v1.js n
 js js/schichten/37-face-v1.js n

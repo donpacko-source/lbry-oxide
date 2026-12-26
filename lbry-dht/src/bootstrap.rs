@@ -15,7 +15,6 @@ use std::fs;
 use std::io;
 use std::net::{SocketAddr, SocketAddrV4, ToSocketAddrs};
 use std::path::Path;
-use std::thread;
 
 /// Liest eine Seed-Liste. Zeilen, die sich nicht auflösen lassen (oder nur
 /// IPv6 liefern), werden ignoriert. `Port` fehlt -> 4444.
@@ -45,9 +44,10 @@ pub fn load_seeds(path: &Path) -> Vec<SocketAddrV4> {
     fs::read_to_string(path).map(|t| parse_seeds(&t)).unwrap_or_default()
 }
 
-/// Cache-Format: eine Zeile pro Kontakt, `ip:port node-id-hex`.
-pub fn save_contacts(path: &Path, contacts: &[Contact]) -> io::Result<()> {
-    let mut s = String::new();
+/// Cache-Format: eine Zeile pro Kontakt, `ip:port node-id-hex`. `head` ist eine Bemerkung für die erste Zeile (oder leer),
+/// beim Einlesen wird sie wie jede andere unverständliche Zeile übergangen.
+pub fn save_contacts(path: &Path, head: &str, contacts: &[Contact]) -> io::Result<()> {
+    let mut s = if head.is_empty() { String::new() } else { format!("{head}\n") };
     for c in contacts {
         s.push_str(&format!("{} {}\n", c.addr, hex(&c.id)));
     }
@@ -80,8 +80,6 @@ pub fn load_or_create_node_id(path: &Path) -> NodeId {
     id
 }
 
-const PING_BATCH: usize = 32;
-
 impl Node {
     /// Kontakte, die dieser Node aktuell kennt.
     pub fn contacts(&self) -> Vec<Contact> {
@@ -90,24 +88,8 @@ impl Node {
 
     pub fn save_peers(&self, path: &Path) -> io::Result<usize> {
         let c = self.contacts();
-        save_contacts(path, &c)?;
+        save_contacts(path, "", &c)?;
         Ok(c.len())
-    }
-
-    /// Pingt alle Kandidaten parallel (in Blöcken) und liefert die erreichbaren.
-    fn ping_all(&self, addrs: &[SocketAddrV4]) -> Vec<SocketAddrV4> {
-        let mut alive = Vec::new();
-        for chunk in addrs.chunks(PING_BATCH) {
-            let results: Vec<Option<SocketAddrV4>> = thread::scope(|s| {
-                let hs: Vec<_> = chunk
-                    .iter()
-                    .map(|&a| s.spawn(move || self.ping(a).ok().map(|_| a)))
-                    .collect();
-                hs.into_iter().map(|h| h.join().unwrap_or(None)).collect()
-            });
-            alive.extend(results.into_iter().flatten());
-        }
-        alive
     }
 
     /// Bootstrap aus Seeds und Peer-Cache. Gibt die Zahl der erreichbaren
@@ -122,7 +104,7 @@ impl Node {
                 }
             }
         }
-        let alive = self.ping_all(&cand);
+        let alive = self.check_all(&cand);
         if !alive.is_empty() {
             self.iterative_find_self();
         }
@@ -172,7 +154,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let p = dir.join("peers.txt");
         let a = Contact { id: [7u8; 48], addr: SocketAddrV4::new(Ipv4Addr::new(1, 2, 3, 4), 4444) };
-        save_contacts(&p, &[a]).unwrap();
+        save_contacts(&p, "# Bemerkung", &[a]).unwrap();
         let mut f = fs::read_to_string(&p).unwrap();
         f.push_str("muell\n1.2.3.4:1 zzzz\n");
         fs::write(&p, f).unwrap();

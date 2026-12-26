@@ -5,7 +5,7 @@
 //! Token (ein Token gilt für alle Hashes, nicht nur für einen), rechnet die 8 nächsten selbst aus und schickt nur noch die
 //! Einträge. Für die anderen Nodes sieht jeder Eintrag aus wie bisher, am Protokoll ändert sich nichts.
 
-use super::direct::{Many, DEAD_FOR, MAX_NODES};
+use super::direct::{Many, DEAD_FOR, FIRST_WAIT, MAX_NODES};
 use super::*;
 
 /// Abstand zwischen zwei Anfragen an denselben Node: höchstens 8 in der Sekunde.
@@ -22,8 +22,6 @@ const RESERVE: usize = 4;
 const DEAD: u8 = 5;
 /// So viele Anfragen der Rundfrage sind gleichzeitig offen. In den Listen stehen viele tote Adressen, jede kostet nur Warten.
 const OPEN: usize = 256;
-/// Wartezeit der Rundfrage: beim ersten Mal kurz, denn die meisten antworten sofort oder nie.
-const FIRST_WAIT: Duration = Duration::from_millis(2500);
 
 struct BNode {
     c: Contact,
@@ -98,7 +96,8 @@ struct Fly {
 impl Node {
     /// Fragt sich durch das ganze Netz. `None`, wenn zu wenige oder zu viele Nodes gefunden wurden (mehr als `MAX_NODES`).
     /// Adressen, die zweimal nicht geantwortet haben, werden zwei Stunden lang übersprungen. Das Ergebnis ist zugleich die
-    /// neue Liste für die direkte Suche.
+    /// neue Liste für die direkte Suche. Gefragt wird von der fremden Adresse aus: Auf die Karte gehört nur, wer jedem
+    /// antwortet. Die Token gelten für unsere IP, nicht für einen Port.
     pub fn net_map(&self, prev: Option<&NetMap>) -> Option<NetMap> {
         /// Eine Adresse, drei Fragen: Token und Nachbarn zu einem zufälligen Schlüssel, dann ihre eigenen Nachbarn und die am
         /// anderen Ende. Damit nennt sie fast alle, die sie kennt, und es tauchen auch Nodes auf, die kaum jemand kennt.
@@ -128,7 +127,9 @@ impl Node {
         let mut front: VecDeque<SocketAddrV4> = start.iter().filter(|c| c.id != own && seen.insert(c.addr)).map(|c| c.addr).collect();
         let mut visits: Vec<Visit> = Vec::new();
         let mut nodes: HashMap<NodeId, BNode> = HashMap::new();
-        let mut many = Many::new(inner);
+        let scout = inner.scout();
+        let mut many = Many::new(scout);
+        let mut silent: Vec<SocketAddrV4> = Vec::new();
         let mut sweep = Instant::now();
         while inner.running.load(Ordering::Relaxed) {
             while many.open() < OPEN {
@@ -145,7 +146,10 @@ impl Node {
             if let Some((i, Ok(r))) = many.next(Duration::from_millis(50)) {
                 // Die Id steht in der Antwort: die gemeldete kann veraltet sein
                 let (id, v) = (r.node_id, &mut visits[i]);
-                inner.alive(id, v.addr);
+                inner.admit(id, v.addr);
+                if inner.stranger.is_some() {
+                    scout.admit(id, v.addr); // für die Gegenprobe
+                }
                 let more: Vec<ContactInfo> = if v.step > 0 {
                     r.contacts().unwrap_or_default()
                 } else {
@@ -166,10 +170,11 @@ impl Node {
             }
             if sweep.elapsed() > Duration::from_millis(200) {
                 sweep = Instant::now();
-                for i in many.late(|i| if visits[i].again { inner.slow_timeout() } else { FIRST_WAIT }) {
+                for i in many.late(|i| if visits[i].again { scout.slow_timeout() } else { FIRST_WAIT }) {
                     let v = &mut visits[i];
                     if v.again && v.step == 0 {
                         dead.insert(v.addr, Instant::now());
+                        silent.push(v.addr);
                     } else if !v.again {
                         v.again = true;
                         many.send(i, v.addr, question(v));
@@ -184,6 +189,8 @@ impl Node {
         if nodes.len() < inner.cfg.bucket_size {
             return None;
         }
+        // Erst jetzt streichen: Ohne Netz schweigen alle
+        silent.into_iter().for_each(|a| inner.unreachable(a));
         self.set_directory(nodes.values().map(|b| b.c).collect(), Duration::ZERO);
         inner.dir.lock().unwrap().dead = dead.clone();
         Some(NetMap { nodes: nodes.into_values().collect(), dead, built: Instant::now() })
@@ -192,7 +199,7 @@ impl Node {
     /// Gegenprobe: Welcher Anteil der auf gewöhnlichem Weg gefundenen nächsten Nodes steht auch in unserer Rechnung vorn?
     pub fn net_map_check(&self, map: &NetMap, key: NodeId) -> Option<f64> {
         let k = self.inner.cfg.bucket_size;
-        let l = self.inner.iterative_find_thorough(key, false).closest;
+        let l = self.inner.scout().iterative_find_thorough(key, false).closest;
         if l.is_empty() {
             return None;
         }
@@ -250,6 +257,7 @@ impl Node {
                 break;
             }
             let now = Instant::now();
+            let by = inner.sender();
             for (i, l) in lanes.iter_mut().enumerate() {
                 if l.q.is_empty() || l.fly >= IN_FLIGHT || l.at.map(|t| now < t).unwrap_or(false) || map.nodes[i].fails >= DEAD {
                     continue;
@@ -270,7 +278,7 @@ impl Node {
                 };
                 let rpc_id: RpcId = random_bytes::<RPC_ID_LEN>();
                 inner.pending.lock().unwrap().insert(rpc_id, (b.c.addr, tx.clone()));
-                inner.send(&Message::Request(Request { rpc_id, node_id: inner.cfg.node_id, method }), b.c.addr);
+                inner.send_by(by.as_deref(), &inner.question(by.as_deref(), rpc_id, method), b.c.addr);
                 l.fly += 1;
                 l.at = Some(now + GAP);
                 fly.insert(rpc_id, Fly { node: i as u32, job, sent: now });

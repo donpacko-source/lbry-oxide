@@ -39,14 +39,13 @@ pub fn run(tcp_port: u16) {
 /// (die Seite lädt sich selbst neu), nicht in der App mit eigenem Fenster (API-Token) und nicht mit LBRY_NO_BROWSER=1.
 #[cfg(windows)]
 fn open_browser(port: u16) {
-    use std::os::windows::process::CommandExt;
     let skip = |k: &str| std::env::var(k).map(|v| !v.is_empty() && v != "0").unwrap_or(false);
     if skip("LBRY_NO_BROWSER") || skip("LBRY_RESTARTED") || std::env::var("LBRY_API_TOKEN").is_ok() {
         return;
     }
     crate::thr::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(1200));
-        let _ = std::process::Command::new("cmd").args(["/C", "start", "", &format!("http://127.0.0.1:{port}")]).creation_flags(0x0800_0000).spawn();
+        let _ = crate::prog::command("cmd").args(["/C", "start", "", &format!("http://127.0.0.1:{port}")]).spawn();
     });
 }
 
@@ -78,13 +77,13 @@ pub fn restart_now() {
             q(&exe.to_string_lossy()),
             args.iter().map(|a| q(a)).collect::<Vec<_>>().join(" ")
         );
-        let _ = std::process::Command::new("cmd").raw_arg(line).creation_flags(0x0800_0000).spawn();
+        let _ = crate::prog::command("cmd").raw_arg(line).spawn();
     }
     #[cfg(not(windows))]
     {
         let sh = |x: &str| format!("'{}'", x.replace('\'', "'\\''"));
         let line = format!("sleep 2; LBRY_RESTARTED=1 exec {} {}", sh(&exe.to_string_lossy()), args.iter().map(|a| sh(a)).collect::<Vec<_>>().join(" "));
-        let _ = std::process::Command::new("sh").args(["-c", &line]).stdin(std::process::Stdio::null()).spawn();
+        let _ = crate::prog::command("sh").args(["-c", &line]).stdin(std::process::Stdio::null()).spawn();
     }
     std::process::exit(0);
 }

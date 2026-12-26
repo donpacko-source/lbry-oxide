@@ -355,7 +355,7 @@ fn finish_rec(name: &str, bytes: u64) -> Option<(String, u64)> {
         return None;
     }
     let tmp = format!("{dir}/.{name}.fix.webm");
-    let ok = std::process::Command::new("ffmpeg")
+    let ok = crate::prog::command("ffmpeg")
         .args(["-v", "error", "-y", "-i", &path, "-c", "copy", "-f", "webm", &tmp])
         .stdin(std::process::Stdio::null())
         .status()

@@ -23,6 +23,8 @@ const SURE: usize = 5;
 const LEAST: usize = 16;
 /// So oft in Folge keine Antwort (jeweils auf zwei Anfragen): Der Node ist weg.
 const MISSES: u8 = 2;
+/// Wartezeit beim ersten Versuch: kurz, denn die meisten antworten sofort oder nie.
+pub(super) const FIRST_WAIT: Duration = Duration::from_millis(2500);
 /// So lange wird eine Adresse, die nicht antwortet, nicht wieder gefragt.
 pub(super) const DEAD_FOR: Duration = Duration::from_secs(2 * 3600);
 /// Mehr Nodes nimmt die Liste nicht auf.
@@ -38,9 +40,20 @@ pub(super) struct Directory {
     pub at: Option<(Instant, Duration)>,
 }
 
+impl Directory {
+    /// Merkt sich eine Adresse, die nicht antwortet.
+    fn bury(&mut self, addr: SocketAddrV4) {
+        self.dead.retain(|_, t| t.elapsed() < DEAD_FOR);
+        if self.dead.len() < 4 * MAX_NODES {
+            self.dead.insert(addr, Instant::now());
+        }
+    }
+}
+
 /// Viele Anfragen zugleich über einen einzigen Kanal, ohne einen Thread je Anfrage.
 pub(super) struct Many<'a> {
     inner: &'a Inner,
+    by: Option<Arc<Sender>>,
     tx: mpsc::Sender<Message>,
     rx: mpsc::Receiver<Message>,
     open: HashMap<RpcId, (usize, Instant)>,
@@ -48,8 +61,13 @@ pub(super) struct Many<'a> {
 
 impl<'a> Many<'a> {
     pub fn new(inner: &'a Inner) -> Many<'a> {
+        Many::by(inner, None)
+    }
+
+    /// Wie `new`, die Fragen gehen aber von `by` aus.
+    pub fn by(inner: &'a Inner, by: Option<Arc<Sender>>) -> Many<'a> {
         let (tx, rx) = mpsc::channel();
-        Many { inner, tx, rx, open: HashMap::new() }
+        Many { inner, by, tx, rx, open: HashMap::new() }
     }
 
     /// Schickt eine Anfrage; `job` kommt mit der Antwort zurück.
@@ -57,7 +75,8 @@ impl<'a> Many<'a> {
         let rpc_id: RpcId = random_bytes::<RPC_ID_LEN>();
         self.inner.pending.lock().unwrap().insert(rpc_id, (to, self.tx.clone()));
         self.open.insert(rpc_id, (job, Instant::now()));
-        self.inner.send(&Message::Request(Request { rpc_id, node_id: self.inner.cfg.node_id, method }), to);
+        let by = self.by.as_deref();
+        self.inner.send_by(by, &self.inner.question(by, rpc_id, method), to);
     }
 
     pub fn open(&self) -> usize {
@@ -110,6 +129,21 @@ impl Node {
         self.inner.dir.lock().unwrap().nodes.iter().map(|(a, (id, _))| Contact { id: *id, addr: *a }).collect()
     }
 
+    /// Fragt alle zugleich nach ihrem Token für unsere IP. Zurück: wer geantwortet hat, und womit.
+    pub fn tokens(&self, of: &[SocketAddrV4]) -> Vec<(SocketAddrV4, Vec<u8>)> {
+        let (mut many, key, start) = (Many::new(self.inner.scout()), crate::id::random_id(), Instant::now());
+        for (i, a) in of.iter().enumerate() {
+            many.send(i, *a, Method::FindValue { key, page: None });
+        }
+        let mut out = Vec::new();
+        while many.open() > 0 && start.elapsed() < FIRST_WAIT {
+            if let Some((i, Ok(r))) = many.next(Duration::from_millis(50)) {
+                out.extend(r.find_value().and_then(|v| v.token).map(|t| (of[i], t)));
+            }
+        }
+        out
+    }
+
     pub fn directory_len(&self) -> usize {
         self.inner.dir.lock().unwrap().nodes.len()
     }
@@ -154,8 +188,84 @@ impl Node {
 }
 
 impl Inner {
-    /// Ein Node hat geantwortet: Er lebt, unter dieser Id.
+    /// Wer für uns nachsieht, ob ein Node jedem antwortet: die fremde Adresse, sonst wir selbst.
+    pub(super) fn scout(&self) -> &Inner {
+        self.stranger.as_ref().map_or(self, |s| &s.inner)
+    }
+
+    /// Pingt alle zugleich (mit `scout`). Wer antwortet, kommt in Liste und Tabelle, wer zweimal schweigt, heraus.
+    /// `online`: Wir haben sicher Netz. Sonst gilt Schweigen nur, wenn wenigstens einer geantwortet hat.
+    /// `more` liefert laufend weitere, damit ein stummer die anderen nicht aufhält. Zurück kommen die Antwortenden.
+    pub(super) fn check_all(&self, addrs: &[SocketAddrV4], online: bool, more: impl Fn() -> Vec<SocketAddrV4>) -> Vec<SocketAddrV4> {
+        let scout = self.scout();
+        let mut many = Many::new(scout);
+        let mut addrs = addrs.to_vec();
+        let mut todo: VecDeque<usize> = (0..addrs.len()).collect();
+        let mut tries = vec![0u8; addrs.len()];
+        let (mut good, mut silent, mut sweep) = (Vec::new(), Vec::new(), Instant::now());
+        while self.running.load(Ordering::Relaxed) {
+            while many.open() < 128 {
+                let Some(i) = todo.pop_front() else { break };
+                tries[i] += 1;
+                many.send(i, addrs[i], Method::Ping);
+            }
+            if many.open() == 0 {
+                break;
+            }
+            if let Some((i, Ok(r))) = many.next(Duration::from_millis(50)) {
+                if r.is_pong() {
+                    self.admit(r.node_id, addrs[i]);
+                    good.push(addrs[i]);
+                }
+            }
+            if sweep.elapsed() > Duration::from_millis(200) {
+                sweep = Instant::now();
+                for i in many.late(|i| if tries[i] < 2 { FIRST_WAIT } else { scout.slow_timeout() }) {
+                    if tries[i] < 2 {
+                        todo.push_back(i);
+                    } else {
+                        silent.push(addrs[i]);
+                    }
+                }
+                if addrs.len() < 1000 {
+                    addrs.extend(more());
+                    todo.extend(tries.len()..addrs.len());
+                    tries.resize(addrs.len(), 0);
+                }
+            }
+        }
+        if online || !good.is_empty() {
+            silent.into_iter().for_each(|a| self.unreachable(a));
+        }
+        good
+    }
+
+    /// Antwortet nicht jedem: aus Liste und Tabelle streichen und eine Weile nicht wieder fragen.
+    pub(super) fn unreachable(&self, addr: SocketAddrV4) {
+        {
+            let mut r = self.routing.lock().unwrap();
+            let gone: Vec<NodeId> = r.all().into_iter().filter(|c| c.addr == addr).map(|c| c.id).collect();
+            gone.iter().for_each(|id| r.remove(id));
+        }
+        let mut d = self.dir.lock().unwrap();
+        d.nodes.remove(&addr);
+        d.bury(addr);
+    }
+
+    /// Ein Node hat uns geantwortet: Er lebt, unter dieser Id. Kennen wir ihn noch nicht, muss er erst zeigen, dass er auch
+    /// Fremden antwortet.
     pub(super) fn alive(&self, id: NodeId, addr: SocketAddrV4) {
+        if self.stranger.is_some() {
+            let listed = self.dir.lock().unwrap().nodes.contains_key(&addr);
+            if !listed && !self.routing.lock().unwrap().knows(&id, &addr) {
+                return self.note_contact(id, addr);
+            }
+        }
+        self.admit(id, addr);
+    }
+
+    /// Nimmt einen Node in Liste und Routing-Tabelle auf oder frischt ihn dort auf.
+    pub(super) fn admit(&self, id: NodeId, addr: SocketAddrV4) {
         self.strikes.lock().unwrap().remove(&id);
         self.routing.lock().unwrap().add(Contact { id, addr });
         if id == self.cfg.node_id {
@@ -178,10 +288,7 @@ impl Inner {
             });
             if gone {
                 d.nodes.remove(&c.addr);
-                d.dead.retain(|_, t| t.elapsed() < DEAD_FOR);
-                if d.dead.len() < 4 * MAX_NODES {
-                    d.dead.insert(c.addr, Instant::now());
-                }
+                d.bury(c.addr);
             }
         }
         self.strike(&c.id);
@@ -252,13 +359,18 @@ impl Inner {
     /// Trägt `key` bei allen gleichzeitig ein. Wer schweigt, bekommt den Eintrag noch einmal, sonst kostet jedes verlorene
     /// Paket die volle Wartezeit. Zurück: wie viele bestätigt haben und die erste Fehlermeldung.
     pub(super) fn store_all(&self, to: &[(SocketAddrV4, Vec<u8>)], key: NodeId, port: u16) -> (usize, String) {
-        let mut many = Many::new(self);
+        // Das Original merkt sich je Kennung nur einen Port: Ein Eintrag mit anderem Port (iroh) braucht eine eigene, sonst
+        // stünde er danach in allen unseren Einträgen.
+        let by = if port == self.cfg.peer_port { self.sender() } else { self.fresh(crate::id::random_id()) };
+        let publisher = by.as_ref().map_or(self.cfg.node_id, |s| s.id);
+        let entry = |t: &Vec<u8>| Method::Store { key, token: t.clone(), port, publisher, age: 0 };
+        let mut many = Many::by(self, by);
         let mut done = vec![false; to.len()];
         let (mut ok, mut err, mut again) = (0, String::new(), 0u32);
         let start = Instant::now();
         let end = start + self.slow_timeout();
         for (i, (a, t)) in to.iter().enumerate() {
-            many.send(i, *a, self.store_method(key, t.clone(), port));
+            many.send(i, *a, entry(t));
         }
         while done.contains(&false) && self.running.load(Ordering::Relaxed) {
             let now = Instant::now();
@@ -272,7 +384,7 @@ impl Inner {
             if again < 2 && now >= next {
                 again += 1;
                 for (i, (a, t)) in to.iter().enumerate().filter(|(i, _)| !done[*i]) {
-                    many.send(i, *a, self.store_method(key, t.clone(), port));
+                    many.send(i, *a, entry(t));
                 }
                 continue;
             }

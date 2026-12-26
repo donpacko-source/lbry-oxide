@@ -53,21 +53,19 @@ pub fn count_established(text: &str) -> u64 {
 /// Platte des Datenordners: (gesamt, belegt, frei) in Bytes. Unter Linux/Android per `df`.
 #[cfg(not(windows))]
 pub fn df_run() -> Option<(u64, u64, u64)> {
-    std::process::Command::new("df").args(["-kP", df_target()]).output().ok().and_then(|o| parse_df(&String::from_utf8_lossy(&o.stdout)))
+    crate::prog::command("df").args(["-kP", df_target()]).output().ok().and_then(|o| parse_df(&String::from_utf8_lossy(&o.stdout)))
 }
 
 /// Unter Windows gibt es kein `df`: PowerShell fragt die Platte des Arbeitsordners ab (ohne Konsolenfenster).
 #[cfg(windows)]
 pub fn df_run() -> Option<(u64, u64, u64)> {
-    use std::os::windows::process::CommandExt;
-    let o = std::process::Command::new("powershell")
+    let o = crate::prog::command("powershell")
         .args([
             "-NoProfile",
             "-NonInteractive",
             "-Command",
             "$d=[System.IO.DriveInfo]::new((Get-Location).Path); \"$($d.TotalSize) $($d.AvailableFreeSpace)\"",
         ])
-        .creation_flags(0x0800_0000)
         .output()
         .ok()?;
     let t = String::from_utf8_lossy(&o.stdout).to_string();
@@ -255,7 +253,6 @@ pub fn parse_win(t: &str) -> Option<[u64; 7]> {
 
 #[cfg(windows)]
 fn sample() -> Sample {
-    use std::os::windows::process::CommandExt;
     static C: Mutex<Option<(Instant, Option<[u64; 7]>, Option<(Instant, u64)>, f64)>> = Mutex::new(None);
     let mut g = C.lock().unwrap_or_else(|e| e.into_inner());
     let fresh = matches!(*g, Some((t, _, _, _)) if t.elapsed() < Duration::from_secs(5));
@@ -264,7 +261,7 @@ fn sample() -> Sample {
             "$p=Get-Process -Id {pid}; $o=Get-CimInstance Win32_OperatingSystem; $c=@(Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue).Count; \"$([int64]$p.WorkingSet64) $($p.Threads.Count) $([int64]($p.TotalProcessorTime.TotalSeconds*100)) $([int64]((Get-Date)-$p.StartTime).TotalSeconds) $([int64]$o.TotalVisibleMemorySize) $([int64]$o.FreePhysicalMemory) $c\"",
             pid = std::process::id()
         );
-        let out = std::process::Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &cmd]).creation_flags(0x0800_0000).output().ok();
+        let out = crate::prog::command("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &cmd]).output().ok();
         let v = out.and_then(|o| parse_win(&String::from_utf8_lossy(&o.stdout)));
         let (prev, mut cpu) = match &*g {
             Some((_, _, p, c)) => (*p, *c),

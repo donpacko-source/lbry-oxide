@@ -1,3 +1,4 @@
+mod prog;
 mod thr;
 #[path = "blobs/blobindex.rs"]
 mod blobindex;
@@ -243,6 +244,7 @@ pub fn run_embedded(data_dir: &str, blob_port: u16, ui_port: u16) {
 /// Die App wird geschlossen: Begleitprogramme sauber beenden.
 pub fn on_exit() {
     lbcd::on_exit();
+    kdf::on_exit();
 }
 
 /// Erster Start auf dem Handy: ruhige Voreinstellungen (keine Portfreigabe am Router, nicht im DHT eingetragen; siehe auch `limits::phone`).

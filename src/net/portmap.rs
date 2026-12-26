@@ -118,8 +118,9 @@ pub fn start(port: u16) {
                 s.v6 = "aus".into();
             });
         }
-        let t0 = Instant::now();
-        while t0.elapsed() < RENEW && !DIRTY.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        // Eine neue Internet-Adresse heißt oft: Der Router hat neu gestartet und die Freigaben vergessen.
+        let (t0, moves) = (Instant::now(), crate::dht::moves());
+        while t0.elapsed() < RENEW && moves == crate::dht::moves() && !DIRTY.swap(false, std::sync::atomic::Ordering::Relaxed) {
             std::thread::sleep(Duration::from_secs(5));
         }
     });
@@ -471,7 +472,7 @@ fn upnp_v6(g: &Gw, port: u16, proto: &str, primary: bool) {
 fn default_gateway() -> Option<String> {
     #[cfg(windows)]
     {
-        let o = std::process::Command::new("route").args(["print", "-4", "0.0.0.0"]).output().ok()?;
+        let o = crate::prog::command("route").args(["print", "-4", "0.0.0.0"]).output().ok()?;
         let t = String::from_utf8_lossy(&o.stdout).to_string();
         for l in t.lines() {
             let f: Vec<&str> = l.split_whitespace().collect();

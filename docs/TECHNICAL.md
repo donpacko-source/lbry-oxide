@@ -3,7 +3,7 @@
 For everyone who wants to understand the node, talk to it or build on it. How to use it is described in [HANDBOOK.md](HANDBOOK.md). Deutsche
 Fassung: [TECHNIK.md](TECHNIK.md).
 
-As of version 0.7.5, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
+As of version 0.7.6, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
 nodes. What has been measured and what has not is in section 11.
 
 ## Contents
@@ -161,7 +161,7 @@ after 30 s (`blob_download_timeout` in the LBRY SDK), which is why the upper lim
 ### 2.6 Flow: an LBRY app fetches a blob through the bridge
 
 1. The seeder connects with the bridge's ID and sends `HELLO vid1`, then `VID <sd> <head>` for each video (to older bridges `HAVE <blob hashes>`; every 30 seconds it compares its `blobs/`
-   folder and reports only what is new, what is gone with `GONE`).
+   folder and reports only what is new, what is gone with `GONE`). It reports a finished download at once.
 2. The bridge adds the hashes to its announcement in the LBRY DHT (`announceable()`), with its own IP.
 3. An LBRY app looks up the hash in the DHT, finds the bridge IP and asks it over the TCP blob protocol.
 4. The bridge sends `GET <blob hash>` to a matching seeder, checks the answer and passes the blob on.
@@ -324,9 +324,20 @@ damage appears in a short time, the check stops, because that points to a dying 
 
 ## 5. Announcing and searching in the DHT
 
-- **What is announced:** the SD blob and the first blob of every complete video, renewed every 12 hours. Entries expire after 24.
+- **What is announced:** the SD blob and the first blob of every complete video, renewed every 6 hours. Entries expire after 24.
+- **Only nodes that anyone can get through to:** a node behind a router only answers those it has just written to itself. It may search and download, but nobody
+  would find an entry stored there. So a second address that nobody else knows pings every new contact. Whoever does not answer it goes neither into the contacts
+  nor into the list.
+- **Sender of the entries:** entries go out from a UDP port that never answers and changes every 4 minutes. The node ID and TCP port in them stay the node's own.
+  Reason: the lbry-sdk no longer shows the entries of an address to anyone once it has answered at some point and a single later answer is missing, until it
+  restarts. An address that has never answered is only hidden for 12 minutes per hour. `LBRY_DHT_EXTRA=0` switches off this point and the one before.
 - **In bulk:** if at least 500 entries are waiting, the node works out the 8 closest nodes for each entry itself and stores it there directly, with at most
   8 requests per second and node. A cross-check decides whether it stays that way or continues one by one.
+- **Self-check:** every 5 minutes a short-lived second DHT identity looks for one of the node's own videos. The page shows how many of 8 nodes name it on average
+  over the last hour. If none does, the node stores it again at once.
+- **New internet address:** many home connections regularly get a different IP. The node notices without asking any service: the token other nodes hand out
+  for entries is only valid for the IP of whoever asked. Every 2 minutes it compares the token at 10 nodes. If nearly all of them have a different one at the
+  same time, it renews the port on the router and enters everything again at once, even if the change happened while it was switched off.
 - **Direct search:** the node keeps a list of all reachable DHT nodes (`dht_nodes.txt`), renewed every 6 hours, on a phone at most once a day. With it, it asks
   the closest nodes for a video all at once. Without the list it searches the usual way.
 - **Own meeting points** in the same DHT, each a fixed key: `SHA-384("lbry-node-bridge-v1")` for bridges, `SHA-384("lbry-node-reflector-v1")` for reflectors,
@@ -440,7 +451,7 @@ Plain text, UTF-8, at most 64 KiB, one `key=value` per line after a first line `
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.5
+ver=lbry-oxide-0.7.6
 at=1796375100
 up=86400
 streams=300
@@ -453,7 +464,7 @@ cover=<8192 hex characters>
 
 | Key | Meaning |
 |---|---|
-| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.5`. Use your own client name so mixed networks can be told apart |
+| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.6`. Use your own client name so mixed networks can be told apart |
 | `at` | Time of the measurement, seconds since 1970 |
 | `up` | Uptime in seconds |
 | `streams` | Streams known (complete or not) |
@@ -699,6 +710,7 @@ All figures are measured unless stated otherwise. They come from single set-ups,
 | Passing through 100.7 MB (49 blobs), November | PC on Wi-Fi 21 s (37.6 Mbit/s), phone on mobile data 94 s (8.6 Mbit/s) |
 | Phone to bridge, 20 MB | 20.93 MB directly over IPv6, nothing over a relay |
 | Announcing in bulk, 22 December | 5,016 of 5,016 entries at 155 nodes in 96 s, 10 of 10 samples found from outside. One by one: 965 entries in 49 minutes |
+| Nodes that show our entries, one server on 26 December | before 79 of 218, with 0.7.6 121 of 138 (10 do not show them, 7 do not answer) |
 
 The limit on the phone's path was the phone's upload, not iroh and not the bridge.
 
@@ -753,6 +765,7 @@ The whole video takes the same time or up to 10 % longer. When an old daemon ser
 - Home seeding with real disks, many terabytes on exFAT or FAT32.
 - The new serving figures on Windows and between unrelated nodes on the internet.
 - Spare wallet servers: checked with stand-in hubs, not with a real outage.
+- Whether being easier to find since 0.7.6 lasts for days. So far only the first afternoon has been measured.
 
 ## 12. Checked against the LBRY daemon
 
@@ -760,7 +773,7 @@ Before the release, the public history of the LBRY SDK (`lbrynet`) was read for 
 1,806 issues and the neighbouring projects (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android, lbcd). This is a review, not a benchmark. These gaps were found
 in our node:
 
-| Gap | Old problem | State in 0.7.5 |
+| Gap | Old problem | State in 0.7.6 |
 |---|---|---|
 | A client that does not read blocks a session forever | #950 | fixed: 30 s without progress end it |
 | A trickling peer holds a downloader | #2070, #701 | fixed: at least 64 KB per 20 s, at most 5 minutes per blob |

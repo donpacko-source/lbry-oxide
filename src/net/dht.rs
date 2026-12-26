@@ -4,7 +4,8 @@
 //! Dateien (bewusst NICHT `peers.txt`, die gehört dem TCP-Teil in network.rs):
 //!   dht_seeds.txt    Seed-Liste, eine Adresse pro Zeile (optional)
 //!   dht_peers.txt    Cache der zuletzt bekannten DHT-Kontakte (automatisch)
-//!   dht_nodes.txt    Liste aller Nodes im Netz für die direkte Suche (automatisch)
+//!   dht_nodes.txt    Liste aller Nodes im Netz, die auch Fremden antworten, für die direkte Suche (automatisch)
+//!   dht_announced.txt  wann welcher Blob zuletzt angekündigt wurde (automatisch)
 //!   dht_node_id.txt  stabile Node-ID (automatisch)
 //!
 //! Umgebungsvariablen:
@@ -15,6 +16,7 @@
 //!   LBRY_DHT_ANNOUNCE_ALL  1 = jeden Blob ankündigen, Standard: nur SD-Blobs und ihr erster Daten-Blob
 //!   LBRY_DHT_INTS      1 = Root-Keys als Integer senden (ältere Daemons)
 //!   LBRY_DHT_TIMEOUT_MS  Zeitlimit pro DHT-Anfrage in Millisekunden, Standard 5000
+//!   LBRY_DHT_EXTRA     0 = ohne fremde Prüfadresse und Einmal-Absender (nur zum Vergleichen)
 
 use lbry_dht::bootstrap::{load_or_create_node_id, load_seeds, parse_seeds};
 use lbry_dht::id::from_hex;
@@ -33,6 +35,13 @@ static WAKE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 /// statt auf den nächsten 30-Sekunden-Takt zu warten.
 pub fn wake() {
     WAKE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Zählt, wie oft unsere Internet-Adresse eine andere geworden ist. Wer sie irgendwo eingetragen hat, trägt sie dann neu ein.
+static MOVES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn moves() -> u32 {
+    MOVES.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Einmal alles gesammelt ankündigen, auch unter der Schwelle (`POST /api/dht/sammeltest`), mit Gegenprobe von außen.
@@ -60,12 +69,17 @@ fn seeds_or_default() -> Vec<std::net::SocketAddrV4> {
 const PEERS_FILE: &str = "dht_peers.txt";
 const LIST_FILE: &str = "dht_nodes.txt";
 const ID_FILE: &str = "dht_node_id.txt";
+/// Erste Zeile der Node-Liste und des Merkzettels der Ankündigungen. Fehlt sie, stammt die Datei von einer Fassung, die auch
+/// Nodes hinter Routern aufnahm und alles über den eigenen Port eintrug: Dann entsteht beides neu.
+const MARK: &str = "# v2: nur Nodes, die auch Fremden antworten";
 
 /// Takt der Hauptschleife und Wiederholungsintervall pro Blob. Beides sind Annahmen,
 /// nicht aus lbrynet übernommen (dort nicht verifiziert). Per Umgebung änderbar:
-///   LBRY_DHT_REANNOUNCE_SECS (Standard 43200 = 12 Stunden, wie im lbry-sdk: halbe Haltbarkeit der Einträge), LBRY_DHT_PARALLEL (Standard 16)
+///   LBRY_DHT_REANNOUNCE_SECS (Standard 21600 = 6 Stunden), LBRY_DHT_PARALLEL (Standard 16)
+/// Einträge halten 24 Stunden, das lbry-sdk erneuert nach 12. In dieser Zeit verschwindet aber ein großer Teil der Nodes und
+/// neue kommen dazu, bei denen noch nichts steht (gemessen am 26.12.2026: 17 von 117 in drei Stunden).
 const TICK: Duration = Duration::from_secs(30);
-const DEFAULT_REANNOUNCE_SECS: u64 = 43_200;
+const DEFAULT_REANNOUNCE_SECS: u64 = 21_600;
 const DEFAULT_PARALLEL: usize = 16;
 const MANY_HASHES: usize = 10_000;
 /// Warten so viele Hashes, wird gesammelt angekündigt statt einzeln.
@@ -191,6 +205,7 @@ fn run(tcp_arg: Option<u16>) {
     if std::env::var("LBRY_DHT_INTS").as_deref() == Ok("1") {
         cfg.key_style = KeyStyle::Int;
     }
+    cfg.extra_sockets = std::env::var("LBRY_DHT_EXTRA").as_deref() != Ok("0");
     let node = match DhtNode::start(cfg) {
         Ok(n) => n,
         Err(e) => {
@@ -234,11 +249,13 @@ fn run(tcp_arg: Option<u16>) {
     let announce_all = std::env::var("LBRY_DHT_ANNOUNCE_ALL").as_deref() == Ok("1");
     let mut kinds: Kinds = Kinds::default();
     let mut last: HashMap<[u8; 48], Instant> = HashMap::new();
-    load_announced(&mut last, reannounce);
+    let mut witnesses = Witnesses::default();
+    load_announced(&mut last, reannounce, &mut witnesses);
     let mut last_save = Instant::now();
     let mut bulk = Bulk::default();
     let mut last_reach: Option<Instant> = None;
-    let mut reach_round = 0usize;
+    let mut reach_round = rand::random::<u16>() as usize;
+    let mut looks = Looks::default();
     loop {
         if node.routing_len() == 0 {
             node.bootstrap_persistent(&seeds, Some(Path::new(PEERS_FILE)));
@@ -264,6 +281,12 @@ fn run(tcp_arg: Option<u16>) {
             }
         } else if announce && crate::settings::node_on() {
             keep_list(node);
+            if witnesses.due() && witnesses.moved(node) {
+                MOVES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                last.clear();
+                (bulk, looks) = (Bulk::default(), Looks::default());
+                last_reach = Some(Instant::now());
+            }
             backlog = announce_tick(node, &mut last, &mut kinds, announce_all, reannounce, parallel, &mut bulk);
         }
         // Der Erreichbarkeitstest läuft nach der ersten Ankündigung, nicht erst, wenn kein Rückstand mehr da ist
@@ -271,14 +294,14 @@ fn run(tcp_arg: Option<u16>) {
         if announce && !via_bridge && crate::settings::node_on() && !last.is_empty() {
             let due = reach_due(last_reach.map(|t| t.elapsed()));
             if due {
-                reach_check(node, tcp_port, reach_round);
+                reach_check(node, reach_round, &mut looks);
                 reach_round += 1;
                 last_reach = Some(Instant::now());
             }
         }
         if last_save.elapsed() > Duration::from_secs(if last.len() > MANY_HASHES { 1800 } else { 300 }) {
             let _ = node.save_peers(Path::new(PEERS_FILE));
-            save_announced(&last, reannounce);
+            save_announced(&last, reannounce, &witnesses);
             last_save = Instant::now();
         }
         let secs = if backlog { 1 } else { TICK.as_secs() };
@@ -300,9 +323,9 @@ const ANNOUNCED_FILE: &str = "dht_announced.txt";
 
 /// Merkt sich, wann welcher Blob zuletzt angekündigt wurde, damit ein Neustart (Update)
 /// nicht alles von vorn ankündigt. Nur Einträge, die noch jünger als das Intervall sind.
-fn save_announced(last: &HashMap<[u8; 48], Instant>, reannounce: Duration) {
+fn save_announced(last: &HashMap<[u8; 48], Instant>, reannounce: Duration, witnesses: &Witnesses) {
     let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let mut out = String::new();
+    let mut out = format!("{MARK}\n{}", witnesses.lines());
     for (h, t) in last {
         let age = t.elapsed();
         if age < reannounce {
@@ -315,8 +338,13 @@ fn save_announced(last: &HashMap<[u8; 48], Instant>, reannounce: Duration) {
     }
 }
 
-fn load_announced(last: &mut HashMap<[u8; 48], Instant>, reannounce: Duration) {
+fn load_announced(last: &mut HashMap<[u8; 48], Instant>, reannounce: Duration, witnesses: &mut Witnesses) {
     let Ok(text) = std::fs::read_to_string(ANNOUNCED_FILE) else { return };
+    if !text.starts_with(MARK) {
+        println!("dht: Ankündigungen aus der letzten Sitzung kamen noch vom eigenen Port, alles wird neu eingetragen");
+        return;
+    }
+    *witnesses = Witnesses::read(&text);
     let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let mut n = 0usize;
     for line in text.lines() {
@@ -698,12 +726,7 @@ fn bulk_test_run(node: &DhtNode, all: &[[u8; 48]], last: &mut HashMap<[u8; 48], 
     for h in &good {
         last.insert(*h, ts);
     }
-    let ip = std::env::var("LBRY_PUBLIC_IP").ok().and_then(|v| v.trim().parse().ok()).or_else(detect_public_ip);
-    let Some(ip) = ip else {
-        println!("dht: Sammeltest: {} von {} bestätigt, eigene IP unbekannt, keine Gegenprobe", good.len(), done.len());
-        return;
-    };
-    let seen: Vec<(usize, usize)> = good.iter().take(10).filter_map(|h| outside_probe(*h, ip)).map(|p| (p.by_ip, p.asked)).collect();
+    let seen: Vec<(usize, usize)> = good.iter().take(10).filter_map(|h| outside_probe(node, *h)).map(|p| (p.seen, p.asked)).collect();
     println!(
         "dht: Sammeltest: {} von {} bestätigt, von außen sichtbar {} von {} geprüften, eingetragen bei {} von {} befragten Nodes",
         good.len(),
@@ -759,7 +782,7 @@ fn offline(node: &DhtNode) -> bool {
 fn load_list(node: &DhtNode) -> bool {
     let p = Path::new(LIST_FILE);
     let age = std::fs::metadata(p).and_then(|m| m.modified()).ok().map(|t| t.elapsed().unwrap_or_default());
-    match age {
+    match age.filter(|_| std::fs::read_to_string(p).is_ok_and(|t| t.starts_with(MARK))) {
         Some(a) if a < Duration::from_secs(14 * 86_400) => node.set_directory(lbry_dht::bootstrap::load_contacts(p), a),
         _ => return false,
     }
@@ -772,7 +795,7 @@ pub fn living() -> Vec<Ipv4Addr> {
 }
 
 fn save_list(node: &DhtNode) {
-    if let Err(e) = lbry_dht::bootstrap::save_contacts(Path::new(LIST_FILE), &node.directory()) {
+    if let Err(e) = lbry_dht::bootstrap::save_contacts(Path::new(LIST_FILE), MARK, &node.directory()) {
         log::warn!("DHT: Liste der Nodes nicht gespeichert: {e}");
     }
 }
@@ -821,7 +844,7 @@ fn detect_public_ip() -> Option<std::net::Ipv4Addr> {
 }
 
 /// Zweite, kurzlebige DHT-Identität (zufällige Node-ID, freier UDP-Port) für den Blick "von außen".
-fn outside_probe(h: [u8; 48], ip: std::net::Ipv4Addr) -> Option<lbry_dht::node::Probe> {
+fn outside_probe(node: &DhtNode, h: [u8; 48]) -> Option<lbry_dht::node::Probe> {
     let mut cfg = Config::new(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0));
     if std::env::var("LBRY_DHT_INTS").as_deref() == Ok("1") {
         cfg.key_style = KeyStyle::Int;
@@ -830,9 +853,10 @@ fn outside_probe(h: [u8; 48], ip: std::net::Ipv4Addr) -> Option<lbry_dht::node::
         cfg.rpc_timeout = Duration::from_millis(ms as u64);
     }
     let probe = DhtNode::start(cfg).ok()?;
-    if let Some(n) = NODE.get().filter(|n| n.listed()) {
-        probe.set_directory(n.directory(), Duration::ZERO);
-        let p = probe.announce_probe(h, ip);
+    let look = || probe.announce_probe(h, &node.node_id(), own_public_ip());
+    if node.listed() {
+        probe.set_directory(node.directory(), Duration::ZERO);
+        let p = look();
         if p.asked > 0 {
             return Some(p);
         }
@@ -844,12 +868,161 @@ fn outside_probe(h: [u8; 48], ip: std::net::Ipv4Addr) -> Option<lbry_dht::node::
     if probe.bootstrap(&seeds) == 0 {
         return None;
     }
-    Some(probe.announce_probe(h, ip))
+    Some(look())
 }
 
-/// Selbsttest: sucht einen eigenen SD-Hash im DHT und prüft, ob unser TCP-Port unter den Peers auftaucht.
-/// `round` wählt reihum einen anderen SD-Blob. Das Ergebnis geht an die UI (stats::reach_set).
-fn reach_check(node: &DhtNode, tcp_port: u16, round: usize) {
+/// Merkt, wenn unsere Internet-Adresse eine andere geworden ist (zu Hause oft jede Nacht), ohne irgendwo danach zu fragen: Das
+/// Token, das ein Node für Einträge ausgibt, gilt nur für die IP des Fragenden. Im lbry-sdk bleibt es gleich, bis der andere Node
+/// neu startet. Ist es bei fast allen zugleich ein anderes, sind wir umgezogen.
+#[derive(Default)]
+struct Witnesses {
+    seen: HashMap<SocketAddrV4, Witness>,
+    at: Option<Instant>,
+    /// Pause bis zur nächsten Runde.
+    rest: Duration,
+}
+
+#[derive(Debug, PartialEq)]
+struct Witness {
+    token: Vec<u8>,
+    /// Seit wann es dasselbe ist. `None`: lange genug, der Node zählt.
+    since: Option<Instant>,
+    /// Runden in Folge ohne Antwort.
+    missed: u8,
+}
+
+impl Witnesses {
+    const EVERY: Duration = Duration::from_secs(120);
+    /// LBRY Oxide erneuert sein Token alle fünf Minuten. Wer es länger behält, taugt als Zeuge.
+    const PROOF: Duration = Duration::from_secs(360);
+    const WANT: usize = 10;
+
+    fn due(&self) -> bool {
+        self.at.map_or(true, |t| t.elapsed() > self.rest)
+    }
+
+    fn moved(&mut self, node: &DhtNode) -> bool {
+        use rand::seq::SliceRandom;
+        let mut asked: Vec<SocketAddrV4> = self.seen.keys().copied().collect();
+        let mut more: Vec<SocketAddrV4> = node.directory().iter().map(|c| c.addr).filter(|a| !self.seen.contains_key(a)).collect();
+        more.shuffle(&mut rand::rng());
+        asked.extend(more.into_iter().take(Self::WANT.saturating_sub(asked.len())));
+        if asked.is_empty() {
+            return false; // die Liste der Nodes entsteht gerade erst
+        }
+        let now = Instant::now();
+        self.at = Some(now);
+        let moved = self.judge(node.tokens(&asked), now);
+        self.pause(moved);
+        moved
+    }
+
+    /// Manche Anbieter wechseln die Adresse ständig. Dann wird nicht jedes Mal gleich wieder alles neu eingetragen.
+    fn pause(&mut self, moved: bool) {
+        self.rest = if moved {
+            (self.rest * 2).clamp(Duration::from_secs(600), Duration::from_secs(21_600))
+        } else {
+            (self.rest * 3 / 4).max(Self::EVERY)
+        };
+    }
+
+    /// Wertet die Antworten einer Runde aus.
+    fn judge(&mut self, got: Vec<(SocketAddrV4, Vec<u8>)>, now: Instant) -> bool {
+        if got.is_empty() {
+            return false; // gerade kein Netz
+        }
+        let mut got: HashMap<SocketAddrV4, Vec<u8>> = got.into_iter().collect();
+        let (mut same, mut other) = (0, Vec::new());
+        self.seen.retain(|a, w| match got.remove(a) {
+            Some(t) if t == w.token => {
+                same += 1;
+                w.missed = 0;
+                w.since = w.since.filter(|s| now.duration_since(*s) < Self::PROOF);
+                true
+            }
+            Some(t) if w.since.is_none() => {
+                other.push(*a);
+                *w = Witness { token: t, since: None, missed: 0 };
+                true
+            }
+            Some(_) => false,
+            None => {
+                w.missed += 1;
+                w.missed < 3
+            }
+        });
+        let moved = other.len() >= 3 && other.len() >= 4 * same;
+        if moved {
+            println!("dht: neue Internet-Adresse (bemerkt an {} Nodes), alles wird neu eingetragen", other.len());
+        } else {
+            // einzelne Nodes haben neu gestartet und müssen sich erst wieder bewähren
+            for a in &other {
+                self.seen.get_mut(a).unwrap().since = Some(now);
+            }
+        }
+        self.seen.extend(got.into_iter().map(|(a, token)| (a, Witness { token, since: Some(now), missed: 0 })));
+        moved
+    }
+
+    /// Zeilen für `dht_announced.txt`: So fällt auch ein Wechsel auf, während der Node aus war.
+    fn lines(&self) -> String {
+        let hex = |t: &[u8]| t.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        self.seen.iter().filter(|(_, w)| w.since.is_none()).map(|(a, w)| format!("# zeuge {a} {}\n", hex(&w.token))).collect()
+    }
+
+    fn read(text: &str) -> Witnesses {
+        let bytes = |h: &str| (0..h.len() / 2).map(|i| u8::from_str_radix(h.get(2 * i..2 * i + 2)?, 16).ok()).collect::<Option<Vec<u8>>>();
+        let line = |l: &str| {
+            let (a, t) = l.strip_prefix("# zeuge ")?.split_once(' ')?;
+            Some((a.parse().ok()?, Witness { token: bytes(t.trim())?, since: None, missed: 0 }))
+        };
+        Witnesses { seen: text.lines().filter_map(line).take(Self::WANT).collect(), ..Default::default() }
+    }
+}
+
+/// Die letzten Blicke von außen: je Prüfung ein Video, bei wie vielen der befragten Nodes es stand.
+#[derive(Default)]
+struct Looks(std::collections::VecDeque<(usize, usize)>);
+
+impl Looks {
+    /// Eine Stunde.
+    const KEEP: usize = 12;
+    /// So viele Prüfungen in Folge ohne Treffer, bevor die Anzeige warnt. Eine einzelne sagt wenig: Von acht Nodes ist immer
+    /// einmal einer weg, und danach wird das Video gleich neu eingetragen.
+    const WARN: usize = 3;
+
+    fn add(&mut self, hit: usize, asked: usize) {
+        self.0.push_back((hit, asked));
+        while self.0.len() > Self::KEEP {
+            self.0.pop_front();
+        }
+    }
+
+    /// Zustand und Text für die Oberfläche.
+    fn verdict(&self) -> (&'static str, String) {
+        let missed = self.0.iter().rev().take_while(|l| l.0 == 0).count();
+        if missed >= Self::WARN {
+            return ("fehlt", format!("Bei den letzten {missed} Prüfungen hat dich kein anderer Node gezeigt"));
+        }
+        if missed == self.0.len() {
+            return ("prueft", "Noch zeigt dich kein anderer Node, in 5 Minuten schaut dein Node wieder nach".into());
+        }
+        let (hit, asked) = self.0.iter().fold((0, 0), |a, l| (a.0 + l.0, a.1 + l.1));
+        let of8 = 8.0 * hit as f64 / asked.max(1) as f64;
+        ("ok", format!("Im Schnitt zeigen dich {} von 8 Nodes", format!("{of8:.1}").replace('.', ",")))
+    }
+}
+
+/// Das wievielte von `n` sortierten Videos in dieser Runde an die Reihe kommt. Nachbarn in der Liste liegen bei denselben Nodes,
+/// der Goldene Schnitt springt gleichmäßig durch das ganze Netz.
+fn spread(round: usize, n: usize) -> usize {
+    ((round as f64 * 0.618_033_988_749_895).fract() * n as f64) as usize
+}
+
+/// Selbsttest: sucht ein eigenes Video im DHT, so wie ein Fremder es täte: mit einer kurzlebigen zweiten Identität (andere
+/// Node-ID, anderer UDP-Port), denn das lbry-sdk verschweigt dem Fragenden den eigenen Eintrag. `round` wählt jedes Mal ein
+/// anderes Video. Das Ergebnis geht an die UI (stats::reach_set).
+fn reach_check(node: &DhtNode, round: usize, looks: &mut Looks) {
     let noann = crate::subs_run::no_announce();
     let mut sds: Vec<[u8; 48]> = local_blob_hashes()
         .into_iter()
@@ -861,66 +1034,40 @@ fn reach_check(node: &DhtNode, tcp_port: u16, round: usize) {
         return;
     }
     sds.sort();
-    let h = sds[round % sds.len()];
-    // Entscheidend ist, ob unsere IP bei den 10 dem Hash nächsten Knoten steht
-    // (dort sucht ein Client zuerst). Alle Nodes nutzen Port 4444, daher zählt nur
-    // ein Eintrag mit unserer eigenen öffentlichen IP (LBRY_PUBLIC_IP).
-    let own_ip = std::env::var("LBRY_PUBLIC_IP")
-        .ok()
-        .and_then(|v| v.trim().parse::<std::net::Ipv4Addr>().ok())
-        .or_else(detect_public_ip);
-    let Some(ip) = own_ip else {
-        let found = node.find_all(h);
-        let mine: Vec<String> = found
-            .iter()
-            .filter(|p| p.tcp_port == tcp_port)
-            .map(|p| format!("{}:{}", p.ip, p.tcp_port))
-            .collect();
-        if mine.is_empty() {
-            crate::stats::reach_set("fehlt", &format!("{} Peers gefunden, keiner mit Port {} (LBRY_PUBLIC_IP setzen)", found.len(), tcp_port));
-        } else {
-            crate::stats::reach_set("ok", &format!("Peer mit Port {} gefunden (eigene IP unbekannt, LBRY_PUBLIC_IP setzen)", tcp_port));
-        }
+    let h = sds[spread(round, sds.len())];
+    let hex8: String = h[..4].iter().map(|b| format!("{b:02x}")).collect();
+    let Some(o) = outside_probe(node, h).filter(|o| o.asked > 0) else {
+        println!("dht: Erreichbarkeit {hex8}…: kein Node hat geantwortet, die Prüfung zählt nicht");
         return;
     };
-    let pr = node.announce_probe(h, ip);
-    let (hits, asked) = (pr.by_ip, pr.asked);
-    // lbry-sdk-Knoten verbergen dem Fragesteller seinen EIGENEN Eintrag (gleiche Adresse+Port+ID).
-    // Unsere Eigenprobe kann sich also nie selbst sehen. Deshalb fragt eine kurzlebige zweite
-    // DHT-Identität (andere Node-ID, anderer UDP-Port) von außen nach.
-    if let Some(o) = outside_probe(h, ip) {
-        if o.by_ip > 0 {
-            crate::stats::reach_set("ok", &format!("von außen sichtbar: eingetragen bei {} von {} nächsten Knoten", o.by_ip, o.asked));
-            println!("dht: Erreichbarkeit {}…: von außen sichtbar bei {}/{} Knoten ({} Einträge gesehen)", h[..4].iter().map(|b| format!("{:02x}", b)).collect::<String>(), o.by_ip, o.asked, o.total);
-            return;
+    looks.add(o.seen, o.asked);
+    match own_public_ip() {
+        Some(ip) if o.seen == 0 && !o.other_ips.is_empty() => {
+            let ips: Vec<String> = o.other_ips.iter().map(|i| i.to_string()).collect();
+            crate::stats::reach_set("fehlt", &format!("wir stehen unter anderer IP {} (erkannt: {ip}); LBRY_PUBLIC_IP korrekt setzen", ips.join(",")));
+        }
+        _ => {
+            let (state, text) = looks.verdict();
+            crate::stats::reach_set(state, &text);
         }
     }
-    let hex8: String = h[..4].iter().map(|b| format!("{:02x}", b)).collect();
-    if hits > 0 {
-        crate::stats::reach_set("ok", &format!("eingetragen bei {} von {} nächsten Knoten", hits, asked));
+    if o.seen > 0 {
+        println!("dht: Erreichbarkeit {hex8}…: von außen sichtbar bei {}/{} Knoten ({} Einträge gesehen)", o.seen, o.asked, o.total);
         return;
     }
-    // Diagnose: ankündigen und das Ergebnis der Store-Aufrufe festhalten
+    // Nirgends zu sehen: neu eintragen und noch einmal von außen nachsehen
     let rep = node.announce_verbose(h);
-    let pr2 = node.announce_probe(h, ip);
+    let after = outside_probe(node, h).unwrap_or_default();
     println!(
-        "dht: Erreichbarkeit {hex8}…: eigene IP {ip}, vorher {}/{} Treffer ({} Einträge gesehen), Neuankündigung: {} nächste, {} mit Token, {} ohne Token, {} gespeichert{}; danach {}/{} Treffer, unter Node-ID {} Treffer, andere IPs {:?}",
-        pr.by_ip, pr.asked, pr.total, rep.closest, rep.with_token, rep.no_token, rep.stored,
+        "dht: Erreichbarkeit {hex8}…: von außen nirgends sichtbar ({} Nodes gefragt, {} Einträge gesehen), neu eingetragen bei {} von {}{}, danach zu sehen bei {} von {}",
+        o.asked,
+        o.total,
+        rep.stored,
+        rep.closest,
         if rep.first_err.is_empty() { String::new() } else { format!(" (Fehler: {})", rep.first_err) },
-        pr2.by_ip, pr2.asked, pr2.by_node, pr2.other_ips
+        after.seen,
+        after.asked
     );
-    if pr2.by_ip > 0 {
-        crate::stats::reach_set("ok", &format!("eingetragen bei {} von {} nächsten Knoten", pr2.by_ip, pr2.asked));
-    } else if pr2.asked == 0 {
-        crate::stats::reach_set("fehlt", "keine Knoten erreichbar");
-    } else if !pr2.other_ips.is_empty() {
-        let o: Vec<String> = pr2.other_ips.iter().map(|i| i.to_string()).collect();
-        crate::stats::reach_set("fehlt", &format!("wir stehen unter anderer IP {} (erkannt: {}); LBRY_PUBLIC_IP korrekt setzen", o.join(","), ip));
-    } else if rep.stored == 0 {
-        crate::stats::reach_set("fehlt", &format!("Ankündigung wird abgelehnt: {} nächste Knoten, {} mit Token, 0 gespeichert{} (Hash {hex8}…)", rep.closest, rep.with_token, if rep.first_err.is_empty() { String::new() } else { format!(", {}", rep.first_err) }));
-    } else {
-        crate::stats::reach_set("fehlt", &format!("{} Einträge gespeichert, aber bei keinem von {} nächsten Knoten sichtbar (Hash {hex8}…)", rep.stored, pr2.asked));
-    }
 }
 
 /// Download-Orte für einen Blob als `ip:tcp-port`, passend für `peer_list`/`fetch_stream`, fertig kurz nach dem ersten Treffer.
@@ -1208,8 +1355,7 @@ pub fn reflector_test_key() -> [u8; 48] {
 pub fn reflector_test_start() -> Result<bool, String> {
     entry_allowed()?;
     let node = NODE.get().ok_or("DHT läuft nicht")?;
-    let ip = std::env::var("LBRY_PUBLIC_IP").ok().and_then(|v| v.trim().parse::<Ipv4Addr>().ok()).or_else(detect_public_ip);
-    let ip = ip.ok_or("Öffentliche IP nicht erkennbar (hinter NAT?). Mit LBRY_PUBLIC_IP setzen.")?;
+    let ip = own_public_ip().ok_or("Öffentliche IP nicht erkennbar (hinter NAT?). Mit LBRY_PUBLIC_IP setzen.")?;
     if dt_with(|t| std::mem::replace(&mut t.running, true)) {
         return Ok(false);
     }
@@ -1235,8 +1381,8 @@ pub fn reflector_test_start() -> Result<bool, String> {
         for secs in TEST_SECS {
             let wait = Duration::from_secs(secs).saturating_sub(t0.elapsed());
             std::thread::sleep(wait);
-            match outside_probe(key, ip) {
-                Some(p) => dt_with(|t| t.checks.push((secs / 60, dt_now(), p.asked, p.by_ip, p.total))),
+            match outside_probe(node, key) {
+                Some(p) => dt_with(|t| t.checks.push((secs / 60, dt_now(), p.asked, p.seen, p.total))),
                 None => dt_with(|t| t.checks.push((secs / 60, dt_now(), 0, 0, 0))),
             }
         }
@@ -1515,6 +1661,85 @@ pub fn reflector_operator() -> bool {
 #[cfg(test)]
 mod reach_tests {
     use super::*;
+
+    #[test]
+    fn anzeige_warnt_erst_nach_mehreren_blicken() {
+        let mut l = Looks::default();
+        l.add(0, 8);
+        assert_eq!(l.verdict().0, "prueft", "ein einzelner Blick sagt noch nichts");
+        l.add(5, 8);
+        l.add(7, 8);
+        assert_eq!(l.verdict(), ("ok", "Im Schnitt zeigen dich 4,0 von 8 Nodes".into()));
+        l.add(0, 8);
+        l.add(0, 7);
+        assert_eq!(l.verdict().0, "ok");
+        l.add(0, 8);
+        assert_eq!(l.verdict(), ("fehlt", "Bei den letzten 3 Prüfungen hat dich kein anderer Node gezeigt".into()));
+        l.add(6, 6);
+        assert_eq!(l.verdict().0, "ok");
+        (0..20).for_each(|_| l.add(8, 8));
+        assert_eq!((l.0.len(), l.verdict().1.as_str()), (12, "Im Schnitt zeigen dich 8,0 von 8 Nodes"), "es zählt die letzte Stunde");
+    }
+
+    #[test]
+    fn neue_adresse_faellt_an_den_token_auf() {
+        let a = |i: u8| SocketAddrV4::new(Ipv4Addr::new(9, 9, 9, i), 4444);
+        // Antworten der Nodes `who`, wenn wir unter der Adresse `ip` fragen
+        let round = |ip: u8, who: std::ops::RangeInclusive<u8>| who.map(|i| (a(i), vec![i, ip])).collect::<Vec<_>>();
+        let t0 = Instant::now();
+        let at = |min: u64| t0 + Duration::from_secs(60 * min);
+        let learned = || {
+            let mut w = Witnesses::default();
+            (0..4).for_each(|r| assert!(!w.judge(round(1, 1..=10), at(2 * r)), "die ersten Runden lernen nur"));
+            w
+        };
+        let proven = |w: &Witnesses| w.seen.values().filter(|x| x.since.is_none()).count();
+        let mut w = learned();
+        assert_eq!(proven(&w), 10);
+        assert!(!w.judge(Vec::new(), at(8)), "ohne Netz antwortet niemand, das ist kein Umzug");
+        assert!(!w.judge([round(7, 1..=2), round(1, 3..=9)].concat(), at(10)), "zwei Nodes haben neu gestartet");
+        assert_eq!((w.seen.len(), proven(&w)), (10, 8));
+        (6..8).for_each(|r| assert!(!w.judge([round(7, 1..=2), round(1, 3..=9)].concat(), at(2 * r))));
+        assert!(w.seen.len() == 9 && !w.seen.contains_key(&a(10)), "wer dreimal schweigt, macht Platz");
+        // Neustart mit neuer Adresse: Die Zeugen stehen in der Datei
+        let w = learned();
+        let mut again = Witnesses::read(&format!("{MARK}\n{}00ff 123\n", w.lines()));
+        assert_eq!(again.seen, w.seen);
+        assert!(again.judge(round(2, 1..=10), at(0)));
+        // und im Betrieb, auch wenn einer noch das alte nennt und andere schweigen
+        let mut w = learned();
+        assert!(w.judge([round(1, 1..=1), round(2, 2..=7)].concat(), at(8)));
+        assert!(!w.judge(round(2, 1..=10), at(10)), "danach ist wieder Ruhe");
+        assert!(w.judge(round(3, 1..=10), at(12)), "der nächste Wechsel fällt genauso auf");
+        // LBRY Oxide wechselt sein Token alle fünf Minuten, daran ist nichts abzulesen
+        let mut w = Witnesses::default();
+        assert!((0..60).all(|r| !w.judge(round((r * 2 / 5) as u8, 1..=10), at(2 * r))));
+        assert_eq!(proven(&w), 0);
+    }
+
+    #[test]
+    fn staendig_neue_adressen_loesen_keinen_sturm_aus() {
+        let mut w = Witnesses::default();
+        assert!(w.due());
+        w.pause(false);
+        assert_eq!(w.rest, Witnesses::EVERY);
+        w.pause(true);
+        assert_eq!(w.rest.as_secs(), 600, "ein Wechsel am Tag kostet nichts");
+        (0..12).for_each(|_| w.pause(false));
+        assert_eq!(w.rest, Witnesses::EVERY);
+        (0..10).for_each(|_| w.pause(true));
+        assert_eq!(w.rest.as_secs(), 21_600);
+    }
+
+    #[test]
+    fn pruefungen_verteilen_sich_ueber_das_netz() {
+        for start in [0, 777, 65_535] {
+            let mut at: Vec<usize> = (start..start + 12).map(|r| spread(r, 2600)).collect();
+            at.sort();
+            assert!(at[11] < 2600 && at.windows(2).all(|w| w[1] - w[0] > 60), "{at:?}");
+        }
+        assert_eq!(spread(9, 1), 0);
+    }
 
     #[test]
     fn erreichbarkeitstest_ist_ohne_rueckstand_unabhaengig_faellig() {

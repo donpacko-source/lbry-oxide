@@ -124,8 +124,12 @@ pub fn listed() -> bool {
 
 /// Trägt den Node alle 6 Stunden ein, solange der Feed läuft und er von außen erreichbar ist.
 pub fn start() {
-    crate::thr::spawn(|| loop {
+    let mut moves = 0;
+    crate::thr::spawn(move || loop {
         crate::resources::sleep_aligned(60);
+        if std::mem::replace(&mut moves, crate::dht::moves()) != crate::dht::moves() {
+            *LISTED.lock().unwrap_or_else(|e| e.into_inner()) = None; // neue Internet-Adresse
+        }
         let due = LISTED.lock().unwrap_or_else(|e| e.into_inner()).map(|t| t.elapsed() >= REANNOUNCE).unwrap_or(true);
         if !due || crate::feed_net::own_entry().is_none() || !crate::dht::visible() || crate::bridge_iroh::behind_bridge() || !reachable() {
             continue;

@@ -4,14 +4,14 @@
 
 use crate::bridge_core::{h48, H48};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const FILE: &str = "seed_streams.bin";
 const MAGIC: &[u8; 8] = b"LBRYSS01";
 const TICK: Duration = Duration::from_secs(30);
-/// Unvollständige Videos erst nach dieser Zeit wieder ansehen.
+/// Unvollständige Videos erst nach dieser Zeit wieder ansehen, außer das zuletzt fehlende Stück ist inzwischen da.
 const RETRY: Duration = Duration::from_secs(300);
 /// Jedes Video wird einmal am Tag nachgeprüft (in so vielen Schritten).
 const ROUNDS: usize = 2880;
@@ -28,6 +28,18 @@ static CUR: Mutex<Option<Arc<Set>>> = Mutex::new(None);
 static RUN: AtomicBool = AtomicBool::new(false);
 /// Läuft gerade der erste Durchgang? Dann wächst die Liste noch.
 static FILLING: AtomicBool = AtomicBool::new(false);
+/// Ein Download ist fertig: sofort nachsehen statt erst zum nächsten Takt.
+static NUDGE: AtomicBool = AtomicBool::new(false);
+/// Zählt jede neue Fassung der Liste.
+static GEN: AtomicU64 = AtomicU64::new(0);
+
+pub fn nudge() {
+    NUDGE.store(true, Ordering::Relaxed);
+}
+
+pub fn generation() -> u64 {
+    GEN.load(Ordering::Acquire)
+}
 
 pub fn current() -> Arc<Set> {
     CUR.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
@@ -58,6 +70,7 @@ pub fn start(active: fn() -> bool) {
 
 fn publish(s: &Set) {
     *CUR.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(s.clone()));
+    GEN.fetch_add(1, Ordering::Release);
 }
 
 fn run(active: fn() -> bool) {
@@ -92,7 +105,7 @@ fn run(active: fn() -> bool) {
             dirty = false;
         }
         let t = Instant::now();
-        while t.elapsed() < TICK && active() {
+        while t.elapsed() < TICK && active() && !NUDGE.swap(false, Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(500));
         }
     }
@@ -128,7 +141,8 @@ fn read(sd: &H48) -> Option<Vec<H48>> {
 #[derive(Default)]
 struct State {
     ok: Set,
-    bad: HashMap<H48, Instant>,
+    /// Unvollständige: wann zuletzt angesehen, und welches Stück da als erstes fehlte.
+    bad: HashMap<H48, (Instant, Option<H48>)>,
     /// noch nachzuprüfen (rückwärts abgearbeitet)
     recheck: Vec<H48>,
     step: usize,
@@ -142,26 +156,30 @@ impl State {
         self.ok.retain(|h, _| set.contains(h));
         self.bad.retain(|h, _| set.contains(h));
         let mut changed = self.ok.len() != n0;
-        let check = |sd: &H48| -> Option<Vid> {
-            let b = read(sd)?;
-            (!b.is_empty() && b.iter().all(have)).then(|| Vid { head: b[0], blobs: b.len() as u32 })
+        // Fehler: das erste fehlende Stück, falls die Beschreibung lesbar ist
+        let check = |sd: &H48| -> Result<Vid, Option<H48>> {
+            let b = read(sd).filter(|b| !b.is_empty()).ok_or(None)?;
+            match b.iter().find(|h| !have(h)) {
+                Some(gap) => Err(Some(*gap)),
+                None => Ok(Vid { head: b[0], blobs: b.len() as u32 }),
+            }
         };
         let mut shown = Instant::now();
         for h in want {
-            if self.ok.contains_key(h) || self.bad.get(h).map(|t| t.elapsed() < RETRY).unwrap_or(false) {
+            if self.ok.contains_key(h) || self.bad.get(h).is_some_and(|(t, gap)| t.elapsed() < RETRY && !gap.is_some_and(|g| have(&g))) {
                 continue;
             }
             if !go() {
                 return changed;
             }
             match check(h) {
-                Some(v) => {
+                Ok(v) => {
                     self.ok.insert(*h, v);
                     self.bad.remove(h);
                     changed = true;
                 }
-                None => {
-                    self.bad.insert(*h, Instant::now());
+                Err(gap) => {
+                    self.bad.insert(*h, (Instant::now(), gap));
                 }
             }
             // Bei Terabytes dauert der erste Durchgang: Zwischenstand schon anbieten
@@ -176,9 +194,9 @@ impl State {
         }
         for _ in 0..self.step {
             let Some(h) = self.recheck.pop() else { break };
-            if self.ok.contains_key(&h) && check(&h).is_none() {
+            if let (true, Err(gap)) = (self.ok.contains_key(&h), check(&h)) {
                 self.ok.remove(&h);
-                self.bad.insert(h, Instant::now());
+                self.bad.insert(h, (Instant::now(), gap));
                 changed = true;
             }
         }
@@ -262,10 +280,14 @@ mod tests {
         blobs.borrow_mut().remove(&x(11));
         assert!(s.round(&want, &have, &read, &go, &mut |_| {}));
         assert!(s.ok.is_empty());
-        // und kommt nach der Wartezeit zurück, wenn alles da ist
+        // und kommt sofort zurück, wenn das fehlende Stück wieder da ist
         blobs.borrow_mut().insert(x(11));
-        s.bad.clear();
         assert!(s.round(&want, &have, &read, &go, &mut |_| {}));
+        assert_eq!(s.ok.len(), 1);
+        // ebenso ein Video, dessen letztes Stück gerade fertig wurde
+        blobs.borrow_mut().insert(x(21));
+        assert!(s.round(&want, &have, &read, &go, &mut |_| {}));
+        assert_eq!(s.ok.len(), 2);
         assert!(s.round(&[], &have, &read, &go, &mut |_| {})); // SD weg: Video weg
         assert!(s.ok.is_empty() && s.bad.is_empty());
     }

@@ -16,18 +16,18 @@ async function ldPaint(){const s=cur;if(!s)return;const t=s.traffic||{},r=s.reac
   h+='<span class="lbtn" id="ldglobe">Auf dem Globus zeigen</span>';$('ld1').innerHTML=h;const gb=$('ldglobe');if(gb)gb.onclick=e=>{e.stopPropagation();$('ringw').click()}}
  // 2 Erreichbarkeit
  {let h='';const st=r.state;
-  h+=ldKV('Status',{ok:'Erreichbar',fehlt:'Nicht erreichbar',aus:'Sichtbarkeit aus',keine_sd:'Nichts anzubieten',bruecke:'Über die Brücke',suche:'Sucht eine Brücke',zu:'Nicht erreichbar'}[st]||'Prüfung läuft');
+  h+=ldKV('Status',{ok:'Auffindbar',fehlt:'Nicht auffindbar',aus:'Sichtbarkeit aus',keine_sd:'Nichts anzubieten',bruecke:'Über die Brücke',suche:'Sucht eine Brücke',zu:'Nicht erreichbar'}[st]||'Prüfung läuft');
   h+=ldKV('TCP-Port',String(s.tcp_port||'?'));
   if(r.ago!=null&&r.ago>=0)h+=ldKV('Zuletzt geprüft',ago(r.ago));
   if(t.last_delivery_ago>=0)h+=ldKV('Letzte Verbindung von außen',ago(t.last_delivery_ago));
   if(r.detail)h+='<div style="margin-top:4px">'+String(r.detail).replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'})[c])+'</div>';
-  if(st==='fehlt')h+='<div class="hint bad">Andere Nodes erreichen dich nicht. Prüfe: 1) Port '+s.tcp_port+' in der Firewall des Servers offen (TCP, eingehend)? 2) Bei Heimnetz: Portweiterleitung im Router? 3) Läuft der Node wirklich (Chip „DHT“)?</div>';
+  if(st==='fehlt')h+='<div class="hint bad">'+(t.last_delivery_ago>=0&&t.last_delivery_ago<86400?'Dein Port ist offen, von außen kam vor Kurzem jemand durch.':'Prüfe, ob der Port in der Firewall und im Router offen ist (TCP und UDP).')+'</div><div class="hint">Zurzeit zeigen andere Nodes deine Einträge nicht her, deshalb findet man dich schwer. Dein Node trägt sie laufend neu ein.</div>';
   else if(st==='aus')h+='<div class="hint">Du bist unsichtbar. Du kannst Inhalte holen, aber andere können dich nicht finden. Einstellbar unter Einstellungen.</div>';
   else if(st==='keine_sd')h+='<div class="hint">Es gibt noch nichts, das dein Node anbieten könnte. Lade etwas herunter oder hoch, dann startet die Prüfung.</div>';
   else if(st==='bruecke')h+='<div class="hint">LBRY-Apps bekommen deine Videos über die Brücke. Ein offener Port ist dafür nicht nötig.</div>';
   else if(st==='suche')h+='<div class="hint">Dein Node sucht eine Brücke. Bis eine verbunden ist, kann niemand bei dir laden.</div>';
   else if(st==='zu')h+='<div class="hint bad">Von außen kommt niemand zu dir durch, deshalb trägt sich dein Node nicht als Anbieter ein. Öffne den Port am Router oder wähle unter „Netz“ die Rolle „Seeder“, dann geht es über eine Brücke.</div>';
-  else if(st!=='ok')h+='<div class="hint">Die Prüfung startet, sobald dein Node zum ersten Mal etwas angekündigt hat. Das dauert meist wenige Minuten.</div>';
+  else if(st!=='ok'&&st!=='prueft')h+='<div class="hint">Die Prüfung startet, sobald dein Node zum ersten Mal etwas angekündigt hat. Das dauert meist wenige Minuten.</div>';
   $('ld2').innerHTML=h}
  // 3 Abrufe
  {let h='';const hrs=t.hours||[];const day=hrs.reduce((a,x)=>a+(x[0]||0),0),dayb=hrs.reduce((a,x)=>a+(x[1]||0),0);

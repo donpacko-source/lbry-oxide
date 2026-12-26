@@ -1468,6 +1468,7 @@ pub fn download_job(tcp_port: u16, sd_hash: String) {
         Some(i) if i.complete() => {
             job_state(&sd_hash, "fertig", false);
             crate::dht::wake(); // neuer Host: sofort im DHT ankündigen
+            crate::seedset::nudge(); // und der Brücke melden
         }
         Some(i) => job_state(&sd_hash, &format!("unvollständig: {} von {} Blobs", i.have, i.total), false),
         None => job_state(&sd_hash, "SD-Blob unlesbar", false),

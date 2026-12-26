@@ -62,10 +62,12 @@ document.addEventListener('touchcancel',()=>tsRelease(true),{passive:true});
 document.addEventListener('keydown',e=>{if(e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();tsGo(e.key==='ArrowRight'?1:-1)}});
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.t));
 
+/* Am PC (Maus und großer Bildschirm) ist alles größer voreingestellt und das Seitenmenü bleibt offen. Wer selbst etwas gewählt hat, behält es */
+const PC=(()=>{try{return matchMedia('(pointer:fine)').matches&&screen.width>820}catch(e){return false}})();document.documentElement.classList.toggle('ampc',PC);
 // ---- Seitenmenü (Logo antippen), schließt nach 3 s ohne Bedienung
-let sideT=null,sidePin=false;try{sidePin=localStorage.getItem('sidepin')==='1'}catch(e){}
+let sideT=null,sidePin=PC,sideAuto=false;try{const v=localStorage.getItem('sidepin');if(v)sidePin=v==='1'}catch(e){}if(GUEST)sidePin=false;/* Gäste haben kein Seitenmenü */
 function sideArm(){clearTimeout(sideT);if(!sidePin&&$('side').classList.contains('on'))sideT=setTimeout(sideClose,2500)}
-const sideWide=()=>window.innerWidth>=760;
+const sideWide=()=>window.innerWidth>=(PC?1000:760);
 function sideDock(){const d=sidePin&&sideWide()&&$('side').classList.contains('on');document.documentElement.classList.toggle('docked',d);$('sideov').classList.toggle('on',$('side').classList.contains('on')&&!d)}
 function sideOpen(){$('side').classList.add('on');$('sideov').classList.add('on');sideDock();$('side').setAttribute('aria-hidden','false');sideArm()}
 function sideClose(){clearTimeout(sideT);$('side').classList.remove('on');$('sideov').classList.remove('on');document.documentElement.classList.remove('docked');$('side').setAttribute('aria-hidden','true')}
@@ -100,9 +102,11 @@ $('logo').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('l
 $('sideov').onclick=sideClose;$('sideclose').onclick=sideClose;
 $('sidepin').classList.toggle('on',sidePin);
 $('sidepin').onclick=()=>{sidePin=!sidePin;$('sidepin').classList.toggle('on',sidePin);try{localStorage.setItem('sidepin',sidePin?'1':'0')}catch(e){}if(sidePin&&sideWide()&&!$('side').classList.contains('on'))sideOpen();sideDock();sideArm()};
-window.addEventListener('resize',()=>{if($('side').classList.contains('on'))sideDock()});if(sidePin&&sideWide())sideOpen();
+/* Fenster zu schmal für das offene Menü: zuklappen, und wieder auf, sobald Platz ist */
+window.addEventListener('resize',()=>{if(document.documentElement.classList.contains('docked')&&!sideWide()){sideClose();sideAuto=true}else if(sideAuto&&sidePin&&sideWide()){sideAuto=false;sideOpen()}else if($('side').classList.contains('on'))sideDock()});
+if(sidePin){if(sideWide())sideOpen();else sideAuto=PC}
 ['pointerdown','pointermove','keydown','scroll','touchstart'].forEach(ev=>$('side').addEventListener(ev,sideArm,{passive:true}));
-document.addEventListener('keydown',e=>{if(e.key==='Escape')sideClose()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.documentElement.classList.contains('docked'))sideClose()});
 {const g=$('n_trgo');if(g)g.onclick=()=>{showTab('traffic');window.scrollTo(0,0)}}
 document.querySelectorAll('#side [data-go]').forEach(b=>b.onclick=()=>{if(b.dataset.go==='lists'){lsOpen();if(!sidePin)sideClose();else sideArm();return}showTab(b.dataset.go);window.scrollTo(0,0);if(!sidePin)sideClose();else sideArm()});
 // ---- Einstellungen

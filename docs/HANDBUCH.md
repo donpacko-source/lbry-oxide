@@ -3,7 +3,7 @@
 So richtest du LBRY Oxide ein und nutzt es. Wie es innen arbeitet, steht in [TECHNIK.md](TECHNIK.md). English version:
 [HANDBOOK.md](HANDBOOK.md).
 
-Stand: Version 0.7.5, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
+Stand: Version 0.7.6, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
 noch nicht mit vielen unabhängigen Menschen erprobt. Was kein Zeichen trägt, läuft im Alltag.
 
 ## Inhalt

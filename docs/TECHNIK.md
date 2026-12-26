@@ -3,7 +3,7 @@
 Für alle, die den Node verstehen, mit ihm sprechen oder an ihm bauen wollen. Die Bedienung steht im [HANDBUCH.md](HANDBUCH.md). English
 version: [TECHNICAL.md](TECHNICAL.md).
 
-Stand: Version 0.7.5, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
+Stand: Version 0.7.6, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
 unabhängigen Nodes erprobt. Was gemessen ist und was nicht, steht in Abschnitt 11.
 
 ## Inhalt
@@ -162,7 +162,7 @@ warmläuft. LBRY-Apps geben nach 30 s auf (`blob_download_timeout` im LBRY-SDK),
 
 ### 2.6 Ablauf: LBRY-App holt einen Blob über die Brücke
 
-1. Der Seeder verbindet sich mit der ID der Brücke und sendet `HELLO vid1`, danach je Video `VID <sd> <head>` (an ältere Brücken `HAVE <Blob-Hashes>`; alle 30 Sekunden gleicht er seinen Ordner `blobs/` ab und meldet nur Neues, Entferntes mit `GONE`).
+1. Der Seeder verbindet sich mit der ID der Brücke und sendet `HELLO vid1`, danach je Video `VID <sd> <head>` (an ältere Brücken `HAVE <Blob-Hashes>`; alle 30 Sekunden gleicht er seinen Ordner `blobs/` ab und meldet nur Neues, Entferntes mit `GONE`). Einen fertigen Download meldet er sofort.
 2. Die Brücke trägt die Hashes in ihre Ankündigung im LBRY-DHT ein (`announceable()`), mit der eigenen IP.
 3. Eine LBRY-App sucht den Hash im DHT, findet die Brücken-IP und fragt sie per TCP-Blob-Protokoll an.
 4. Die Brücke sendet `GET <Blob-Hash>` an einen passenden Seeder, prüft die Antwort und reicht den Blob weiter.
@@ -327,9 +327,21 @@ geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prü
 
 ## 5. Ankündigen und Suchen im DHT
 
-- **Was angekündigt wird:** je vollständigem Video der SD-Blob und der erste Blob, erneuert alle 12 Stunden. Einträge verfallen nach 24.
+- **Was angekündigt wird:** je vollständigem Video der SD-Blob und der erste Blob, erneuert alle 6 Stunden. Einträge verfallen nach 24.
+- **Nur Nodes, zu denen jeder hineinkommt:** Ein Node hinter einem Router antwortet nur dem, dem er selbst gerade geschrieben hat. Er darf suchen und
+  laden, aber einen Eintrag bei ihm fände niemand. Deshalb pingt eine zweite Adresse, die sonst niemand kennt, jeden neuen Kontakt an. Wer ihr nicht
+  antwortet, kommt weder in die Kontakte noch in die Liste.
+- **Absender der Einträge:** Einträge gehen von einem UDP-Port hinaus, der nie antwortet und alle 4 Minuten wechselt. Node-ID und TCP-Port darin bleiben
+  die eigenen. Grund: Das lbry-sdk zeigt die Einträge einer Adresse niemandem mehr, sobald sie einmal geantwortet hat und später eine einzige Antwort
+  ausbleibt, bis es neu startet. Wer nie geantwortet hat, ist nur 12 Minuten je Stunde ausgeblendet. `LBRY_DHT_EXTRA=0` schaltet diesen und den
+  vorigen Punkt ab.
 - **Gesammelt:** Warten mindestens 500 Einträge, rechnet der Node die 8 nächsten Nodes je Eintrag selbst aus und trägt dort direkt ein, mit
   höchstens 8 Anfragen je Sekunde und Node. Eine Gegenprobe entscheidet, ob es dabei bleibt oder einzeln weitergeht.
+- **Selbstprüfung:** Alle 5 Minuten sucht eine kurzlebige zweite DHT-Identität ein eigenes Video. Die Oberfläche zeigt, wie viele von 8 Nodes es im
+  Schnitt der letzten Stunde nennen. Zeigt es keiner, trägt der Node es sofort neu ein.
+- **Neue Internet-Adresse:** Viele Anschlüsse zu Hause bekommen regelmäßig eine andere IP. Der Node merkt das, ohne einen Dienst danach zu fragen: Das
+  Token, das andere Nodes für Einträge ausgeben, gilt nur für die IP des Fragenden. Alle 2 Minuten vergleicht er es bei 10 Nodes. Ist es bei fast allen
+  zugleich ein anderes, erneuert er die Freigabe im Router und trägt alles sofort neu ein, auch wenn der Wechsel im ausgeschalteten Zustand geschah.
 - **Direkte Suche:** Der Node führt eine Liste aller erreichbaren DHT-Nodes (`dht_nodes.txt`), erneuert alle 6 Stunden, auf dem Handy höchstens
   einmal am Tag. Damit fragt er die nächsten Nodes zu einem Video gleichzeitig. Fehlt die Liste, sucht er auf dem gewöhnlichen Weg.
 - **Eigene Treffpunkte** im selben DHT, jeweils ein fester Schlüssel: `SHA-384("lbry-node-bridge-v1")` für Brücken,
@@ -449,7 +461,7 @@ Reiner Text, UTF-8, höchstens 64 KiB, je Zeile ein `key=value` nach einer erste
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.5
+ver=lbry-oxide-0.7.6
 at=1796375100
 up=86400
 streams=300
@@ -462,7 +474,7 @@ cover=<8192 Hex-Zeichen>
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.5`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
+| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.6`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
 | `at` | Zeitpunkt der Messung, Sekunden seit 1970 |
 | `up` | Laufzeit in Sekunden |
 | `streams` | Bekannte Streams (vollständig oder nicht) |
@@ -709,6 +721,7 @@ Alle Zahlen sind gemessen, sofern nicht anders vermerkt. Es sind einzelne Aufbau
 | Durchreichen von 100,7 MB (49 Blobs), November | PC im WLAN 21 s (37,6 Mbit/s), Handy im Mobilfunk 94 s (8,6 Mbit/s) |
 | Handy zur Brücke, 20 MB | 20,93 MB direkt über IPv6, nichts über ein Relay |
 | Gesammelt ankündigen, 22. Dezember | 5.016 von 5.016 Einträgen bei 155 Nodes in 96 s, 10 von 10 Stichproben von außen gefunden. Einzeln: 965 Einträge in 49 Minuten |
+| Nodes, die unsere Einträge herzeigen, ein Server am 26. Dezember | vorher 79 von 218, mit 0.7.6 dann 121 von 138 (10 zeigen sie nicht, 7 antworten nicht) |
 
 Die Grenze auf dem Handy-Weg war der Upload des Handys, nicht iroh und nicht die Brücke.
 
@@ -763,6 +776,7 @@ Das ganze Video braucht gleich lang oder bis zu 10 % länger. Lieferte ein alter
 - Home-Seeding mit echten Festplatten, viele Terabyte auf exFAT oder FAT32.
 - Die neuen Zahlen zum Ausliefern unter Windows und zwischen fremden Nodes im Internet.
 - Ersatz-Wallet-Server: geprüft mit nachgebauten Hubs, nicht mit einem echten Ausfall.
+- Ob die bessere Auffindbarkeit aus 0.7.6 über Tage anhält. Gemessen ist bisher nur der erste Nachmittag.
 
 ## 12. Abgleich mit dem LBRY-Daemon
 
@@ -770,7 +784,7 @@ Vor der Veröffentlichung wurde die öffentliche Geschichte des LBRY-SDK (`lbryn
 439 Fix-Commits seit v0.30, 187 ältere Commits, alle 1.806 Issues und die Nachbarprojekte (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android,
 lbcd). Das ist eine Durchsicht, kein Benchmark. Diese Lücken fanden sich bei uns:
 
-| Lücke | Altes Problem | Stand in 0.7.5 |
+| Lücke | Altes Problem | Stand in 0.7.6 |
 |---|---|---|
 | Ein Client, der nicht liest, blockiert eine Sitzung für immer | #950 | behoben: 30 s ohne Fortschritt beenden sie |
 | Ein tröpfelnder Peer hält einen Lader fest | #2070, #701 | behoben: mindestens 64 KB je 20 s, höchstens 5 Minuten je Blob |

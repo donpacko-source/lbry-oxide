@@ -12,8 +12,8 @@ android {
         applicationId = "org.lbryoxide.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.7.5"
+        versionCode = 13
+        versionName = "0.7.6"
         buildConfigField("long", "BUILT", "${System.currentTimeMillis() / 1000}L")
     }
     buildTypes {

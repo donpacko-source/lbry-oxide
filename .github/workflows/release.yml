@@ -3,14 +3,14 @@ name: Release
 # Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, den Windows-Installer und die Android-App.
 # Die Android-App bekommt ihre feste Unterschrift im Schritt "apk" aus dem Geheimnis ANDROID_KEY des Projekts: "Passwort:Schlüsseldatei",
 # die Datei (PKCS12, Name "lbry") in Base64. Fehlt es, unterschreibt ein Lauf ohne Version nur zur Probe, und ein Release bricht ab.
-# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.5"
+# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.6"
 # entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release", dabei setzt GitHub auch den Tag.
 # Ein Tag startet absichtlich keinen Bau: Sonst legt das Veröffentlichen gleich den nächsten Entwurf an.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release als Entwurf anlegen, zum Beispiel v0.7.5 (leer: nur bauen)"
+        description: "Release als Entwurf anlegen, zum Beispiel v0.7.6 (leer: nur bauen)"
         type: string
         default: ""
 
@@ -152,18 +152,15 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
 
-      # Still installieren, starten und nachsehen, ob der Node darin antwortet
-      - name: Kurz starten
-        shell: bash
-        continue-on-error: true
+      # Still installieren, starten, Handel einschalten, schließen. Läuft das nicht durch, entsteht kein Release
+      - name: Auf echtem Windows prüfen
+        shell: pwsh
         run: |
-          "dist/$BIN-windows-setup.exe" //S || true
-          sleep 5
-          E=$(find "$LOCALAPPDATA" "/c/Program Files" -iname "lbry-app.exe" -o -iname "LBRY Oxide.exe" 2>/dev/null | grep -vi uninst | head -1)
-          echo "installiert: $E"
-          "$E" > app.log 2>&1 &
-          for i in $(seq 1 40); do curl -sf http://127.0.0.1:5580/api/resources > r.json && break; sleep 2; done
-          head -c 400 r.json; echo; tail -5 app.log
+          $i = Start-Process "dist/$env:BIN-windows-setup.exe" -ArgumentList '/S' -PassThru
+          if (-not $i.WaitForExit(240000)) { throw 'Der Installer wird nicht fertig' }
+          $e = Get-ChildItem "$env:LOCALAPPDATA", "$env:ProgramFiles" -Recurse -Include 'lbry-app.exe', 'LBRY Oxide.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          Write-Host "installiert: $($e.FullName)"
+          scripts/windows-fenster.ps1 -App $e.FullName
 
   android:
     name: Android

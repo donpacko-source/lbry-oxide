@@ -38,16 +38,16 @@ pub(crate) fn runs(p: &Path) -> bool {
 fn command(prog: &Path, low: bool) -> Command {
     #[cfg(unix)]
     if low && (Path::new("/usr/bin/nice").is_file() || Path::new("/bin/nice").is_file()) {
-        let mut c = Command::new("nice");
+        let mut c = crate::prog::command("nice");
         c.args(["-n", "15"]).arg(prog);
         return c;
     }
     #[allow(unused_mut)]
-    let mut c = Command::new(prog);
+    let mut c = crate::prog::command(prog);
     #[cfg(windows)]
-    {
+    if low {
         use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000 | if low { 0x0000_4000 } else { 0 }); // kein Fenster, Priorität unter normal
+        c.creation_flags(crate::prog::NO_WINDOW | 0x0000_4000); // Priorität unter normal
     }
     let _ = low;
     c
@@ -540,7 +540,7 @@ fn work_dir() -> String {
 
 /// Freier Platz (Bytes) am Ort der Uploads, falls das System ihn nennt.
 pub(crate) fn free_space() -> Option<u64> {
-    let mut c = Command::new("df");
+    let mut c = crate::prog::command("df");
     c.args(["-Pk", &Dirs::default().uploads]);
     let t = output(c, Duration::from_secs(5)).ok()?;
     t.lines().nth(1)?.split_whitespace().nth(3)?.parse::<u64>().ok().map(|k| k * 1024)

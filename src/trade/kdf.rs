@@ -13,7 +13,8 @@
 //! Ungetestet gegen ein echtes KDF (hier nicht verfügbar): Parameter und Antwortformate stammen aus der Doku.
 
 use crate::stats::json_str;
-use std::process::{Child, Command, Stdio};
+use crate::prog::command;
+use std::process::{Child, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -168,13 +169,13 @@ pub fn cleanup_orphan() {
     {
         let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
         if ["kdf", "mm2", "libkdf"].iter().any(|n| comm.trim().starts_with(n)) {
-            let _ = Command::new("kill").arg(pid.to_string()).status();
+            let _ = command("kill").arg(pid.to_string()).status();
             log::info!("KDF: übrig gebliebenen Prozess {pid} beendet");
         }
     }
     #[cfg(windows)]
     {
-        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).status();
+        let _ = command("taskkill").args(["/PID", &pid.to_string(), "/F"]).status();
     }
     #[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
     let _ = pid;
@@ -235,7 +236,7 @@ pub fn start(password: Option<&str>) -> Result<(), String> {
     }
     let out = std::fs::File::create(std::path::Path::new(DIR).join("kdf-out.log")).map_err(|e| format!("Protokoll nicht schreibbar: {e}"))?;
     let out2 = out.try_clone().map_err(|e| e.to_string())?;
-    let child = Command::new(abs(&bin.to_string_lossy()))
+    let child = command(abs(&bin.to_string_lossy()))
         .current_dir(abs(DIR))
         .env("MM_CONF_PATH", abs("kdf/MM2.json"))
         .env("MM_COINS_PATH", abs("kdf/coins"))
@@ -973,6 +974,14 @@ pub fn stop_checked(force: bool) -> Result<(), String> {
     }
     stop();
     Ok(())
+}
+
+/// Die App wird geschlossen. KDF ist ein eigenes Programm ohne Fenster und liefe sonst unbemerkt weiter. Nur ein laufender
+/// Swap darf noch zu Ende gehen; was dann übrig ist, beendet der nächste Start (`cleanup_orphan`).
+pub fn on_exit() {
+    if is_running() && swaps_active() == Ok(0) {
+        stop();
+    }
 }
 
 /// Hängenden Swap wiederherstellen lassen (KDF `recover_funds_of_swap`). Nur freigeschaltet, nur mit gültiger ID.

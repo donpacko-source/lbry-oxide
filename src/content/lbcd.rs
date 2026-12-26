@@ -10,7 +10,8 @@ use crate::stats::json_str;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use crate::prog::command;
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -139,7 +140,7 @@ impl Drop for BusyGuard {
 /// (gesamt, frei) der Platte, auf der `dir` liegt.
 #[cfg(not(windows))]
 fn disk(dir: &Path) -> Option<(u64, u64)> {
-    let o = Command::new("df").arg("-kP").arg(dir).output().ok()?;
+    let o = command("df").arg("-kP").arg(dir).output().ok()?;
     crate::resources::parse_df(&String::from_utf8_lossy(&o.stdout)).map(|(t, _, f)| (t, f))
 }
 #[cfg(windows)]
@@ -151,8 +152,7 @@ fn disk(dir: &Path) -> Option<(u64, u64)> {
 /// Der Pfad geht über eine Umgebungsvariable, nie in den Befehl.
 #[cfg(windows)]
 fn powershell(cmd: &str, p: &Path) -> Option<String> {
-    use std::os::windows::process::CommandExt;
-    let o = Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", cmd]).env("LBRY_P", p).creation_flags(0x0800_0000).output().ok()?;
+    let o = command("powershell").args(["-NoProfile", "-NonInteractive", "-Command", cmd]).env("LBRY_P", p).output().ok()?;
     Some(String::from_utf8_lossy(&o.stdout).to_string())
 }
 
@@ -390,11 +390,11 @@ fn spawn(c: &mut Conf) -> Result<(), String> {
     let bin = cwd.join(HOME).join(BIN);
     // Unter Linux mit niedriger Priorität, damit der Node flüssig bleibt
     let mut cmd = if cfg!(unix) {
-        let mut x = Command::new("nice");
+        let mut x = command("nice");
         x.args(["-n", "10"]).arg(&bin);
         x
     } else {
-        Command::new(&bin)
+        command(&bin)
     };
     let arg = |k: &str, p: PathBuf| {
         let mut o = std::ffi::OsString::from(format!("--{k}="));
@@ -404,11 +404,6 @@ fn spawn(c: &mut Conf) -> Result<(), String> {
     cmd.arg(arg("configfile", cwd.join(&conf))).arg(arg("datadir", data.join("data"))).arg(arg("logdir", data.join("logs")));
     let err = std::fs::File::create(Path::new(HOME).join("start.log")).map_err(io)?;
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(err));
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
     let mut child = cmd.spawn().map_err(|e| format!("lbcd lässt sich nicht starten: {e}"))?;
     c.pid = child.id();
     CHILD.store(true, SeqCst);
@@ -425,7 +420,7 @@ fn spawn(c: &mut Conf) -> Result<(), String> {
 /// Sauber beenden: über die Schnittstelle, unter Linux auch während des Hochfahrens (dann antwortet sie noch nicht).
 fn ask_stop(c: &Conf) {
     if rpc(c, "stop").is_err() && pid_is_lbcd(c.pid) {
-        let _ = Command::new("kill").arg(c.pid.to_string()).status();
+        let _ = command("kill").arg(c.pid.to_string()).status();
     }
 }
 
@@ -464,7 +459,7 @@ fn install() -> Result<(), String> {
         }
         std::fs::rename(&new, dir.join(p.out)).map_err(io)?;
         let bin = std::env::current_dir().map_err(io)?.join(dir).join(p.out);
-        let ok = Command::new(&bin).arg("--version").stdin(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).contains(VERSION)).unwrap_or(false);
+        let ok = command(&bin).arg("--version").stdin(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).contains(VERSION)).unwrap_or(false);
         if !ok {
             let _ = std::fs::remove_file(&bin);
             return Err("Das geladene Programm startet auf diesem Gerät nicht.".to_string());
