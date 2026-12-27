@@ -237,9 +237,11 @@ jobs:
           CI: "false"
         run: npm run tauri -- build --target universal-apple-darwin --config src-tauri/mac/kdf.conf.json
 
+      # Stärker gepackt als vom Werkzeug, das spart beim Herunterladen ein Viertel
       - name: Fester Dateiname
         run: |
-          mkdir -p dist && cp app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "dist/$BIN-macos.dmg" && ls -la dist
+          mkdir -p dist && hdiutil convert app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg -format ULMO -o "dist/$BIN-macos.dmg"
+          ls -la dist app/src-tauri/target/universal-apple-darwin/release/bundle/dmg
 
       - name: Hochladen
         uses: actions/upload-artifact@v4
@@ -256,6 +258,7 @@ jobs:
   mac-intel:
     name: mac-intel
     needs: mac
+    if: "!cancelled() && (inputs.nur == '' || inputs.nur == 'mac')"
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4

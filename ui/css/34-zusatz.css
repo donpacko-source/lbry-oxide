@@ -30,3 +30,8 @@ button.alt.ld:disabled{opacity:1;cursor:default}button.alt.ld span{min-width:3em
 @media(max-width:480px){.vc .acts{gap:2px}.vc .acts button{padding:5px 8px}}
 .vc .ldb{display:none;font-variant-numeric:tabular-nums}body[data-v=grid] .vc .ldb{display:block}body[data-v=grid] .th:has(.ldb) .badge.g:not(.ldb){display:none}
 @media(prefers-reduced-motion:reduce){.ld-run .p{transition:none}.ld-run.wait .p{animation-duration:4s}}
+/*Nur WebKit (Mac-App, Safari): Auswahlfelder wie die übrigen Felder statt als grauer Systemknopf, schmale Rollbalken. Der Name im :not() gibt nur Vorrang.*/
+@supports (hanging-punctuation:first){
+select:not(#_):not(#_){-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238496a1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 11px center!important;background-size:10px 6px!important;padding-right:30px!important}
+html,#side *{scrollbar-width:thin}
+}

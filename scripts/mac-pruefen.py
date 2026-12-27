@@ -229,7 +229,7 @@ return{ua:navigator.userAgent,sicher:isSecureContext,mass:[innerWidth,innerHeigh
  speicher:!!localStorage,rekonstruktion:CSS.supports('color','color-mix(in srgb,red,blue)')}''')
 zeig("Was das Fenster kann", json.dumps(kann, ensure_ascii=False))
 pruef("Die Oberfläche läuft im Fenster der App", isinstance(kann, dict) and kann["sicher"])
-for i, tab in enumerate(("abos", "medien", "feed", "videos", "upload", "wallet", "node", "speicher", "netz", "settings")):
+for i, tab in enumerate(("abos", "suchen", "feed", "videos", "upload", "medien", "node", "speicher", "netz", "settings")):
     js(f"showTab('{tab}')")
     time.sleep(6 if tab in ("abos", "medien") else 3)
     nachfragen()
@@ -260,21 +260,20 @@ nr = js_los("alert('Hinweis');return 'weiter'")
 t = knopf(NAME, "OK", sek=10)
 pruef("Hinweis", js_da(nr) == "weiter", t)
 
-# Herunterladen: vom Node, aus dem Speicher der Seite, zweimal derselbe Name
-for f in glob.glob(f"{DOWN}/pruefung*"):
-    os.remove(f)
+# Herunterladen: vom Node (der nennt den Dateinamen selbst), aus dem Speicher der Seite, zweimal derselbe Name
+geladen = lambda: {os.path.basename(f): os.path.getsize(f) for f in glob.glob(f"{DOWN}/lbry-bestand*") + glob.glob(f"{DOWN}/pruefung*")}
 lade = "const a=document.createElement('a');a.href=%s;a.download='%s';document.body.append(a);a.click();a.remove()"
-js(lade % ("'/api/inventory.csv'", "pruefung.csv"))
+js(lade % ("'/api/inventory.csv'", "liste.csv"))
 time.sleep(3)
 bild("mac-22-download", 1024)
 nachfragen()
-warte(20, lambda: os.path.exists(f"{DOWN}/pruefung.csv"))
+warte(20, geladen)
 js(lade % ("URL.createObjectURL(new Blob(['Hallo Mac'],{type:'text/plain'}))", "pruefung.txt"))
-js(lade % ("'/api/inventory.csv'", "pruefung.csv"))
-warte(20, lambda: len(glob.glob(f"{DOWN}/pruefung*")) >= 3)
+js(lade % ("'/api/inventory.csv'", "liste.csv"))
+warte(20, lambda: len(geladen()) >= 3)
 time.sleep(2)
-g = {os.path.basename(f): os.path.getsize(f) for f in glob.glob(f"{DOWN}/pruefung*")}
-pruef("Herunterladen", sorted(g) == ["pruefung (1).csv", "pruefung.csv", "pruefung.txt"] and g["pruefung.txt"] == 9, g)
+g = geladen()
+pruef("Herunterladen", sorted(g) == ["lbry-bestand (1).csv", "lbry-bestand.csv", "pruefung.txt"] and g["pruefung.txt"] == 9, g)
 bild("mac-23-finder", 1024)
 skript('tell application "Finder" to close every window')
 skript(f'tell application "{NAME}" to activate')
@@ -288,11 +287,11 @@ time.sleep(2)
 skript('tell application "System Events" to keystroke "/tmp/bild zum hochladen.txt"')
 time.sleep(2)
 bild("mac-24-datei", 1024)
-skript('tell application "System Events" to key code 36')
-time.sleep(2)
-t = knopf(NAME, "Open", "Öffnen", sek=5)
+for _ in range(2):   # Pfad bestätigen, dann „Öffnen“
+    skript('tell application "System Events" to key code 36')
+    time.sleep(2)
 a = js_da(nr, 15)
-pruef("Datei auswählen", a == [["bild zum hochladen.txt", 5]], f"{a} {t}")
+pruef("Datei auswählen", a == [["bild zum hochladen.txt", 5]], a)
 
 # Link nach draußen, Zwischenablage, Vollbild
 js(f"const a=document.createElement('a');a.href='{SRV}/draussen';a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove()")
@@ -302,8 +301,21 @@ sh("killall", "Safari")
 skript(f'tell application "{NAME}" to activate')
 time.sleep(1)
 print("Zwischenablage:", js("await navigator.clipboard.writeText('lbry://pruefung');return 'geschrieben'"), sh("pbpaste"))
-print("Vollbild:", js("await document.documentElement.requestFullscreen();await new Promise(r=>setTimeout(r,2500));const v=!!document.fullscreenElement;await document.exitFullscreen();return v"))
-time.sleep(2)
+lage = lambda: skript(f'tell application "System Events" to tell process "{NAME}" to return ((position of window 1) & (size of window 1)) as text')
+v = lage()
+a = js("await document.documentElement.requestFullscreen();await new Promise(r=>setTimeout(r,2500));const v=!!document.fullscreenElement;await document.exitFullscreen();return v")
+time.sleep(4)
+pruef("Vollbild und zurück", a is True and lage() == v, f"{a}, Fenster vorher {v}, danach {lage()}")
+
+# Kamera, Mikrofon, Bildschirm: Diese Rechner haben nichts davon. Zu sehen ist nur, was das System fragt und die Oberfläche meldet
+for was, code in {"Mikrofon": "getUserMedia({audio:true})", "Kamera": "getUserMedia({video:true})", "Bildschirm": "getDisplayMedia({video:true})"}.items():
+    nr = js_los(f"const s=await navigator.mediaDevices.{code};const t=s.getTracks().map(x=>x.kind+' '+x.label);s.getTracks().forEach(x=>x.stop());return t")
+    time.sleep(3)
+    bild(f"mac-25-{was.lower()}", 1024)
+    nachfragen()
+    print(f"{was}:", js_da(nr, 8), flush=True)
+    skript('tell application "System Events" to key code 53')
+    time.sleep(1)
 
 # ================================================================ ein Video aus dem LBRY-Netz abspielen
 js("showTab('abos')")
@@ -328,6 +340,14 @@ if pruef("Video aus dem LBRY-Netz spielt", bool(gut)):
     pruef("Springen im Video", bool(z), z or js(STAND))
 js("document.querySelectorAll('video').forEach(v=>v.pause())")
 
+# ================================================================ Wallet zum Wegwerfen
+w = api("/api/wallet/create", '{"pw":"nur ein probelauf 1"}', 60)
+f = f"{DATA}/wallet_vault.txt"
+pruef("Wallet anlegen, sperren, entsperren", len(w.get("phrase", "").split()) == 12 and api("/api/wallet/lock", "{}").get("ok") and not api("/api/wallet/unlock", '{"pw":"falsches passwort"}', 60).get("unlocked")
+      and bool(api("/api/wallet/unlock", '{"pw":"nur ein probelauf 1"}', 60).get("ok")), {k: v for k, v in api("/api/wallet/state").items() if k in ("exists", "unlocked")})
+pruef("Wallet-Datei nur für den Besitzer lesbar", os.path.exists(f) and oct(os.stat(f).st_mode)[-3:] == "600", oct(os.stat(f).st_mode)[-3:] if os.path.exists(f) else "fehlt")
+del w
+
 # ================================================================ Studio: FFmpeg auf Knopfdruck
 print("FFmpeg einrichten:", api("/api/studio/setup", "{}"))
 st = warte(400, lambda: (lambda x: x if x.get("ffmpeg") or x["setup"]["error"] else None)(api("/api/studio")), 2) or api("/api/studio")
@@ -348,9 +368,12 @@ if os.path.exists(f"{APP}/Contents/MacOS/kdf"):
     pruef("KDF läuft", bool(st.get("running")), f"{st.get('version')} {st.get('err')} {kdf()}")
     time.sleep(20)
     print("Orderbuch LBC/LTC:", json.dumps(api("/api/kdf/orderbook?base=LBC&rel=LTC", t=60))[:400])
-    js("showTab('wallet')")
+    js("[...document.querySelectorAll('#side button')].filter(b=>/^(Dark|Dunkel)$/.test(b.textContent.trim())).forEach(b=>b.click());showTab('wallet')")
     time.sleep(3)
+    js("document.querySelector('#ntb_wal .fc[data-k=trade]').click()")
+    time.sleep(12)
     bild("mac-31-handel", 1024)
+    pruef("Auch danach keine Fehler in der Oberfläche", js("return __f") == [], js("return __f"))
 
 # ================================================================ Verbrauch
 time.sleep(20)
