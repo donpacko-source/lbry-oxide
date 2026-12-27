@@ -354,7 +354,8 @@ pub fn list_json() -> String {
             )
         })
         .collect();
-    let (nfiles, nbytes) = if cur.missing { (0, 0) } else { dir_stats(BLOBS) };
+    // Die Seite fragt alle paar Sekunden: Anzahl und Größe kennt der Node schon
+    let (nfiles, nbytes) = if cur.missing { (0, 0) } else { crate::dht::local_usage() };
     let olds: Vec<String> = old_copies().iter().map(|n| json_str(n)).collect();
     let s = format!(
         "{{\"ok\":true,\"detect\":{},\"devices\":[{}],\"current\":{{\"path\":{},\"link\":{},\"link_target\":{},\"missing\":{},\"mount\":{},\"files\":{},\"bytes\":{}}},\"old_copies\":[{}],\"job\":{}}}",

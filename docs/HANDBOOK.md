@@ -3,7 +3,7 @@
 How to set up LBRY Oxide and use it. How it works inside is described in [TECHNICAL.md](TECHNICAL.md). Deutsche Fassung:
 [HANDBUCH.md](HANDBUCH.md).
 
-As of version 0.7.8, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
+As of version 0.7.9, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
 tried with many independent people. Everything without a mark is in everyday use.
 
 ## Contents
@@ -29,6 +29,12 @@ The ready-made files are under [Releases](https://github.com/donpacko-source/lbr
 
 **Windows.** Download the installer and run it. Windows warns because the file is not signed: “More info”, then “Run anyway”. Your data is
 in `%APPDATA%\org.lbrynode.app`.
+
+**Mac, macOS 13 or later, Apple chip or Intel [in test].** Open `lbry-oxide-macos.dmg`, drag LBRY Oxide into Applications and start it there. The app is not
+registered with Apple, so macOS stops the first start: “Apple could not verify …”. Choose **Done**, not “Move to Trash”. Then open **System Settings →
+Privacy & Security**, scroll down to the message about LBRY Oxide and choose **Open Anyway**. macOS asks for your password once, from then on the app
+starts normally. It also asks whether LBRY Oxide may find devices on your local network: allow it, otherwise the node cannot ask the router to open its
+ports. If the firewall of macOS is on, also allow incoming connections. Trading and studio are in the app. Your data is in `~/Library/Application Support/org.lbrynode.app` and stays when you throw the app away.
 
 **Linux and Raspberry Pi (64-bit).** Extract the archive, start the program, then open **http://127.0.0.1:5580** in the browser:
 
@@ -215,7 +221,7 @@ coins. In an **atomic swap** both payments are locked on their blockchains and r
 
 This is real money and your own risk, not investment advice. So far, two small swaps between LBC and LTC have been tried, the other pairs have not.
 
-- **Set-up:** the button downloads the Komodo DeFi Framework (KDF, GPL-3.0), a separate program, and checks its SHA-256. The Android app already
+- **Set-up:** the button downloads the Komodo DeFi Framework (KDF, GPL-3.0), a separate program, and checks its SHA-256. The apps for Android and macOS already
   contains it.
 - **Trading account:** its own 12 words, separate from the LBC wallet. Only put in what you want to trade.
 - **Order:** as a limit order (waits for a partner) or at once. You see total and fees before sending and confirm. The price must be within 10 % of the market, so
@@ -324,7 +330,7 @@ All settings and environment variables are in [TECHNICAL.md](TECHNICAL.md#10-set
 | `deleted.tsv` | which videos were deleted, when and why |
 
 **Installing a new version:** if there is one, the bell says so and it is shown on the Node page. On the phone you get a notification. Nothing is downloaded or
-installed by itself. Your data always stays. On Windows run the new installer, on Android install the new file over the old app, on Linux replace
+installed by itself. Your data always stays. On Windows run the new installer, on the Mac drag the new app into Applications and replace the old one (macOS stops the first start again), on Android install the new file over the old app, on Linux replace
 the file `lbry-oxide`. On the server:
 `git pull && cargo build --release && systemctl restart lbry-oxide`.
 

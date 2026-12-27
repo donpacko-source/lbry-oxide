@@ -17,7 +17,7 @@
 Geschrieben in Rust, bedient im Browser oder als App. LBRY Oxide spricht die Protokolle des LBRY-Netzes. Vorhandene Wallets, Kanäle und Videos
 bleiben nutzbar, und LBRY-Apps können bei dir laden.
 
-> **Frühe Version (0.7.8).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was unten **im Test** heißt, haben noch nicht viele
+> **Frühe Version (0.7.9).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was unten **im Test** heißt, haben noch nicht viele
 > Menschen ausprobiert. Halte Wallet-Beträge klein und hebe die 12 Wörter auf.
 
 ## Was neu ist
@@ -52,18 +52,20 @@ bleiben nutzbar, und LBRY-Apps können bei dir laden.
 | Gerät | Datei |
 |---|---|
 | Windows 10 und 11 (64 Bit) | [Installer (.exe)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-windows-setup.exe) |
+| Mac mit macOS 13 oder neuer (Apple-Chip oder Intel), *im Test* | [App (.dmg)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-macos.dmg) |
 | Linux (64 Bit) | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-x86_64.tar.gz) |
 | Raspberry Pi und andere ARM64-Geräte | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-arm64.tar.gz) |
 | Server | [Einrichtung mit einem Skript](docs/HANDBUCH.md#1-starten) |
 | Android 7 oder neuer (64 Bit), *im Test* | [App (.apk)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-android.apk) |
 
-Die Dateien kommen nicht aus einem Store, deshalb fragen Windows und Android vor dem Start oder der Installation nach. Prüfsummen und ältere Versionen: [Releases](https://github.com/donpacko-source/lbry-oxide/releases).
+Die Dateien kommen nicht aus einem Store, deshalb fragen Windows, macOS und Android vor dem Start oder der Installation nach. Prüfsummen und ältere Versionen: [Releases](https://github.com/donpacko-source/lbry-oxide/releases).
 
 ## Loslegen
 
-1. **Starten.** Unter Windows den Installer ausführen. Unter Linux das Archiv entpacken und `./lbry-oxide` starten. Unter Android die Datei öffnen
+1. **Starten.** Unter Windows den Installer ausführen. Auf dem Mac die Datei öffnen, LBRY Oxide in „Programme“ ziehen und dort starten; beim ersten
+   Mal hält macOS die App an, [so erlaubst du sie](docs/HANDBUCH.md#1-starten). Unter Linux das Archiv entpacken und `./lbry-oxide` starten. Unter Android die Datei öffnen
    und dem Browser erlauben, Apps zu installieren.
-2. **Öffnen.** Die Apps für Windows und Android zeigen die Oberfläche selbst, sonst im Browser **http://127.0.0.1:5580** aufrufen.
+2. **Öffnen.** Die Apps für Windows, macOS und Android zeigen die Oberfläche selbst, sonst im Browser **http://127.0.0.1:5580** aufrufen.
 3. **Ansehen.** Dafür brauchst du kein Konto. Willst du mithelfen, tippe unter **Netzwerk** auf **Seeder**, der Node findet den Weg selbst.
 
 Zum Veröffentlichen und Kommentieren legst du unter **Wallet** ein Konto an oder übernimmst dein altes mit den 12 Wörtern.
@@ -119,8 +121,8 @@ Wallet, Kanäle und Videos bleiben dieselben. Gemessen in einer Testumgebung, ni
 ## Lizenz und Name
 
 MIT, siehe [LICENSE](LICENSE). Copyright (c) 2026 donpacko. FFmpeg, das Komodo DeFi Framework und lbcd sind eigene Programme mit eigener Lizenz.
-Am Rechner lädt der Node sie nur auf Knopfdruck. In der Android-App ist das Komodo DeFi Framework 3.0.0-beta schon enthalten, unverändert und unter der
+Am Rechner lädt der Node sie nur auf Knopfdruck. In den Apps für Android und macOS ist das Komodo DeFi Framework 3.0.0-beta schon enthalten, unverändert und unter der
 GPL-3.0: [Quelltext](https://github.com/KomodoPlatform/komodo-defi-framework/tree/v3.0.0-beta),
-[Startprogramm, Bauskript und Lizenztext](android/kdf).
+[Lizenztext, Startprogramm und Bauskript für Android](android/kdf), [Bauskript für macOS](app/kdf).
 
 „LBRY“ und das Logo gehören LBRY Inc. Dieses Projekt ist unabhängig und weder von LBRY Inc. noch von Odysee.

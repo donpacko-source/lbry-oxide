@@ -147,6 +147,7 @@ lazy js/08-kern/43-speicher-aufschluesselung-und-abgabe.js netz
 lazy js/08-kern/43b-bestandspruefung.js netz
 lazy js/08-kern/43c-seltenes.js netz
 lazy js/08-kern/43d-bestandsliste.js netz
+lazy js/08-kern/43a-node-seite.js netz
 lazy js/08-kern/44-bruecke-iroh.js netz
 lazy js/08-kern/45-roleapply-v1.js netz
 lazy js/08-kern/47-reflector-netz.js netz

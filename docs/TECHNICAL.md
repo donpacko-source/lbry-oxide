@@ -3,7 +3,7 @@
 For everyone who wants to understand the node, talk to it or build on it. How to use it is described in [HANDBOOK.md](HANDBOOK.md). Deutsche
 Fassung: [TECHNIK.md](TECHNIK.md).
 
-As of version 0.7.8, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
+As of version 0.7.9, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
 nodes. What has been measured and what has not is in section 11.
 
 ## Contents
@@ -49,7 +49,7 @@ flowchart LR
 | Feed and live | signed posts and live streams between nodes | `src/social/` |
 | Software | project pages, releases, source code with `git clone` | `src/content/` |
 | Trading | control of the Komodo DeFi Framework, a separate program | `src/trade/` |
-| Apps | Windows (Tauri) and Android (Kotlin), the node runs inside the app | `app/`, `android/` |
+| Apps | Windows and macOS (Tauri), Android (Kotlin), the node runs inside the app | `app/`, `android/` |
 
 **Rules**
 
@@ -474,7 +474,7 @@ Plain text, UTF-8, at most 64 KiB, one `key=value` per line after a first line `
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.8
+ver=lbry-oxide-0.7.9
 at=1796375100
 up=86400
 streams=300
@@ -487,7 +487,7 @@ cover=<8192 hex characters>
 
 | Key | Meaning |
 |---|---|
-| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.8`. Use your own client name so mixed networks can be told apart |
+| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.9`. Use your own client name so mixed networks can be told apart |
 | `at` | Time of the measurement, seconds since 1970 |
 | `up` | Uptime in seconds |
 | `streams` | Streams known (complete or not) |
@@ -800,6 +800,7 @@ The whole video takes the same time or up to 10 % longer. When an old daemon ser
 - Spare wallet servers: checked with stand-in hubs, not with a real outage.
 - Whether being easier to find since 0.7.6 lasts for days. So far one afternoon has been measured: of the nodes that answer, 83 % showed us at the end, 68 % before.
 - Preserving over months. The check every 30 days was tested with shifted dates, not by waiting.
+- The Mac app on ordinary Macs. Every build installs, uses, restarts and closes it on GitHub's Macs, one with an Apple chip and one with Intel. macOS 13 and 14 have not been tried.
 - The permission in Windows Firewall on an ordinary PC. Every build checks it on Windows Server 2025 from a second system. There Windows agrees
   without asking.
 
@@ -809,7 +810,7 @@ Before the release, the public history of the LBRY SDK (`lbrynet`) was read for 
 1,806 issues and the neighbouring projects (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android, lbcd). This is a review, not a benchmark. These gaps were found
 in our node:
 
-| Gap | Old problem | State in 0.7.8 |
+| Gap | Old problem | State in 0.7.9 |
 |---|---|---|
 | A client that does not read blocks a session forever | #950 | fixed: 30 s without progress end it |
 | A trickling peer holds a downloader | #2070, #701 | fixed: at least 64 KB per 20 s, at most 5 minutes per blob |
@@ -834,7 +835,7 @@ wallet server; time limits on all hub calls; limits per session, per IP and per 
   (`ui/js/sprache/`).
 - **Program packages:** `scripts/build-release.sh` (Linux x86-64 and ARM64) and `scripts/build-release.ps1` (Windows) put an archive with a checksum into `dist/`.
   `.github/workflows/release.yml` does the same on GitHub.
-- **Windows app:** see [app/README.md](../app/README.md). **Android app:** source in [`android/`](../android), built by `.github/workflows/android.yml`.
+- **Apps for Windows and macOS:** see [app/README.md](../app/README.md). **Android app:** source in [`android/`](../android), built by `.github/workflows/android.yml`.
   The permanent signature is added in `release.yml`, from a secret of the GitHub project. An app you build yourself has a different one, so it cannot be
   installed over the published one.
 - **Encrypted connections** need no `curl`. The node brings its own HTTPS client (`src/net/http.rs`).
@@ -855,7 +856,7 @@ Ordered by benefit and effort, without dates.
 
 1. **Home seeding in practice:** a Raspberry Pi with real disks behind a bridge, then a guide.
 2. **Less dependent on other people's servers:** a search index of its own based on lbcd, and an iroh relay of its own.
-3. **Apps:** a signed Windows installer, a desktop app for Linux.
+3. **Apps:** a signed Windows installer, a Mac app registered with Apple, a desktop app for Linux.
 4. **Large files and playlists:** join parts in the node and play them as one video, edit and delete playlists.
 5. **Direct connections** between two nodes behind routers, tested in the field.
 6. **Live streams:** viewers also exchange pieces with each other.

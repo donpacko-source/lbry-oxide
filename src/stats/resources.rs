@@ -73,12 +73,22 @@ pub fn memory() -> (u64, u64) {
     parse_meminfo(&std::fs::read_to_string("/proc/meminfo").unwrap_or_default())
 }
 
-/// Bestehende TCP-Verbindungen des Geräts.
+/// Bestehende TCP-Verbindungen des Geräts, höchstens alle 30 s neu gezählt: Linux geht dafür die ganze Verbindungstabelle durch,
+/// auf Servern mit viel RAM ist sie groß.
 pub fn established() -> u64 {
     #[cfg(target_os = "macos")]
     return crate::mac::established();
     #[cfg(not(target_os = "macos"))]
-    ["/proc/net/tcp", "/proc/net/tcp6"].iter().map(|p| count_established(&std::fs::read_to_string(p).unwrap_or_default())).sum()
+    {
+        static C: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
+        let mut g = C.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, n)) = g.filter(|(t, _)| t.elapsed() < Duration::from_secs(30)) {
+            return n;
+        }
+        let n = ["/proc/net/tcp", "/proc/net/tcp6"].iter().map(|p| count_established(&std::fs::read_to_string(p).unwrap_or_default())).sum();
+        *g = Some((Instant::now(), n));
+        n
+    }
 }
 
 /// (gesamt, belegt, frei) in Byte aus der Ausgabe von `df -kP`.
@@ -114,19 +124,9 @@ pub fn parse_df(text: &str) -> Option<(u64, u64, u64)> {
     Some((k(1)?, k(2)?, k(3)?))
 }
 
-/// Summe der Dateigrößen und Anzahl der Dateien in einem Ordner (ein Durchlauf).
-fn dir_bytes(dir: &str) -> (u64, u64) {
-    let mut total = 0;
-    let mut n = 0;
-    for e in crate::shelf::entries_in(std::path::Path::new(dir)).into_iter().flatten() {
-        if let Ok(m) = e.metadata() {
-            if m.is_file() {
-                total += m.len();
-                n += 1;
-            }
-        }
-    }
-    (total, n)
+/// Summe der Dateigrößen in einem Ordner.
+fn dir_bytes(dir: &str) -> u64 {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()
 }
 
 /// Wartezeit bis zur nächsten Taktgrenze (volle Vielfache von `period_ms` seit der Epoche).
@@ -149,24 +149,27 @@ pub fn sleep_aligned(period_s: u64) {
 
 #[cfg(not(windows))]
 static CPU: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
-static DIRS: Mutex<Option<(Instant, u64, u64, u64)>> = Mutex::new(None);
+static UPLOADS: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
 
 #[cfg(not(any(windows, target_os = "macos")))]
 fn read(p: &str) -> String {
     std::fs::read_to_string(p).unwrap_or_default()
 }
 
-/// Größe von blobs/ und uploads/, höchstens alle 60 s neu gezählt (viele kleine Dateien).
+/// Bytes in blobs/ und uploads/, Anzahl der Blobs. Die Blobs kennt der Node schon, dafür liest er den Ordner nicht noch einmal.
+/// uploads/ zählt er höchstens alle 60 s.
 fn dirs_cached() -> (u64, u64, u64) {
-    let mut g = DIRS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((t, b, u, n)) = *g {
-        if t.elapsed() < Duration::from_secs(60) {
-            return (b, u, n);
+    let (n, b) = crate::dht::local_usage();
+    let mut g = UPLOADS.lock().unwrap_or_else(|e| e.into_inner());
+    let u = match *g {
+        Some((t, u)) if t.elapsed() < Duration::from_secs(60) => u,
+        _ => {
+            let u = dir_bytes("uploads");
+            *g = Some((Instant::now(), u));
+            u
         }
-    }
-    let ((b, n), (u, _)) = (dir_bytes("blobs"), dir_bytes("uploads"));
-    *g = Some((Instant::now(), b, u, n));
-    (b, u, n)
+    };
+    (b, u, n as u64)
 }
 
 #[cfg(not(windows))]

@@ -90,35 +90,8 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  if(dy.blobs>0)light(3,'ok','Abrufe von außen',nf(dy.blobs)+' Blobs in 24 Std, letzter '+ago(t.last_delivery_ago));
  else if(t.last_delivery_ago>=0)light(3,'warn','Abrufe von außen','In 24 Std kein Blob geholt, letzter '+ago(t.last_delivery_ago));
  else light(3,'warn','Abrufe von außen','noch kein Blob ausgeliefert ('+dy.scanner+' Verbindungen ohne Anfrage)');
- // Verkehr
- $('t_blobs').textContent=nf(dy.blobs);$('t_bytes').textContent=fmt(dy.bytes);$('t_peers').textContent=dy.peers;
- $('t_scan').textContent=dy.scanner;$('t_miss').textContent=dy.missed;
- const ch=$('chart');ch.textContent='';const mx=Math.max(1,...t.hours.map(h=>h[0]));
- t.hours.forEach((h,i)=>{const b=el('i',h[0]?'':'z');b.style.height=Math.max(3,Math.round(60*h[0]/mx))+'px';b.title=(24-i-1)+' h zurück: '+h[0]+' Blobs, '+fmt(h[1]);ch.appendChild(b)});
- const pl=$('plist');pl.textContent='';
- if(!t.peer_list.length){const tr=el('tr');const td=el('td','mut','noch keine Verbindungen');td.colSpan=5;tr.appendChild(td);pl.appendChild(tr)}
- t.peer_list.forEach(p=>{const tr=el('tr');tr.appendChild(el('td',null,p.ip));
-  const tg=el('td'),tn=el('span','tag'+(p.oxide?' o':p.role==='peer'?' p':''),p.oxide?'LBRY Oxide':p.role==='peer'?'Peer':'Scanner');tn.translate=false;tg.appendChild(tn);tr.appendChild(tg);
-  if(p.blobs){tr.appendChild(el('td',null,nf(p.blobs)));tr.appendChild(el('td',null,fmt(p.bytes)))}
-  else{/*Nichts geholt: sagen, warum*/const w=el('td','mut',p.cut?'abgebrochen':p.missed?'nicht da':p.role==='peer'?'nur gefragt':p.oxide==='feed'?'Feed-Einstieg':p.oxide?'Zensus':'–');w.colSpan=2;tr.appendChild(w)}
-  tr.appendChild(el('td',null,ago(p.ago)));pl.appendChild(tr)});
- // Ankündigung
- const a=s.announce;
- $('a_total').textContent=a.ok_total;
- $('a_open').textContent=a.wanted+' / '+a.open;
- $('a_last').textContent=a.ago<0?'noch keiner':a.last_ok+' von '+a.last_batch+' ('+ago(a.ago)+')';
- // Speicher
- {const dp=(id,cls)=>{const e=$(id);if(e)e.className='nd '+cls};const rf=s.reflector||{};
-  $('nw_c').textContent=s.dht_contacts;$('nw_p').textContent=dy.peers;$('n_blobs').textContent=s.blobs.toLocaleString(LOC);$('n_used').textContent=fmt(s.used_bytes);
-  $('n_state').textContent=s.dht_running?'Läuft':'DHT aus';$('n_sub').textContent='seit '+fmtUp(s.uptime);
-  const on=s.dht_running&&(r.state==='ok'||r.state==='bruecke'||r.state==='handy');$('n_pill').textContent=on?'● online':s.dht_running?'● eingeschränkt':'● aus';$('n_pill').className='npill '+(on?'ok':s.dht_running?'warn':'bad');
-  dp('nd_dht',s.dht_running?'ok':'bad');$('nv_dht').textContent=s.dht_running?(s.dht_contacts>=5?'verbunden':s.dht_contacts>0?'schwach':'keine Kontakte'):'aus';
-  dp('nd_blob',r.state==='ok'&&!(s.way&&s.way.reach==='unknown')||r.state==='bruecke'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn');$('ns_blob').textContent='TCP '+s.tcp_port;
-  $('nv_blob').textContent=r.state==='ok'?(s.way&&s.way.reach==='unknown'?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
-  dp('nd_refl',rf.listening?'ok':'warn');$('ns_refl').textContent=rf.port?'TCP '+rf.port:'';
-  $('nv_refl').textContent=rf.listening?(rf.quota_bytes?fmt(rf.used_bytes)+' / '+fmt(rf.quota_bytes):'bereit'):'nicht aktiv';
-  $('n_stor').textContent='Limit '+fmt(s.limit_bytes)+(s.limit_bytes>0?' · '+Math.round(100*s.used_bytes/s.limit_bytes)+' % voll':'');
-  $('fill').style.width=Math.min(100,s.limit_bytes?100*s.used_bytes/s.limit_bytes:0)+'%'}
+ // Node-Seite (43a-node-seite.js, kommt erst mit dem Bereich)
+ s.rr=r;if(window.nodePaint)nodePaint();
  $('set_vis').checked=!!s.visible;
  // Jobs
  ldJobs(s.jobs||[]);

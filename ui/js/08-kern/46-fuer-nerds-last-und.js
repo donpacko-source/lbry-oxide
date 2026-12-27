@@ -28,10 +28,9 @@ let lastRes=null;
 const verText=j=>(j&&j.ver||'?')+(j&&j.built?' · '+new Date(j.built*1000).toLocaleString(LOC,{dateStyle:'medium',timeStyle:'short'}):'');
 async function loadRes(){
  try{const j=await (await fetch('/api/resources')).json();if(!j.ok)return;lastRes=j;$('rs_ver').textContent=verText(j);
-  $('rs_ram').textContent=fmt(j.rss);uiMem();if(j.cpu>=0)$('rs_cpu').textContent=j.cpu.toFixed(1)+' %';
+  $('rs_ram').textContent=fmt(j.rss);uiMem();if(j.cpu>=0)$('rs_cpu').textContent=j.cpu.toFixed(1).replace('.',DEC)+' %';
   $('rs_up').textContent=fmtUp(j.uptime);$('rs_conn').textContent=String(j.conns);
   $('rs_sram').textContent=fmt(j.mem_total-j.mem_avail)+' von '+fmt(j.mem_total);$('rs_thr').textContent=String(j.threads);$('rs_load').textContent=j.load1;
-  $('rs_disk').textContent=fmt(j.disk_used)+' von '+fmt(j.disk_total)+' · '+fmt(j.disk_avail)+' frei';$('rs_disk').title=fmt(j.disk_avail)+' frei';
   $('rs_bar').style.width=(j.disk_total?Math.min(100,100*j.disk_used/j.disk_total):0)+'%';
   $('rs_bar').style.background=j.disk_warning?'var(--bad)':'var(--ac)';
   $('rs_blobs').textContent=(j.blob_files||0).toLocaleString('de-DE');$('rs_refl').textContent=j.reflector_gb?j.reflector_gb+' GB':'aus';
@@ -46,7 +45,10 @@ async function loadRes(){
   if(j.disk_warning){w.style.display='';w.textContent='Achtung: Das Speicher-Limit ('+j.limit_gb+' GB) passt nicht auf die Platte. Wenn die Blobs bis zum Limit wachsen, wird sie voll. Setze das Limit niedriger, so dass mindestens etwa 5 % der Platte frei bleiben.'}
   else if(j.reflector_gb>j.limit_gb){w.style.display='';w.textContent='Die Reflector-Quota ('+j.reflector_gb+' GB) ist größer als das Speicher-Limit ('+j.limit_gb+' GB).'}
   else w.style.display='none';
+  if(window.nodePaint)nodePaint();
+  /*Die Spitzen einmal laden: Sie sollen auch in der Diagnose stehen, wenn der Bereich zu ist*/
+  if(!pfOnce&&tabNow==='node'){pfOnce=true;pfLoad()}
  }catch(e){}
 }
-let limDirty=false;
+let limDirty=false,pfOnce=false;
 

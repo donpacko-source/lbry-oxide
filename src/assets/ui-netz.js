@@ -204,6 +204,72 @@ inp.onchange=async()=>{const f=inp.files[0];inp.value='';if(!f)return;out.textCo
    const h=el('button','alt',T0('Als Liste speichern'));h.type='button';h.onclick=()=>save('lbry-fehlt.csv',csv(miss));z.appendChild(h)}
   if(only.length){const h=el('button','alt',T0('Nur-bei-mir-Liste speichern'));h.type='button';h.onclick=()=>save('lbry-nur-bei-mir.csv',csv(only));z.appendChild(h)}out.append(z,say)
  }catch(e){out.textContent=T0(e.message||'Die Liste ließ sich nicht lesen')}}})();
+/* ---- Node-Seite: oben ein Satz, ob alles läuft, darunter eine Zeile je Thema. Einzelheiten klappen an Ort und Stelle auf ---- */
+var NODEON=true;
+const npN=n=>Number(n||0).toLocaleString(LOC);
+/*Kurze Größen für die Zeilen: „343 GB“ statt „342,90 GB“, „343 von 500 GB“ statt zweimal GB*/
+const npSz=b=>{const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1000&&i<4){b/=1024;i++}const t=!i||b>=100?String(Math.round(b)):b.toFixed(b>=10?1:2).replace(/\.?0+$/,'');return t.replace('.',DEC)+' '+u[i]};
+const npOf=(a,b)=>{const x=npSz(a),y=npSz(b);return(x.split(' ')[1]===y.split(' ')[1]?x.split(' ')[0]:x)+' von '+y};
+const npIc=(id,c)=>{$(id).querySelector('.noi').className='noi '+c};
+/*Der Satz oben. Stimmt etwas nicht, steht dort der Grund*/
+function nodeHead(){const s=cur;if(!s||!s.rr)return;const r=s.rr,up='Läuft seit '+fmtUp(s.uptime);
+ let t='Alles in Ordnung',x=up,c='';
+ if(!NODEON){t='Node ist aus';x='Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar.';c='off'}
+ /*Die ersten zwei Minuten hat jeder Node noch kaum Kontakte*/
+ else if(s.uptime<120&&(!s.dht_running||s.dht_contacts<5)){t='Node startet …';if(s.dht_contacts)x=s.dht_contacts+' Kontakte, Netz wird noch erkundet'}
+ else if(!s.dht_running){t='DHT aus';c='warn'}
+ else if(!s.dht_contacts){t='Keine Verbindung zum Netz';x='Dein Node findet gerade keinen anderen Node. Prüfe die Internetverbindung.';c='bad'}
+ else if(s.dht_contacts<5){t='Verbindet sich noch';x=s.dht_contacts+' Kontakte, Netz wird noch erkundet';c='warn'}
+ else if(r.state==='bruecke')x=up+', erreichbar über eine Brücke';
+ else if(r.state==='suche'){t='Noch keine Brücke verbunden';x='Bis dahin kann niemand bei dir laden, dein Node sucht weiter';c='warn'}
+ else if(r.state!=='handy'&&(!s.visible||r.state==='aus')){t='Läuft, bietet nichts an';x='Sichtbarkeit ist aus, es wird nichts angekündigt'}
+ else if(r.state==='zu'){t='Von außen nicht erreichbar';x='Dein Node gibt nichts ab. Port '+s.tcp_port+' öffnen oder unter „Netz“ die Rolle „Seeder“ wählen';c='bad'}
+ else if(r.state==='fehlt'){t='Nicht auffindbar';x=r.detail;c='bad'}
+ else if(r.state==='keine_sd')t='Noch nichts anzubieten';
+ else if(r.state==='ok')x=up+(s.way&&s.way.reach==='unknown'?', im Netz eingetragen':', von außen erreichbar');
+ else if(r.state!=='handy')t='Erreichbarkeit wird geprüft';
+ if(!c&&lastRes&&lastRes.disk_warning){t='Speicher prüfen';x='Das Speicher-Limit passt nicht auf die Platte.';c='warn'}
+ $('n_state').textContent=t;$('n_state').className=c;$('n_sub').textContent=x}
+/*Die Zeilen, nach jedem Status*/
+function nodePaint(){const s=cur;if(!s||!s.rr)return;const r=s.rr,t=s.traffic,dy=t.day,a=s.announce,rf=s.reflector||{},dot=(id,c)=>{$(id).className='nd '+c},unk=s.way&&s.way.reach==='unknown';
+ const rc=r.state==='ok'&&!unk||r.state==='bruecke'||r.state==='handy'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn',
+  rt=r.state==='ok'?(unk?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
+ $('no_ret').textContent=r.state==='handy'?'Verbunden':rc==='ok'?'Erreichbar':'Erreichbarkeit';
+ $('no_res').textContent=(r.state==='handy'?'':rt+', ')+npN(s.dht_contacts)+' Kontakte';npIc('no_re',s.dht_running?rc:'warn');
+ dot('nd_dht',s.dht_running?'ok':'bad');$('nv_dht').textContent=s.dht_running?(s.dht_contacts>=5?'verbunden':s.dht_contacts>0?'schwach':'keine Kontakte'):'aus';$('nw_c').textContent=npN(s.dht_contacts);
+ dot('nd_blob',rc);$('ns_blob').textContent='TCP '+s.tcp_port;$('nv_blob').textContent=rt;
+ dot('nd_refl',rf.listening?'ok':'warn');$('ns_refl').textContent=rf.port?'TCP '+rf.port:'';
+ $('nv_refl').textContent=rf.listening?(rf.quota_bytes?npOf(rf.used_bytes,rf.quota_bytes):'bereit'):'nicht aktiv';
+ $('no_outv').textContent=npSz(dy.bytes);
+ $('no_outs').textContent=dy.blobs?npN(dy.blobs)+' Blobs in 24 Std, '+npN(dy.peers)+' Anfragen':t.last_delivery_ago>=0?'in 24 Std nichts, zuletzt '+ago(t.last_delivery_ago):'noch nichts abgeholt';
+ $('t_blobs').textContent=npN(dy.blobs);$('t_bytes').textContent=fmt(dy.bytes);$('nw_p').textContent=npN(dy.peers);nodeOut();
+ const pc=s.limit_bytes>0?Math.round(100*s.used_bytes/s.limit_bytes):-1,of=pc<0?npSz(s.used_bytes):npOf(s.used_bytes,s.limit_bytes);
+ $('no_stv').textContent=pc<0?'':pc+' %';$('fill').style.width=Math.max(0,Math.min(100,pc))+'%';
+ $('n_stor').textContent=of+(pc<0?'':' · '+pc+' % voll');$('n_blobs').textContent=npN(s.blobs);
+ const dw=lastRes&&lastRes.disk_warning;$('no_sts').textContent=dw?'Limit passt nicht auf die Platte':of+', '+npN(s.blobs)+' Blobs';npIc('no_st',dw?'warn':'ok');
+ $('a_total').textContent=npN(a.ok_total);$('a_open').textContent=npN(a.wanted)+' / '+npN(a.open);$('a_last').textContent=a.ago<0?'noch keiner':npN(a.last_ok)+' von '+npN(a.last_batch)+' ('+ago(a.ago)+')';
+ $('no_anv').textContent=a.wanted?npN(a.wanted):'';
+ $('no_ans').textContent=!s.visible||r.state==='aus'?'ausgeschaltet':a.open?'noch '+npN(a.open)+' offen':a.ago<0?'noch nichts gemeldet':'alles gemeldet, zuletzt '+ago(a.ago);
+ npIc('no_an',s.visible&&r.state!=='aus'?'ok':'off');
+ nodeHead();nodeDev()}
+/*Stunden und Gegenstellen: nur, solange sie aufgeklappt sind*/
+function nodeOut(){const s=cur;if(!s||!$('no_out').open)return;const t=s.traffic;
+ const ch=$('chart');ch.textContent='';const mx=Math.max(1,...t.hours.map(h=>h[0]));
+ t.hours.forEach((h,i)=>{const b=el('i',h[0]?'':'z');b.style.height=Math.max(3,Math.round(60*h[0]/mx))+'px';b.title=(24-i-1)+' h zurück: '+h[0]+' Blobs, '+fmt(h[1]);ch.appendChild(b)});
+ const pl=$('plist');pl.textContent='';
+ if(!t.peer_list.length){const tr=el('tr');const td=el('td','mut','noch keine Verbindungen');td.colSpan=5;tr.appendChild(td);pl.appendChild(tr)}
+ t.peer_list.forEach(p=>{const tr=el('tr');tr.appendChild(el('td',null,p.ip));
+  const tg=el('td'),tn=el('span','tag'+(p.oxide?' o':p.role==='peer'?' p':''),p.oxide?'LBRY Oxide':p.role==='peer'?'Peer':'Scanner');tn.translate=false;tg.appendChild(tn);tr.appendChild(tg);
+  if(p.blobs){tr.appendChild(el('td',null,npN(p.blobs)));tr.appendChild(el('td',null,fmt(p.bytes)))}
+  else{/*Nichts geholt: sagen, warum*/const w=el('td','mut',p.cut?'abgebrochen':p.missed?'nicht da':p.role==='peer'?'nur gefragt':p.oxide==='feed'?'Feed-Einstieg':p.oxide?'Zensus':'–');w.colSpan=2;tr.appendChild(w)}
+  tr.appendChild(el('td',null,ago(p.ago)));pl.appendChild(tr)})}
+$('no_out').addEventListener('toggle',nodeOut);
+/*„Dieses Gerät“, nach jeder Messung*/
+function nodeDev(){const j=lastRes;if(!j)return;const nv=typeof NV!=='undefined'&&NV&&NV.newer,cpu=$('rs_cpu').textContent;
+ $('rs_disk').textContent=npOf(j.disk_used,j.disk_total)+', '+npSz(j.disk_avail)+' frei';
+ $('no_gev').textContent=npSz(j.rss);$('no_ges').className=nv?'ac':'';
+ $('no_ges').textContent=nv?'Neue Version '+NV.version:(/\d/.test(cpu)?'CPU '+cpu+', ':'')+'Version '+j.ver}
+nodePaint();
 /* ---- Brücke (iroh) ---- */
 function brSync(){const sd=$('br_o_seed').checked,sv=$('br_o_dir').checked||$('br_o_onr').checked;const m=!sd&&!sv?'aus':sd&&!sv?'seed':!sd&&sv?'serve':'mix';const e=$('br_mode');if(!e)return;if(document.activeElement!==e)e.value=m;e.querySelector('option[value=mix]').hidden=m!=='mix';
  const n={aus:'Dein Node gibt nur direkt ab, ohne Brücke.',seed:'Dein Node gibt direkt ab, wenn er von außen erreichbar ist, sonst über eine Brücke.',serve:'Seeder melden sich bei dir, deine Brücke liefert ihre Blobs an LBRY-Apps aus.',mix:'Die Einzelschalter passen zu keiner der drei Rollen. Du kannst sie unter „Einzelne Funktionen“ ändern.'};const t=$('br_modenote');if(t)t.textContent=T0(n[m])}
@@ -491,9 +557,9 @@ async function brLoad(){if(!$('br_card'))return;
  pull();setInterval(qi(()=>{if(document.visibilityState==='visible')pull()}),10000)})();
 /* Start-Seite: iroh an/aus. Schreibt nur die Einstellungen; wirkt nach dem Neustart des Nodes. */
 (function(){const sw=$('node_sw');if(!sw)return;const tsw=$('top_sw');
- if(typeof GUEST!=='undefined'&&GUEST){$('nr_node').hidden=true;return}
+ if(typeof GUEST!=='undefined'&&GUEST){sw.hidden=true;return}
  let on=true,busy=false;
- function paint(){sw.textContent=T0(on?'An':'Aus');sw.setAttribute('aria-checked',on?'true':'false');sw.classList.toggle('alt',!on);$('nd_node').className='nd'+(on?' ok':'');$('node_off').hidden=on;if(tsw){tsw.setAttribute('aria-checked',on?'true':'false');tsw.classList.remove('arm');tsw.title=T0(on?'Node ist an, zum Ausschalten tippen':'Node ist aus, zum Einschalten tippen')}}
+ function paint(){sw.textContent=T0(on?'An':'Aus');sw.setAttribute('aria-checked',on?'true':'false');NODEON=on;nodeHead();if(tsw){tsw.setAttribute('aria-checked',on?'true':'false');tsw.classList.remove('arm');tsw.title=T0(on?'Node ist an, zum Ausschalten tippen':'Node ist aus, zum Einschalten tippen')}}
  async function pull(){if(busy)return;try{const se=await (await fetch('/api/settings')).json();const x=((se&&se.settings)||[]).find(y=>y.key==='node_on');const v=x?(x.value!==''&&x.value!=null?x.value:x.default):'1';const n=v!=='0';if(n!==on||sw.textContent==='…'){on=n;paint()}}catch(e){}}
  const flip=async()=>{if(busy)return;busy=true;sw.disabled=true;if(tsw)tsw.disabled=true;const want=!on;
   try{const j=await (await fetch('/api/settings',{method:'POST',body:JSON.stringify({node_on:want?'1':'0'})})).json();if(j.ok){on=want;try{localStorage.setItem('node_on',want?'1':'0')}catch(e){}}}catch(e){}
@@ -511,10 +577,9 @@ async function brLoad(){if(!$('br_card'))return;
  async function pull(){if(busy)return;try{const [st,se]=await Promise.all([fetch('/api/bridge').then(r=>r.json()),fetch('/api/settings').then(r=>r.json())]);
   const row=$('nr_iroh');if(!st.available||(typeof GUEST!=='undefined'&&GUEST)){row.hidden=true;return}row.hidden=false;
   const run=st.mode==='serve'?'serve':st.mode==='seed'?'seed':'aus',want=cfg(se),on=want!=='aus';
-  $('nv_iroh').textContent=name(run);
-  const diff=run!==want;$('nd_iroh').className='nd '+(run!=='aus'&&!diff?'ok':'warn');
-  $('ns_iroh').textContent=note||(diff?T0('schaltet um: gewählt ist')+' '+name(want):'');
-  sw.textContent=on?T0('An'):T0('Aus');sw.setAttribute('aria-checked',on?'true':'false');sw.dataset.want=want;
+  const diff=run!==want,gv=((typeof cur!=='undefined'&&cur&&cur.way)||{}).giving||'',dir=/^direct/.test(gv),zu=run==='serve'&&gv==='serve_closed';$('no_bri').className='noi '+(run==='aus'&&!diff?'off':diff||zu||run==='seed'&&!st.connected&&!dir?'warn':'ok');
+  $('ns_iroh').textContent=note||(diff?T0('schaltet um: gewählt ist')+' '+name(want):zu?'dein Port ist zu, so hilft sie niemandem':run==='serve'?'hilft Nodes ohne offenen Port':run==='seed'?(dir?'gerade nicht nötig, du gibst direkt ab':st.connected?'gibt deine Videos über eine Brücke ab':'sucht eine Brücke'):'aus');
+  sw.textContent=on?T0('An'):T0('Aus');sw.setAttribute('aria-checked',on?'true':'false');sw.dataset.want=want;sw.dataset.run=name(run);
  }catch(e){}}
  sw.onclick=async()=>{busy=true;sw.disabled=true;try{const se=await (await fetch('/api/settings')).json();const cur=cfg(se);let body;
   if(cur!=='aus'){try{localStorage.setItem('br_last',cur)}catch(e){}body={offer_seed:'0',offer_dir:'0',offer_onramp:'0'}}
@@ -662,16 +727,18 @@ if($('nl_rng'))document.querySelectorAll('#nl_rng .fc').forEach(b=>{b.classList.
 if($('rnb_go'))$('rnb_go').onclick=()=>{showTab('netz');window.scrollTo(0,0)};
 setInterval(()=>{if(!document.hidden&&(tabNow==='netz'||tabNow==='blobs'))rnLoad()},30000);
 /*Die Diagnose entsteht als Text, nicht auf der Seite. Der Übersetzer der Seite sieht sie nicht, deshalb hier*/
-const NDEN=[["LBRY Oxide Diagnose ·","LBRY Oxide diagnosis ·"],["Wallet-Server: ","Wallet server: "],["noch keiner benutzt","none used yet"],[" · Ersatz keiner"," · spare none"],[" · Ersatz aus"," · spare off"],[" · Ersatz "," · spare "],[", noch nicht gesucht",", not searched yet"],[", gesucht ",", searched "],["Windows-Firewall: offen","Windows Firewall: open"],["Windows-Firewall: zu","Windows Firewall: closed"],["Windows-Firewall: gesperrt","Windows Firewall: blocked"],["Windows-Firewall: alles blockiert","Windows Firewall: blocks everything"],["Windows-Firewall: aus","Windows Firewall: off"],["Android-App: verbunden, Akku-Ausnahme ","Android app: connected, battery exemption "],["Android-App: nein","Android app: no"],[", Mitteilung ",", notification "],[", Mobilnetz ",", mobile data "],[" · Stufe "," · level "],["exemption ja","exemption yes"],["exemption nein","exemption no"],["notification ja","notification yes"],["notification nein","notification no"],["mobile data ja","mobile data yes"],["mobile data nein","mobile data no"],["Speicher je Menge (Anzahl · geschaetzt):","Memory per set (count · estimated):"],["CPU-Zeit je Aufgabe (Name, Threads, gesamt s, zuletzt s in ","CPU time per task (name, threads, total s, recent s in "],["Threads nach Name (mehr als einer): ","Threads by name (more than one): "],["CPU-Zeit Prozess gesamt (s) · davon laufende Threads · davon bereits beendete Threads: ","CPU time of the process (s) · running threads · finished threads: "],["Beendete Threads nach Name (Name, Anzahl, CPU s; erfasst ","Finished threads by name (name, count, CPU s; recorded "],[" s von "," s of "],["Ankündigungen seit Start: neu ","Announcements since start: new "],[" · erneut "," · repeated "],[" · aus Merkzettel gestrichen "," · removed from the list "],["Blob-Index (Schwelle ab ","Blob index (from "],["): aktiv, ","): active, "],[" SD-Blobs, Alter "," SD blobs, age "],[" s, offene Änderungen "," s, pending changes "],["): wird aufgebaut","): being built"],["): nicht aktiv","): not active"],["Signaturprüfung, verschiedene Claims seit Start: gültig ","Signature check, distinct claims since start: valid "],[" · ungültig "," · invalid "],[" · nicht prüfbar "," · not checkable "],[" · Treffer je Form 1/2/3/4/5/6 (gültig zählt nur Form 5): "," · hits per form 1/2/3/4/5/6 (only form 5 counts as valid): "],["Anfragen an den Node nach Adresse, Server-Zeit (Adresse · Anzahl · Dauer gesamt s · CPU s):","Requests to the node by address, server time (address · count · total s · CPU s):"],["Arbeitsspeicher nach Bereich (gesamt ","Memory by area (total "],[" MB, davon Heap/anonym "," MB, heap/anonymous "],[" MB, Dateien "," MB, files "],["Anfragen der Oberfläche seit Seitenstart (","Requests of the interface since page start ("],[" min offen"," min open"],[", ZU KURZ: die ersten Sekunden nach dem Laden sind ein Stoß, bitte 10 min warten",", TOO SHORT: the first seconds after loading are a burst, please wait 10 min"],["): gesamt ","): total "],[" pro min, davon aus dem Zwischenspeicher "," per min, from the cache "],["Häufigste Adressen (Adresse · Aufrufe · aus Zwischenspeicher · pro min):","Most frequent addresses (address · calls · from cache · per min):"]];
+const NDEN=[["Zustand: ","State: "],["Brücke: ","Bridge: "],["LBRY Oxide Diagnose ·","LBRY Oxide diagnosis ·"],["Wallet-Server: ","Wallet server: "],["noch keiner benutzt","none used yet"],[" · Ersatz keiner"," · spare none"],[" · Ersatz aus"," · spare off"],[" · Ersatz "," · spare "],[", noch nicht gesucht",", not searched yet"],[", gesucht ",", searched "],["Windows-Firewall: offen","Windows Firewall: open"],["Windows-Firewall: zu","Windows Firewall: closed"],["Windows-Firewall: gesperrt","Windows Firewall: blocked"],["Windows-Firewall: alles blockiert","Windows Firewall: blocks everything"],["Windows-Firewall: aus","Windows Firewall: off"],["Android-App: verbunden, Akku-Ausnahme ","Android app: connected, battery exemption "],["Android-App: nein","Android app: no"],[", Mitteilung ",", notification "],[", Mobilnetz ",", mobile data "],[" · Stufe "," · level "],["exemption ja","exemption yes"],["exemption nein","exemption no"],["notification ja","notification yes"],["notification nein","notification no"],["mobile data ja","mobile data yes"],["mobile data nein","mobile data no"],["Speicher je Menge (Anzahl · geschaetzt):","Memory per set (count · estimated):"],["CPU-Zeit je Aufgabe (Name, Threads, gesamt s, zuletzt s in ","CPU time per task (name, threads, total s, recent s in "],["Threads nach Name (mehr als einer): ","Threads by name (more than one): "],["CPU-Zeit Prozess gesamt (s) · davon laufende Threads · davon bereits beendete Threads: ","CPU time of the process (s) · running threads · finished threads: "],["Beendete Threads nach Name (Name, Anzahl, CPU s; erfasst ","Finished threads by name (name, count, CPU s; recorded "],[" s von "," s of "],["Ankündigungen seit Start: neu ","Announcements since start: new "],[" · erneut "," · repeated "],[" · aus Merkzettel gestrichen "," · removed from the list "],["Blob-Index (Schwelle ab ","Blob index (from "],["): aktiv, ","): active, "],[" SD-Blobs, Alter "," SD blobs, age "],[" s, offene Änderungen "," s, pending changes "],["): wird aufgebaut","): being built"],["): nicht aktiv","): not active"],["Signaturprüfung, verschiedene Claims seit Start: gültig ","Signature check, distinct claims since start: valid "],[" · ungültig "," · invalid "],[" · nicht prüfbar "," · not checkable "],[" · Treffer je Form 1/2/3/4/5/6 (gültig zählt nur Form 5): "," · hits per form 1/2/3/4/5/6 (only form 5 counts as valid): "],["Anfragen an den Node nach Adresse, Server-Zeit (Adresse · Anzahl · Dauer gesamt s · CPU s):","Requests to the node by address, server time (address · count · total s · CPU s):"],["Arbeitsspeicher nach Bereich (gesamt ","Memory by area (total "],[" MB, davon Heap/anonym "," MB, heap/anonymous "],[" MB, Dateien "," MB, files "],["Anfragen der Oberfläche seit Seitenstart (","Requests of the interface since page start ("],[" min offen"," min open"],[", ZU KURZ: die ersten Sekunden nach dem Laden sind ein Stoß, bitte 10 min warten",", TOO SHORT: the first seconds after loading are a burst, please wait 10 min"],["): gesamt ","): total "],[" pro min, davon aus dem Zwischenspeicher "," per min, from the cache "],["Häufigste Adressen (Adresse · Aufrufe · aus Zwischenspeicher · pro min):","Most frequent addresses (address · calls · from cache · per min):"]];
 $('ndiag').onclick=async()=>{const L=['LBRY Oxide Diagnose · '+new Date().toLocaleString(LOC)];if(lastRes&&lastRes.ver)L.push('Version '+verText(lastRes));
- document.querySelectorAll('#ncard .nr').forEach(r=>{if(r.hidden)return;const a=[...r.children[0].childNodes].map(n=>n.textContent.trim()).filter(Boolean).join(' '),b=r.children[1].textContent.replace(/\s+/g,' ').trim();L.push(a+': '+b)});
+ /*Erst der Satz oben, dann jede Zeile der Seite, auch die zugeklappten. Knöpfe und leere Werte bleiben weg*/
+ L.push('Zustand: '+$('n_state').textContent+' · '+$('n_sub').textContent);if(!$('nr_iroh').hidden)L.push('Brücke: '+($('iroh_sw').dataset.run||'')+' '+$('iroh_sw').textContent+' · '+$('ns_iroh').textContent);
+ document.querySelectorAll('#ncard .nr').forEach(r=>{if(r.hidden)return;const a=[...r.children[0].childNodes].map(n=>n.textContent.trim()).filter(Boolean).join(' '),w=r.children[1].cloneNode(true);w.querySelectorAll('button').forEach(x=>x.remove());const b=w.textContent.replace(/\s+/g,' ').trim();if(b&&b!=='–')L.push(a+': '+b)});
  const hb=lastRes&&lastRes.hubs;if(hb)L.push('Wallet-Server: '+(hb.used||'noch keiner benutzt')+' · Ersatz '+(hb.on?(hb.list.filter(x=>!x.own).map(x=>x.a+' '+x.ms+' ms').join(', ')||'keiner')+(hb.at?', gesucht '+new Date(hb.at*1000).toLocaleString(LOC):', noch nicht gesucht'):'aus'));
  const fw=lastRes&&lastRes.fw;if(fw)L.push('Windows-Firewall: '+({open:'offen',closed:'zu',blocked:'gesperrt',locked:'alles blockiert',off:'aus'}[fw]||fw));
  const th=lastRes&&lastRes.thr;if(DROID)L.push('Android-App: '+(droid.app?'verbunden, Akku-Ausnahme '+(droid.bat?'ja':'nein')+', Mitteilung '+(droid.notif?'ja':'nein')+', Mobilnetz '+(droid.metered?'ja':'nein'):'nein')+' · Stufe '+enNow());const ds=lastRes&&lastRes.ds;if(ds&&ds.length){L.push('Speicher je Menge (Anzahl · geschaetzt):');ds.forEach(x=>L.push(' '+x[0]+' · '+x[1]+' · '+(x[2]/1048576).toFixed(1)+' MB'))}if(th&&th.top&&th.top.length){L.push('CPU-Zeit je Aufgabe (Name, Threads, gesamt s, zuletzt s in '+th.win+' s):');th.top.forEach(x=>L.push(' '+x[0]+' · '+x[1]+' · '+x[2]+' · '+x[3]));if(th.cnt&&th.cnt.length)L.push('Threads nach Name (mehr als einer): '+th.cnt.map(x=>x[0]+' ×'+x[1]).join(', '));if(th.proc>=0)L.push('CPU-Zeit Prozess gesamt (s) · davon laufende Threads · davon bereits beendete Threads: '+th.proc+' · '+th.live+' · '+Math.max(0,th.proc-th.live).toFixed(1));if(th.exited&&th.exited.length)L.push('Beendete Threads nach Name (Name, Anzahl, CPU s; erfasst '+th.exited_s+' s von '+Math.max(0,th.proc-th.live).toFixed(1)+' s):\n'+th.exited.map(x=>' '+x[0]+' · '+x[1]+' · '+x[2]).join('\n'));if(th.ann)L.push('Ankündigungen seit Start: neu '+th.ann[0]+' · erneut '+th.ann[1]+' · aus Merkzettel gestrichen '+th.ann[2]);if(th.bi)L.push('Blob-Index (Schwelle ab '+(th.bi[7]?nf(th.bi[7]):'?')+' Blobs): '+(th.bi[0]?'aktiv, '+th.bi[2]+' Blobs, '+(th.bi[3]/1073741824).toFixed(1)+' GB, '+th.bi[4]+' SD-Blobs, Alter '+th.bi[5]+' s, offene Änderungen '+th.bi[6]:(th.bi[1]?'wird aufgebaut':'nicht aktiv')));if(th.sig)L.push('Signaturprüfung, verschiedene Claims seit Start: gültig '+th.sig[0]+' · ungültig '+th.sig[1]+' · nicht prüfbar '+th.sig[2]+(th.sigf?' · Treffer je Form 1/2/3/4/5/6 (gültig zählt nur Form 5): '+th.sigf.join('/'):''));if(th.reqs&&th.reqs.length)L.push('Anfragen an den Node nach Adresse, Server-Zeit (Adresse · Anzahl · Dauer gesamt s · CPU s):\n'+th.reqs.map(x=>' '+x[0]+' · '+x[1]+' · '+x[2]+' · '+x[3]).join('\n'))}
  const mm=lastRes&&lastRes.mem;if(mm&&mm.top&&mm.top.length){L.push('Arbeitsspeicher nach Bereich (gesamt '+Math.round(mm.rss/1024)+' MB, davon Heap/anonym '+Math.round(mm.anon/1024)+' MB, Dateien '+Math.round(mm.file/1024)+' MB):');mm.top.forEach(x=>L.push(' '+x[0]+' · '+(x[1]/1024).toFixed(1)+' MB'))}
  try{const q=window.__fq;if(q){const mi=Math.max(.5,(Date.now()-q.t0)/60000),ks=Object.keys(q.m);let tot=0,cac=0;ks.forEach(k=>{tot+=q.m[k][0];cac+=q.m[k][1]});L.push('Anfragen der Oberfläche seit Seitenstart ('+mi.toFixed(1)+' min offen'+(mi<3?', ZU KURZ: die ersten Sekunden nach dem Laden sind ein Stoß, bitte 10 min warten':'')+'): gesamt '+tot+' = '+(tot/mi).toFixed(1)+' pro min, davon aus dem Zwischenspeicher '+cac);L.push('Häufigste Adressen (Adresse · Aufrufe · aus Zwischenspeicher · pro min):');ks.map(k=>[k,q.m[k][0],q.m[k][1]]).sort((a,b)=>b[1]-a[1]).slice(0,14).forEach(x=>L.push(' '+x[0]+' · '+x[1]+' · '+x[2]+' · '+(x[1]/mi).toFixed(1)))}}catch(e){}
  let t=L.join('\n');if(LANG==='en')NDEN.forEach(p=>{t=t.split(p[0]).join(p[1])});try{await navigator.clipboard.writeText(t);$('nmsg').textContent='kopiert'}catch(e){$('nraw').hidden=false;$('nraw').textContent=t;$('nmsg').textContent='bitte von Hand kopieren'}};
-$('nrawb').onclick=()=>{const r=$('nraw');if(!r.hidden&&r._json){r.hidden=true;return}r._json=1;r.hidden=false;r.textContent=JSON.stringify({status:cur,resources:lastRes},null,1)};
+$('nrawb').onclick=()=>{const r=$('nrawj');if(!r.hidden){r.hidden=true;return}r.hidden=false;r.textContent=JSON.stringify({status:cur,resources:lastRes},null,1)};
 $('lim_in').oninput=()=>{limDirty=true;$('lim_msg').textContent=''};
 $('lim_go').onclick=async()=>{const m=$('lim_msg'),v=Math.floor(+$('lim_in').value);
  if(!(v>=1)){m.textContent='Bitte eine Zahl ab 1 eingeben';return}

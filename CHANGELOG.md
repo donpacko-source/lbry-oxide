@@ -1,5 +1,14 @@
 # Changes
 
+## 0.7.9
+
+- Mac app: node, trading and studio for macOS 13 or later, one file for Apple and Intel processors. macOS stops the first start because the app is not registered with Apple, the handbook shows how to allow it
+- Node page: one sentence at the top says whether everything is fine and, if not, why. Below it there is one line per topic, the details unfold in place
+- The pages Node and Storage no longer count all files in the blob folder again and again. With a large library that kept a processor busy for as long as the storage page was open
+- Copy diagnostics now also contains the peak values
+- When GitHub refuses the download of the trading program for a moment, the node tries again by itself
+- The interface did not open at all in Safari before version 16.4. The cause is gone, but it has not been tried on such a device
+
 ## 0.7.8
 
 - New versions: the bell, the Node page and a notification on the phone tell you when there is one. The node checks once a day at GitHub. It never installs anything by itself, and you can switch it off in the settings

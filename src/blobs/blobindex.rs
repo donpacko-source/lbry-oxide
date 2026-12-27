@@ -6,9 +6,8 @@
 //!  * Er liegt im Arbeitsspeicher (20 Byte je Blob plus die wenigen SD-Blobs mit vollem Hash), nicht auf der Platte.
 //!  * Schreib- und Löschstellen melden `added` und `removed`. Der Ordner bleibt die Wahrheit: alle 6 Stunden wird neu aufgebaut,
 //!    Abweichungen verschwinden dann.
-//!  * Eingesetzt wird er bei der Nutzungszählung (`dht::local_usage`) und bei der Auswahl der anzukündigenden Blobs.
-//!
-//! Nicht Teil dieser Stufe: Speichern auf der Platte, Streams-Liste und Speicherkarte aus dem Index.
+//!  * Eingesetzt wird er bei der Nutzungszählung (`dht::local_usage`), bei der Auswahl der anzukündigenden Blobs und bei der
+//!    Aufschlüsselung auf der Seite „Speicher“ (`storage_map`).
 
 use lbry_dht::id::from_hex;
 use std::collections::{HashMap, HashSet};
@@ -40,7 +39,8 @@ struct Index {
     bytes: u64,
 }
 
-fn k128(h: &H48) -> u128 {
+/// Kürzel eines Blobs im Index: die ersten 16 Byte seines Hashes.
+pub fn k128(h: &H48) -> u128 {
     let mut a = [0u8; 16];
     a.copy_from_slice(&h[..16]);
     u128::from_be_bytes(a)
@@ -103,6 +103,14 @@ impl Index {
 
     fn pending(&self) -> usize {
         self.add.len() + self.rem.len()
+    }
+
+    /// Die nächsten `n` Blobs nach dem Kürzel `after`, in der Reihenfolge der Kürzel.
+    fn slice(&mut self, after: Option<u128>, n: usize, out: &mut Vec<(u128, u32)>) {
+        self.merge();
+        let a = after.map_or(0, |k| self.keys.partition_point(|x| *x <= k));
+        let b = (a + n).min(self.keys.len());
+        out.extend(self.keys[a..b].iter().copied().zip(self.sizes[a..b].iter().copied()));
     }
 
     /// Hinzugefügtes und Entferntes in die sortierten Felder einarbeiten.
@@ -338,6 +346,28 @@ pub fn contains_hash(h: &H48) -> Option<bool> {
     }
     let g = IDX.lock().unwrap_or_else(|e| e.into_inner());
     g.as_ref().map(|i| i.contains(k128(h)))
+}
+
+/// Alle Blobs der Reihe nach mit Kürzel und Größe. Geht stückweise vor, dazwischen ist der Index für andere frei.
+/// `false`: Er ist nicht (mehr) aktiv, was bis dahin kam, ist unvollständig.
+pub fn each(mut f: impl FnMut(u128, u32)) -> bool {
+    each_step(1 << 16, &mut f)
+}
+
+fn each_step(step: usize, f: &mut dyn FnMut(u128, u32)) -> bool {
+    let mut last: Option<u128> = None;
+    let mut part: Vec<(u128, u32)> = Vec::new();
+    loop {
+        part.clear();
+        {
+            let mut g = IDX.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(i) = g.as_mut().filter(|_| active()) else { return false };
+            i.slice(last, step, &mut part);
+        }
+        let Some(&(k, _)) = part.last() else { return true };
+        last = Some(k);
+        part.iter().for_each(|(k, size)| f(*k, *size));
+    }
 }
 
 /// Alle SD-Blobs mit ihrem Head-Blob.
@@ -624,6 +654,31 @@ mod tests {
         // unbekanntes Entfernen ändert nichts
         assert!(!i.remove_blob(99));
         assert_eq!((i.count, i.bytes), (3, 600));
+    }
+
+    /// Stückweise durchgehen liefert jeden Blob genau einmal, auch mit offenen Änderungen und an den Grenzen der Stücke.
+    #[test]
+    fn stueckweise_durchgehen_trifft_jeden_blob_einmal() {
+        let mut i = Index::from_sorted((0..10u128).map(|k| (k * 10, k as u32 + 1)).collect(), HashMap::new());
+        i.add_blob(55, 7);
+        i.add_blob(200, 8);
+        i.remove_blob(0);
+        i.remove_blob(30);
+        let want: Vec<(u128, u32)> = vec![(10, 2), (20, 3), (40, 5), (50, 6), (55, 7), (60, 7), (70, 8), (80, 9), (90, 10), (200, 8)];
+        for step in [1, 2, 3, 5, 10, 11, 1000] {
+            let (mut got, mut last) = (Vec::new(), None);
+            loop {
+                let n = got.len();
+                i.slice(last, step, &mut got);
+                assert!(got.len() - n <= step);
+                if got.len() == n {
+                    break;
+                }
+                last = got.last().map(|x| x.0);
+            }
+            assert_eq!(got, want, "Schritt {step}");
+        }
+        assert_eq!((i.count as u64, i.bytes), (want.len() as u64, want.iter().map(|x| x.1 as u64).sum()));
     }
 
     #[test]

@@ -115,9 +115,9 @@ async function brLoad(){if(!$('br_card'))return;
  pull();setInterval(qi(()=>{if(document.visibilityState==='visible')pull()}),10000)})();
 /* Start-Seite: iroh an/aus. Schreibt nur die Einstellungen; wirkt nach dem Neustart des Nodes. */
 (function(){const sw=$('node_sw');if(!sw)return;const tsw=$('top_sw');
- if(typeof GUEST!=='undefined'&&GUEST){$('nr_node').hidden=true;return}
+ if(typeof GUEST!=='undefined'&&GUEST){sw.hidden=true;return}
  let on=true,busy=false;
- function paint(){sw.textContent=T0(on?'An':'Aus');sw.setAttribute('aria-checked',on?'true':'false');sw.classList.toggle('alt',!on);$('nd_node').className='nd'+(on?' ok':'');$('node_off').hidden=on;if(tsw){tsw.setAttribute('aria-checked',on?'true':'false');tsw.classList.remove('arm');tsw.title=T0(on?'Node ist an, zum Ausschalten tippen':'Node ist aus, zum Einschalten tippen')}}
+ function paint(){sw.textContent=T0(on?'An':'Aus');sw.setAttribute('aria-checked',on?'true':'false');NODEON=on;nodeHead();if(tsw){tsw.setAttribute('aria-checked',on?'true':'false');tsw.classList.remove('arm');tsw.title=T0(on?'Node ist an, zum Ausschalten tippen':'Node ist aus, zum Einschalten tippen')}}
  async function pull(){if(busy)return;try{const se=await (await fetch('/api/settings')).json();const x=((se&&se.settings)||[]).find(y=>y.key==='node_on');const v=x?(x.value!==''&&x.value!=null?x.value:x.default):'1';const n=v!=='0';if(n!==on||sw.textContent==='…'){on=n;paint()}}catch(e){}}
  const flip=async()=>{if(busy)return;busy=true;sw.disabled=true;if(tsw)tsw.disabled=true;const want=!on;
   try{const j=await (await fetch('/api/settings',{method:'POST',body:JSON.stringify({node_on:want?'1':'0'})})).json();if(j.ok){on=want;try{localStorage.setItem('node_on',want?'1':'0')}catch(e){}}}catch(e){}
@@ -135,10 +135,9 @@ async function brLoad(){if(!$('br_card'))return;
  async function pull(){if(busy)return;try{const [st,se]=await Promise.all([fetch('/api/bridge').then(r=>r.json()),fetch('/api/settings').then(r=>r.json())]);
   const row=$('nr_iroh');if(!st.available||(typeof GUEST!=='undefined'&&GUEST)){row.hidden=true;return}row.hidden=false;
   const run=st.mode==='serve'?'serve':st.mode==='seed'?'seed':'aus',want=cfg(se),on=want!=='aus';
-  $('nv_iroh').textContent=name(run);
-  const diff=run!==want;$('nd_iroh').className='nd '+(run!=='aus'&&!diff?'ok':'warn');
-  $('ns_iroh').textContent=note||(diff?T0('schaltet um: gewählt ist')+' '+name(want):'');
-  sw.textContent=on?T0('An'):T0('Aus');sw.setAttribute('aria-checked',on?'true':'false');sw.dataset.want=want;
+  const diff=run!==want,gv=((typeof cur!=='undefined'&&cur&&cur.way)||{}).giving||'',dir=/^direct/.test(gv),zu=run==='serve'&&gv==='serve_closed';$('no_bri').className='noi '+(run==='aus'&&!diff?'off':diff||zu||run==='seed'&&!st.connected&&!dir?'warn':'ok');
+  $('ns_iroh').textContent=note||(diff?T0('schaltet um: gewählt ist')+' '+name(want):zu?'dein Port ist zu, so hilft sie niemandem':run==='serve'?'hilft Nodes ohne offenen Port':run==='seed'?(dir?'gerade nicht nötig, du gibst direkt ab':st.connected?'gibt deine Videos über eine Brücke ab':'sucht eine Brücke'):'aus');
+  sw.textContent=on?T0('An'):T0('Aus');sw.setAttribute('aria-checked',on?'true':'false');sw.dataset.want=want;sw.dataset.run=name(run);
  }catch(e){}}
  sw.onclick=async()=>{busy=true;sw.disabled=true;try{const se=await (await fetch('/api/settings')).json();const cur=cfg(se);let body;
   if(cur!=='aus'){try{localStorage.setItem('br_last',cur)}catch(e){}body={offer_seed:'0',offer_dir:'0',offer_onramp:'0'}}

@@ -20,7 +20,7 @@
  ['pointermove','pointerup','pointercancel','scroll'].forEach(ev=>document.addEventListener(ev,e=>{if(ev==='pointermove'&&e.pointerType==='mouse')return;disarm()},{passive:true,capture:true}));
 })();
 
-/* Verkehr im Netz, rückwirkend: Tage, Wochen, Monate, Jahre (aus traffic.dat, UTC) */
+/* Systemanalyse: was dieses Gerät kann */
 (function(){const d=$('nsys');if(!d||GUEST)return;const b=$('nsys_b');
  const gb=x=>x>=1073741824?(x/1073741824).toFixed(x>=10737418240?0:1)+' GB':Math.round(x/1048576)+' MB';
  const dur=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),en=LANG==='en';return d?d+(en?' d ':' T ')+h+' h':h?h+' h '+m+' min':m+' min'};
@@ -56,27 +56,3 @@
   const refl=j.ram_total>=1073741824&&j.disk_free>=50*1073741824;add(refl?'ok':'info',(en?'Reflector storage (50 GB+ free): ':'Reflector-Speicher (ab 50 GB frei): ')+(refl?(en?'yes':'ja'):(en?'not enough space':'zu wenig Platz')));
  }
  d.addEventListener('toggle',()=>{if(d.open)pull()});setInterval(qi(()=>{if(d.open&&tabNow==='node')pull()}),10000)})();
-(function(){const d=$('nlim');if(!d||GUEST)return;const b=$('nlim_b');const gb=x=>x>=1073741824?(x/1073741824).toFixed(1)+' GB':Math.round(x/1048576)+' MB';
- async function pull(){try{const j=await (await fetch('/api/limits')).json();if(!j||!j.ok)return;const en=LANG==='en';
-  b.textContent='';const row=(k,v)=>{const r=document.createElement('div');r.textContent=k+': '+v;b.appendChild(r)};
-  if(!j.known){row(en?'Device':'Gerät',en?'could not be measured, safe defaults are used':'nicht messbar, es gelten vorsichtige Standardwerte')}
-  else{row(en?'Memory':'Arbeitsspeicher',gb(j.ram_avail)+(en?' free of ':' frei von ')+gb(j.ram_total));row(en?'Processor cores':'Prozessorkerne',j.cores+' · '+(en?'load ':'Last ')+j.load1)}
-  row(en?'Open connections allowed':'Erlaubte offene Verbindungen',j.max_sessions+' · '+(en?'per peer ':'je Gegenstelle ')+j.max_per_ip);
-  row(en?'Parallel channel counters':'Gleichzeitige Kanal-Zähler',j.workers);
-  row(en?'Status':'Status',j.pressure?(en?'device under load, background work pauses':'Gerät unter Last, Hintergrundarbeit pausiert'):(en?'fine':'in Ordnung'));
- }catch(e){}}
- d.addEventListener('toggle',()=>{if(d.open)pull()});setInterval(qi(()=>{if(d.open&&tabNow==='node')pull()}),5000)})();
-(function(){const d0=$('nvh');if(!d0||GUEST)return;let mode='days',data=null;
- const box=$('nvh_b'),c=(t,cl,x)=>{const e=document.createElement(t);if(cl)e.className=cl;if(x!=null)e.textContent=x;return e};
- const wk=k=>{const d=new Date(k+'T00:00:00Z'),w=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-w);return d.toISOString().slice(0,10)};
- function rows(){if(!data)return[];if(mode==='weeks'){const m={};(data.days||[]).forEach(r=>{const k=wk(r[0]);const o=m[k]||(m[k]=[k,0,0,0]);o[1]+=r[1];o[2]+=r[2];o[3]+=r[3]});return Object.keys(m).sort().map(k=>m[k])}return(data[mode]||[]).slice()}
- function paint(){box.textContent='';if(!data||!data.ok){box.textContent=T0('keine Daten');return}
-  const seg=c('div','fchips');seg.style.padding='0 0 8px';[['days','Tage'],['weeks','Wochen'],['months','Monate'],['years','Jahre']].forEach(([k,l])=>{const b=c('button','fc'+(mode===k?' on':''),T0(l));b.type='button';b.onclick=()=>{mode=k;paint()};seg.appendChild(b)});box.appendChild(seg);
-  const list=rows().reverse();let max=0;list.forEach(r=>max=Math.max(max,r[1]+r[2]+r[3]));
-  const wrap=c('div');wrap.style.cssText='max-height:340px;overflow:auto';
-  list.forEach(r=>{const row=c('div','nr');const l=c('span',null,mode==='weeks'?T0('Woche ab')+' '+r[0]:r[0]);const v=c('b',null,fmt(r[1]+r[2]+r[3]));const sub=c('small',null,' ↑ '+fmt(r[1])+' · ↓ '+fmt(r[2])+' · Web '+fmt(r[3]));v.appendChild(sub);row.appendChild(l);row.appendChild(v);wrap.appendChild(row);
-   const bar=c('div','bar');const i=c('i');i.style.width=(max>0?Math.max(2,Math.round(100*(r[1]+r[2]+r[3])/max)):0)+'%';bar.appendChild(i);wrap.appendChild(bar)});
-  if(!list.length)wrap.textContent=T0('noch keine Daten');box.appendChild(wrap);
-  box.appendChild(c('div','sm mut',T0('↑ gesendet an andere Nodes · ↓ von anderen Nodes geladen · Web = an Browser und Gäste ausgeliefert. Zeiten nach UTC.')))}
- async function load(){try{data=await (await fetch('/api/traffic')).json()}catch(e){data=null}paint()}
- d0.addEventListener('toggle',()=>{if(d0.open)load()})})();

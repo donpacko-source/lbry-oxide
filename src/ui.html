@@ -225,10 +225,22 @@ html.lo [data-go=subs],html.lo [data-go=kanal],html.lo [data-go=upload],html.lo 
 .light .dot{margin-top:5px;margin-right:7px}
 .light b{display:block;font-size:13px;font-weight:600}.light span{display:none;font-size:12px;color:var(--mut);margin-top:2px}
 .light .ld{display:none;font-size:12px;color:var(--mut);margin-top:6px}.light.open .ld{display:block}.ld .kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px solid var(--bd)}.ld .kv b{display:inline;font-size:12px;color:var(--fg,inherit);font-weight:600;text-align:right}.ld .hint{margin-top:6px;padding:7px 9px;border-radius:10px;background:rgba(255,170,60,.1);color:var(--fg,inherit)}.ld .hint.bad{background:rgba(255,90,90,.12)}.ld .bars{display:flex;align-items:flex-end;gap:2px;height:34px;margin:6px 0 2px}.ld .bars i{flex:1;background:var(--acc,#14b8a6);border-radius:2px;min-height:2px;opacity:.85}.ld .bars i.z{opacity:.25}.ld .lbtn{display:inline-block;margin-top:7px;padding:5px 11px;border:1px solid var(--bd);border-radius:99px;color:var(--fg,inherit);font-size:12px;cursor:pointer}.light.open{flex:1 1 100%;border-radius:14px;padding:9px 12px}.light.open span{display:block}
-.ncard{padding:6px 16px 12px}
-.nhero{display:flex;justify-content:space-between;align-items:flex-end;padding:12px 0 6px}.nhero b{font-size:26px;font-weight:800;letter-spacing:-.01em}.nhero small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
-.npill{font-size:13px;font-weight:600}.npill.ok{color:var(--ac)}.npill.warn{color:var(--warn)}.npill.bad{color:var(--bad)}
-.nstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 4px}.nstats b{display:block;font-size:17px;font-weight:700}.nstats span{font-size:11px;color:var(--mut)}
+.ncard{padding:6px 16px 12px;border-bottom:0!important}
+/*Node-Seite: ein Satz, darunter eine Zeile je Thema*/
+.nhero{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0 18px;border-bottom:1px solid var(--bd)}.nhero>div{min-width:0}.nhero b{display:block;font-size:26px;font-weight:700;letter-spacing:-.015em;line-height:1.2}.nhero b.warn{color:var(--warn)}.nhero b.bad{color:var(--bad)}.nhero b.off{color:var(--mut)}.nhero small{display:block;color:var(--mut);font-size:14px;line-height:1.45;margin-top:4px}
+.nsw{flex:none;position:relative;width:46px;height:27px;min-height:0!important;padding:0!important;margin:0;border-radius:99px!important;background:var(--soft)!important;border:1px solid var(--bd)!important;box-shadow:none!important;font-size:0!important;cursor:pointer;touch-action:manipulation;transition:background .15s}.nsw::after{content:"";position:absolute;left:3px;top:50%;width:19px;height:19px;margin-top:-9.5px;border-radius:50%;background:var(--mut);transition:transform .15s,background .15s}.nsw::before{content:"";position:absolute;inset:-10px}.nsw[aria-checked=true]{background:var(--ac)!important;border-color:var(--ac)!important}.nsw[aria-checked=true]::after{transform:translateX(19px);background:#fff}.nsw[disabled]{opacity:.5}.nsw:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.nhero .nsw{width:52px;height:30px}.nhero .nsw::after{width:22px;height:22px;margin-top:-11px}.nhero .nsw[aria-checked=true]::after{transform:translateX(22px)}
+.no{border-bottom:1px solid var(--bd)}.no>summary,div.no{display:flex;align-items:center;flex-wrap:wrap;gap:0 13px;padding:12px 0;min-height:64px;cursor:pointer;list-style:none}div.no{cursor:default}div.no[hidden]{display:none}.no>summary::-webkit-details-marker{display:none}
+.no>summary::after{content:"";order:1;flex:none;width:8px;height:8px;margin:0 3px 5px 1px;border-right:1.6px solid var(--mut);border-bottom:1.6px solid var(--mut);transform:rotate(45deg);transition:transform .15s}.no[open]>summary::after{transform:translateY(4px) rotate(-135deg)}.no>summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:8px}
+.noi{flex:none;width:38px;height:38px;border-radius:11px;background:var(--soft);display:grid;place-items:center;color:var(--ac)}.noi.warn{color:var(--warn)}.noi.bad{color:var(--bad)}.noi.off{color:var(--mut)}.noi svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.not{flex:1;min-width:0}.not b{display:block;font-size:15.5px;font-weight:600}.not small{display:block;color:var(--mut);font-size:13px;line-height:1.4;margin-top:1px}.not small.ac{color:var(--ac)}.nov{flex:none;font-size:16px;font-weight:600}
+.nobar{order:2;flex:0 0 calc(100% - 51px);margin:11px 0 1px 51px;height:5px;border-radius:3px;background:var(--soft);overflow:hidden}.nobar i{display:block;height:100%;border-radius:3px;background:var(--ac);transition:width .4s}
+.nob{padding:0 0 14px 51px}.nob .nsec{border-top:0;margin-top:6px;padding-top:10px}.nob .nr button{padding:0;min-height:0;font-size:13px;background:none;border:0;box-shadow:none;color:var(--ac)}.nowd{overflow-x:auto}.noc{padding:4px 0 8px}
+.ndet{margin-top:8px}.ndet>summary{cursor:pointer;color:var(--ac);font-size:13.5px;font-weight:600;padding:7px 0;list-style:none}.ndet>summary::-webkit-details-marker{display:none}.ndet>summary::after{content:' ▸'}.ndet[open]>summary::after{content:' ▾'}
+.nact{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.nodg{margin-top:18px}.nodg button{flex:1 1 100%;max-width:420px;padding:12px;border-radius:12px;background:var(--soft)!important;border:1px solid var(--bd)!important;color:var(--fg)!important;font-size:14.5px;font-weight:600}.nraw{white-space:pre-wrap;word-break:break-all;font-size:11px;background:var(--soft);border-radius:8px;padding:8px;margin-top:8px;max-height:260px;overflow:auto}
+@media(max-width:599px){.nob .nowd,.nob>.mdet,.nob>.ndet,.nob>.chart,.nob>.noc,.nob>.nsec{margin-left:-51px}}
+@media(min-width:900px){.ngrid{display:grid;grid-template-columns:1fr 1fr;gap:0 56px;align-items:start}}
+
 .nlc{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:14px;margin-top:6px;max-width:760px}
 .nlseg{display:flex;gap:2px;background:var(--soft);border-radius:99px;padding:3px;margin:0 0 12px}.nlseg .fc{flex:1;border:0;background:transparent;box-shadow:none;padding:6px 0;text-align:center;font-size:12px;color:var(--mut);border-radius:99px;justify-content:center}.nlseg .fc.on{background:var(--card);color:var(--fg);font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .nlh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.nlbig{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums}.nlwhen{font-size:12px;color:var(--mut);text-align:right}
@@ -238,8 +250,6 @@ html.lo [data-go=subs],html.lo [data-go=kanal],html.lo [data-go=upload],html.lo 
 .nsec{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);padding:16px 0 4px;border-top:1px solid var(--bd);margin-top:12px}.nsec.first{border-top:0;margin-top:0}
 .nr{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:6px 0;font-size:14px;color:var(--mut)}.nr b{font-weight:600;color:var(--fg);text-align:right}.nr small{color:var(--mut);font-size:12px;margin-left:6px;font-weight:400}
 .nd{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:9px;vertical-align:1px;background:var(--mut)}.nd.ok{background:var(--ac)}.nd.warn{background:var(--warn)}.nd.bad{background:var(--bad)}
-.ncard .cap{font-size:12px;color:var(--mut);margin-top:6px}.ndet{margin-top:10px}.ndet>summary{cursor:pointer;color:var(--ac);font-size:13px;font-weight:600;padding:6px 0;list-style:none}.ndet>summary::-webkit-details-marker{display:none}.ndet>summary::after{content:' ▸'}.ndet[open]>summary::after{content:' ▾'}
-.nact{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}#nraw{white-space:pre-wrap;word-break:break-all;font-size:11px;background:var(--soft);border-radius:8px;padding:8px;margin-top:8px;max-height:260px;overflow:auto}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tile{background:var(--soft);border-radius:12px;padding:11px;border:1px solid var(--bd)}.tile b{display:block;font-size:20px}.tile span{font-size:12px;color:var(--mut)}
 .inl{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.inl input{flex:1;min-width:0}
@@ -1579,34 +1589,44 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 </section>
 <section data-tab="node">
 <div class="card ncard" id="ncard">
-<div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><span id="n_pill" class="npill"></span></div>
-<div class="nstats"><div><b id="nw_c">–</b><span>Kontakte</span></div><div><b id="nw_p">–</b><span>Anfragen</span></div><div><b id="n_blobs">–</b><span>Blobs</span></div><div><b id="n_used">–</b><span>belegt</span></div></div>
-<div id="node_off" class="sm" hidden style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)"><b>Node ist aus.</b> Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar.</div>
-<div class="nr" id="nr_node"><span><i class="nd" id="nd_node"></i><b>Node</b><small id="ns_node">alles an oder aus</small></span><b><button id="node_sw" type="button" role="switch" aria-checked="true" class="alt" style="min-width:64px">…</button></b></div>
-<div class="nsec">Dienste</div>
+<div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><button id="node_sw" class="nsw" type="button" role="switch" aria-checked="true" aria-label="Node an oder aus">…</button></div>
+<div class="ngrid"><div>
+<details class="no" id="no_re"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3c2.6 2.5 3.8 5.5 3.8 9s-1.2 6.5-3.8 9c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3Z"/></svg></i><span class="not"><b id="no_ret">Erreichbar</b><small id="no_res">…</small></span></summary><div class="nob">
 <div class="nr"><span><i class="nd" id="nd_dht"></i>DHT</span><b id="nv_dht">–</b></div>
+<div class="nr"><span>Kontakte im DHT</span><b id="nw_c">–</b></div>
 <div class="nr noph"><span><i class="nd" id="nd_blob"></i>Blob-Server<small id="ns_blob"></small></span><b id="nv_blob">–</b></div>
 <div class="nr noph"><span><i class="nd" id="nd_refl"></i>Reflector<small id="ns_refl"></small></span><b id="nv_refl">–</b></div>
-<div class="nr" id="nr_iroh" hidden><span><i class="nd" id="nd_iroh"></i>iroh-Brücke<small id="ns_iroh"></small></span><b><span id="nv_iroh"></span> <button id="iroh_sw" type="button" role="switch" aria-checked="false" class="alt" style="margin-left:6px;min-width:64px">…</button></b></div>
-<div class="nsec noph">Ausgeliefert · letzte 24 Std</div>
-<div class="nr noph"><span>Ausgeliefert</span><b><span id="t_blobs">0</span> Blobs · <span id="t_bytes">0</span></b></div>
-<div class="nr"><span>Verlauf, Verbindungen, Tage und Monate</span><b><button type="button" class="alt" id="n_trgo" style="padding:5px 12px;font-size:13px">Details ›</button></b></div>
-<div hidden><span id="t_peers">0</span><span id="t_scan">0</span><span id="t_miss">0</span><div class="chart" id="chart"></div></div>
-<details class="ndet" id="nsys"><summary>Systemanalyse: was dieses Gerät kann</summary><div id="nsys_b" class="sm mut" style="margin-top:6px;line-height:1.55">lade …</div></details>
-<details class="ndet" id="nlim" hidden><summary>Grenzen dieses Geräts (automatisch)</summary><div id="nlim_b" class="sm mut" style="margin-top:6px;line-height:1.6">lade …</div></details>
-<details class="ndet" id="nvh" hidden><summary>Verlauf: Tage, Wochen, Monate, Jahre</summary><div id="nvh_b" class="sm mut" style="margin-top:6px">lade …</div></details>
-<details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th translate="no">Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div><div class="sm mut" style="margin-top:8px;line-height:1.55">Scanner klopfen im ganzen Internet Ports ab und laden nie etwas. LBRY Oxide ist ein anderer Node, der sich bei dir den Einstieg in den Feed holt oder den Zensus liest. „nicht da“: Jemand wollte etwas, das du nicht hast. „abgebrochen“: Er hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war. Die Liste beginnt bei jedem Neustart von vorn.</div></details>
-<div class="nsec">System</div>
-<div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
-<div class="nr" id="nv_row" hidden><span>Neue Version</span><b><span id="nv_ver"></span> <button type="button" class="alt" id="nv_go" style="padding:5px 12px;font-size:13px">Ansehen ›</button></b></div>
-<div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>
-<div class="nr"><span>UI im Browser <small class="mut" id="ui_note"></small></span><b><span id="ui_ram">–</span> <small><span id="ui_dom"></span></small></b></div>
+</div></details>
+<details class="no noph" id="no_out"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg></i><span class="not"><b>Abgegeben</b><small id="no_outs">…</small></span><b class="nov" id="no_outv"></b></summary><div class="nob">
+<div class="chart" id="chart"></div><div class="sm mut noc">Blobs je Stunde, rechts = jetzt</div>
+<div class="nr"><span>Ausgeliefert<small>letzte 24 Std</small></span><b><span id="t_blobs">0</span> Blobs · <span id="t_bytes">0</span></b></div>
+<div class="nr"><span>Anfragen</span><b id="nw_p">–</b></div>
+<div class="nr"><span>Verlauf, Verbindungen, Tage und Monate</span><b><button type="button" class="alt" id="n_trgo">Details ›</button></b></div>
+<div class="nsec">Gegenstellen</div>
+<div class="nowd"><table><thead><tr><th>Gegenstelle</th><th></th><th translate="no">Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div>
+<details class="mdet"><summary class="sm">Was bedeutet das?</summary><div class="sm mut" style="margin-top:4px;line-height:1.55">Scanner klopfen im ganzen Internet Ports ab und laden nie etwas. LBRY Oxide ist ein anderer Node, der sich bei dir den Einstieg in den Feed holt oder den Zensus liest. „nicht da“: Jemand wollte etwas, das du nicht hast. „abgebrochen“: Er hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war. Die Liste beginnt bei jedem Neustart von vorn.</div></details>
+</div></details>
+<details class="no" id="no_st"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="7.5" ry="2.8"/><path d="M4.5 6.5v11c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-11M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg></i><span class="not"><b>Speicher</b><small id="no_sts">…</small></span><b class="nov" id="no_stv"></b><span class="nobar"><i id="fill" style="width:0"></i></span></summary><div class="nob">
 <div class="nr"><span>Blob-Speicher</span><b id="n_stor">–</b></div>
-<div class="bar"><i id="fill" style="width:0"></i></div>
-<div class="nr"><span>Ganze Platte <small>(alles, nicht nur LBRY)</small></span><b id="rs_disk">–</b></div>
+<div class="nr"><span translate="no">Blobs</span><b id="n_blobs">–</b></div>
+<div class="nr"><span>Ganze Platte<small>(alles, nicht nur LBRY)</small></span><b id="rs_disk">–</b></div>
 <div class="bar"><i id="rs_bar" style="width:0"></i></div>
 <div id="rs_warn" class="sm" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--bad);color:var(--bad)"></div>
-<details class="ndet nerd"><summary>Arbeitsdaten anzeigen</summary>
+</div></details>
+</div><div>
+<details class="no noph" id="no_an"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4a1 1 0 0 0 1 1h2.5l7 4V5l-7 4H5a1 1 0 0 0-1 1ZM17.5 9.5a3.5 3.5 0 0 1 0 5"/></svg></i><span class="not"><b>Angekündigt</b><small id="no_ans">…</small></span><b class="nov" id="no_anv"></b></summary><div class="nob">
+<div class="nr"><span>Letzte Ankündigung</span><b id="a_last">…</b></div>
+<div class="nr"><span>Angekündigt seit Start</span><b id="a_total">…</b></div>
+<div class="nr"><span>Zu melden / noch offen</span><b id="a_open">…</b></div>
+</div></details>
+<div class="no" id="nr_iroh" hidden><i class="noi" id="no_bri"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="2.3"/><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="18" r="2.3"/><path d="M10.9 7.6 6.2 16M13.1 7.6 17.8 16M7.3 18h9.4"/></svg></i><span class="not"><b>Brücke</b><small id="ns_iroh">…</small></span><button id="iroh_sw" class="nsw" type="button" role="switch" aria-checked="false" aria-label="Brücke an oder aus">…</button></div>
+<details class="no" id="no_ge"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></svg></i><span class="not"><b>Dieses Gerät</b><small id="no_ges">…</small></span><b class="nov" id="no_gev"></b></summary><div class="nob">
+<div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
+<div class="nr" id="nv_row" hidden><span>Neue Version</span><b><span id="nv_ver"></span> <button type="button" class="alt" id="nv_go">Ansehen ›</button></b></div>
+<div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>
+<div class="nr"><span>UI im Browser <small class="mut" id="ui_note"></small></span><b><span id="ui_ram">–</span> <small><span id="ui_dom"></span></small></b></div>
+<details class="ndet" id="nsys"><summary>Systemanalyse: was dieses Gerät kann</summary><div id="nsys_b" class="sm mut" style="margin-top:6px;line-height:1.55">lade …</div></details>
+<details class="ndet nerd"><summary>Technische Werte</summary>
 <div class="nr"><span>Laufzeit des Nodes</span><b id="rs_up">–</b></div>
 <div class="nr"><span>Verbindungen</span><b id="rs_conn">–</b></div>
 <div class="nr"><span>Threads</span><b id="rs_thr">–</b></div>
@@ -1631,13 +1651,13 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 <div class="nsec">Last nach parallelen Peer-Sitzungen</div>
 <div class="pfl" id="pf_t2"></div>
 <div class="sm mut" style="margin:6px 0 0">CPU und RAM: Durchschnitt / Spitze. CPU in Prozent eines Kerns, bei mehreren Kernen sind Werte über 100 % möglich. Die Auswertung liegt nur im Arbeitsspeicher und beginnt nach einem Neustart von vorn. "Spielt Video aus" zählt auch, solange ein pausiertes Video seine Verbindung offen hält.</div>
+<div class="nact"><button class="alt" id="nrawb" type="button">Rohdaten (JSON)</button></div>
+<pre id="nrawj" class="nraw" hidden></pre>
 </details>
-<div class="nsec noph">DHT-Ankündigung</div>
-<div class="nr noph"><span>Letzte Ankündigung</span><b id="a_last">…</b></div>
-<div class="nr noph"><span>Angekündigt seit Start</span><b id="a_total">…</b></div>
-<div class="nr noph"><span>Zu melden / noch offen</span><b id="a_open">…</b></div>
-<div class="nact"><button class="alt" id="ndiag" type="button">Diagnose kopieren</button><button class="alt" id="nrawb" type="button">Rohdaten (JSON)</button><span class="sm mut" id="nmsg"></span></div>
-<pre id="nraw" hidden></pre>
+</div></details>
+</div></div>
+<div class="nact nodg"><button class="alt" id="ndiag" type="button">Diagnose kopieren</button><span class="sm mut" id="nmsg"></span></div>
+<pre id="nraw" class="nraw" hidden></pre>
 </div>
 </section>
 <section data-tab="blobs" hidden>
@@ -2174,7 +2194,7 @@ if(GUEST){document.body.classList.add('guest');
 const $=id=>document.getElementById(id);
 const fmt=b=>(b>=1073741824?(b/1073741824).toFixed(2)+' GB':b>=1048576?(b/1048576).toFixed(1)+' MB':b>=1024?(b/1024).toFixed(0)+' KB':b+' B').replace('.',DEC);
 const dur=s=>s<0?'nie':s<90?s+' s':s<5400?Math.round(s/60)+' min':s<172800?Math.round(s/3600)+' h':Math.round(s/86400)+' Tage';
-const ago=s=>s<0?'noch nie':'vor '+dur(s);
+const ago=s=>s<0?'noch nie':'vor '+dur(s).replace(/ Tage$/,' Tagen');
 /*Große Bereiche (Handel, Studio) erst beim Öffnen laden. teil(gruppe) lädt einmal, ein Fehlversuch darf wiederholt werden*/
 const TEILE={},UIV=(document.querySelector('meta[name=ui-v]')||{}).content||'';
 /*Adresse eines Teils mit der Kennung dieser Seite. Ist die Seite älter als der Node, lädt sie sich einmal neu (lazy_script in ui.rs)*/
@@ -2298,35 +2318,8 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  if(dy.blobs>0)light(3,'ok','Abrufe von außen',nf(dy.blobs)+' Blobs in 24 Std, letzter '+ago(t.last_delivery_ago));
  else if(t.last_delivery_ago>=0)light(3,'warn','Abrufe von außen','In 24 Std kein Blob geholt, letzter '+ago(t.last_delivery_ago));
  else light(3,'warn','Abrufe von außen','noch kein Blob ausgeliefert ('+dy.scanner+' Verbindungen ohne Anfrage)');
- // Verkehr
- $('t_blobs').textContent=nf(dy.blobs);$('t_bytes').textContent=fmt(dy.bytes);$('t_peers').textContent=dy.peers;
- $('t_scan').textContent=dy.scanner;$('t_miss').textContent=dy.missed;
- const ch=$('chart');ch.textContent='';const mx=Math.max(1,...t.hours.map(h=>h[0]));
- t.hours.forEach((h,i)=>{const b=el('i',h[0]?'':'z');b.style.height=Math.max(3,Math.round(60*h[0]/mx))+'px';b.title=(24-i-1)+' h zurück: '+h[0]+' Blobs, '+fmt(h[1]);ch.appendChild(b)});
- const pl=$('plist');pl.textContent='';
- if(!t.peer_list.length){const tr=el('tr');const td=el('td','mut','noch keine Verbindungen');td.colSpan=5;tr.appendChild(td);pl.appendChild(tr)}
- t.peer_list.forEach(p=>{const tr=el('tr');tr.appendChild(el('td',null,p.ip));
-  const tg=el('td'),tn=el('span','tag'+(p.oxide?' o':p.role==='peer'?' p':''),p.oxide?'LBRY Oxide':p.role==='peer'?'Peer':'Scanner');tn.translate=false;tg.appendChild(tn);tr.appendChild(tg);
-  if(p.blobs){tr.appendChild(el('td',null,nf(p.blobs)));tr.appendChild(el('td',null,fmt(p.bytes)))}
-  else{/*Nichts geholt: sagen, warum*/const w=el('td','mut',p.cut?'abgebrochen':p.missed?'nicht da':p.role==='peer'?'nur gefragt':p.oxide==='feed'?'Feed-Einstieg':p.oxide?'Zensus':'–');w.colSpan=2;tr.appendChild(w)}
-  tr.appendChild(el('td',null,ago(p.ago)));pl.appendChild(tr)});
- // Ankündigung
- const a=s.announce;
- $('a_total').textContent=a.ok_total;
- $('a_open').textContent=a.wanted+' / '+a.open;
- $('a_last').textContent=a.ago<0?'noch keiner':a.last_ok+' von '+a.last_batch+' ('+ago(a.ago)+')';
- // Speicher
- {const dp=(id,cls)=>{const e=$(id);if(e)e.className='nd '+cls};const rf=s.reflector||{};
-  $('nw_c').textContent=s.dht_contacts;$('nw_p').textContent=dy.peers;$('n_blobs').textContent=s.blobs.toLocaleString(LOC);$('n_used').textContent=fmt(s.used_bytes);
-  $('n_state').textContent=s.dht_running?'Läuft':'DHT aus';$('n_sub').textContent='seit '+fmtUp(s.uptime);
-  const on=s.dht_running&&(r.state==='ok'||r.state==='bruecke'||r.state==='handy');$('n_pill').textContent=on?'● online':s.dht_running?'● eingeschränkt':'● aus';$('n_pill').className='npill '+(on?'ok':s.dht_running?'warn':'bad');
-  dp('nd_dht',s.dht_running?'ok':'bad');$('nv_dht').textContent=s.dht_running?(s.dht_contacts>=5?'verbunden':s.dht_contacts>0?'schwach':'keine Kontakte'):'aus';
-  dp('nd_blob',r.state==='ok'&&!(s.way&&s.way.reach==='unknown')||r.state==='bruecke'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn');$('ns_blob').textContent='TCP '+s.tcp_port;
-  $('nv_blob').textContent=r.state==='ok'?(s.way&&s.way.reach==='unknown'?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
-  dp('nd_refl',rf.listening?'ok':'warn');$('ns_refl').textContent=rf.port?'TCP '+rf.port:'';
-  $('nv_refl').textContent=rf.listening?(rf.quota_bytes?fmt(rf.used_bytes)+' / '+fmt(rf.quota_bytes):'bereit'):'nicht aktiv';
-  $('n_stor').textContent='Limit '+fmt(s.limit_bytes)+(s.limit_bytes>0?' · '+Math.round(100*s.used_bytes/s.limit_bytes)+' % voll':'');
-  $('fill').style.width=Math.min(100,s.limit_bytes?100*s.used_bytes/s.limit_bytes:0)+'%'}
+ // Node-Seite (43a-node-seite.js, kommt erst mit dem Bereich)
+ s.rr=r;if(window.nodePaint)nodePaint();
  $('set_vis').checked=!!s.visible;
  // Jobs
  ldJobs(s.jobs||[]);
@@ -5306,10 +5299,9 @@ let lastRes=null;
 const verText=j=>(j&&j.ver||'?')+(j&&j.built?' · '+new Date(j.built*1000).toLocaleString(LOC,{dateStyle:'medium',timeStyle:'short'}):'');
 async function loadRes(){
  try{const j=await (await fetch('/api/resources')).json();if(!j.ok)return;lastRes=j;$('rs_ver').textContent=verText(j);
-  $('rs_ram').textContent=fmt(j.rss);uiMem();if(j.cpu>=0)$('rs_cpu').textContent=j.cpu.toFixed(1)+' %';
+  $('rs_ram').textContent=fmt(j.rss);uiMem();if(j.cpu>=0)$('rs_cpu').textContent=j.cpu.toFixed(1).replace('.',DEC)+' %';
   $('rs_up').textContent=fmtUp(j.uptime);$('rs_conn').textContent=String(j.conns);
   $('rs_sram').textContent=fmt(j.mem_total-j.mem_avail)+' von '+fmt(j.mem_total);$('rs_thr').textContent=String(j.threads);$('rs_load').textContent=j.load1;
-  $('rs_disk').textContent=fmt(j.disk_used)+' von '+fmt(j.disk_total)+' · '+fmt(j.disk_avail)+' frei';$('rs_disk').title=fmt(j.disk_avail)+' frei';
   $('rs_bar').style.width=(j.disk_total?Math.min(100,100*j.disk_used/j.disk_total):0)+'%';
   $('rs_bar').style.background=j.disk_warning?'var(--bad)':'var(--ac)';
   $('rs_blobs').textContent=(j.blob_files||0).toLocaleString('de-DE');$('rs_refl').textContent=j.reflector_gb?j.reflector_gb+' GB':'aus';
@@ -5324,9 +5316,12 @@ async function loadRes(){
   if(j.disk_warning){w.style.display='';w.textContent='Achtung: Das Speicher-Limit ('+j.limit_gb+' GB) passt nicht auf die Platte. Wenn die Blobs bis zum Limit wachsen, wird sie voll. Setze das Limit niedriger, so dass mindestens etwa 5 % der Platte frei bleiben.'}
   else if(j.reflector_gb>j.limit_gb){w.style.display='';w.textContent='Die Reflector-Quota ('+j.reflector_gb+' GB) ist größer als das Speicher-Limit ('+j.limit_gb+' GB).'}
   else w.style.display='none';
+  if(window.nodePaint)nodePaint();
+  /*Die Spitzen einmal laden: Sie sollen auch in der Diagnose stehen, wenn der Bereich zu ist*/
+  if(!pfOnce&&tabNow==='node'){pfOnce=true;pfLoad()}
  }catch(e){}
 }
-let limDirty=false;
+let limDirty=false,pfOnce=false;
 
 /* ---- Hochladen ---- */
 let upTimer=null;
@@ -6476,7 +6471,7 @@ if(NAV.ok){
  ['pointermove','pointerup','pointercancel','scroll'].forEach(ev=>document.addEventListener(ev,e=>{if(ev==='pointermove'&&e.pointerType==='mouse')return;disarm()},{passive:true,capture:true}));
 })();
 
-/* Verkehr im Netz, rückwirkend: Tage, Wochen, Monate, Jahre (aus traffic.dat, UTC) */
+/* Systemanalyse: was dieses Gerät kann */
 (function(){const d=$('nsys');if(!d||GUEST)return;const b=$('nsys_b');
  const gb=x=>x>=1073741824?(x/1073741824).toFixed(x>=10737418240?0:1)+' GB':Math.round(x/1048576)+' MB';
  const dur=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),en=LANG==='en';return d?d+(en?' d ':' T ')+h+' h':h?h+' h '+m+' min':m+' min'};
@@ -6512,30 +6507,6 @@ if(NAV.ok){
   const refl=j.ram_total>=1073741824&&j.disk_free>=50*1073741824;add(refl?'ok':'info',(en?'Reflector storage (50 GB+ free): ':'Reflector-Speicher (ab 50 GB frei): ')+(refl?(en?'yes':'ja'):(en?'not enough space':'zu wenig Platz')));
  }
  d.addEventListener('toggle',()=>{if(d.open)pull()});setInterval(qi(()=>{if(d.open&&tabNow==='node')pull()}),10000)})();
-(function(){const d=$('nlim');if(!d||GUEST)return;const b=$('nlim_b');const gb=x=>x>=1073741824?(x/1073741824).toFixed(1)+' GB':Math.round(x/1048576)+' MB';
- async function pull(){try{const j=await (await fetch('/api/limits')).json();if(!j||!j.ok)return;const en=LANG==='en';
-  b.textContent='';const row=(k,v)=>{const r=document.createElement('div');r.textContent=k+': '+v;b.appendChild(r)};
-  if(!j.known){row(en?'Device':'Gerät',en?'could not be measured, safe defaults are used':'nicht messbar, es gelten vorsichtige Standardwerte')}
-  else{row(en?'Memory':'Arbeitsspeicher',gb(j.ram_avail)+(en?' free of ':' frei von ')+gb(j.ram_total));row(en?'Processor cores':'Prozessorkerne',j.cores+' · '+(en?'load ':'Last ')+j.load1)}
-  row(en?'Open connections allowed':'Erlaubte offene Verbindungen',j.max_sessions+' · '+(en?'per peer ':'je Gegenstelle ')+j.max_per_ip);
-  row(en?'Parallel channel counters':'Gleichzeitige Kanal-Zähler',j.workers);
-  row(en?'Status':'Status',j.pressure?(en?'device under load, background work pauses':'Gerät unter Last, Hintergrundarbeit pausiert'):(en?'fine':'in Ordnung'));
- }catch(e){}}
- d.addEventListener('toggle',()=>{if(d.open)pull()});setInterval(qi(()=>{if(d.open&&tabNow==='node')pull()}),5000)})();
-(function(){const d0=$('nvh');if(!d0||GUEST)return;let mode='days',data=null;
- const box=$('nvh_b'),c=(t,cl,x)=>{const e=document.createElement(t);if(cl)e.className=cl;if(x!=null)e.textContent=x;return e};
- const wk=k=>{const d=new Date(k+'T00:00:00Z'),w=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-w);return d.toISOString().slice(0,10)};
- function rows(){if(!data)return[];if(mode==='weeks'){const m={};(data.days||[]).forEach(r=>{const k=wk(r[0]);const o=m[k]||(m[k]=[k,0,0,0]);o[1]+=r[1];o[2]+=r[2];o[3]+=r[3]});return Object.keys(m).sort().map(k=>m[k])}return(data[mode]||[]).slice()}
- function paint(){box.textContent='';if(!data||!data.ok){box.textContent=T0('keine Daten');return}
-  const seg=c('div','fchips');seg.style.padding='0 0 8px';[['days','Tage'],['weeks','Wochen'],['months','Monate'],['years','Jahre']].forEach(([k,l])=>{const b=c('button','fc'+(mode===k?' on':''),T0(l));b.type='button';b.onclick=()=>{mode=k;paint()};seg.appendChild(b)});box.appendChild(seg);
-  const list=rows().reverse();let max=0;list.forEach(r=>max=Math.max(max,r[1]+r[2]+r[3]));
-  const wrap=c('div');wrap.style.cssText='max-height:340px;overflow:auto';
-  list.forEach(r=>{const row=c('div','nr');const l=c('span',null,mode==='weeks'?T0('Woche ab')+' '+r[0]:r[0]);const v=c('b',null,fmt(r[1]+r[2]+r[3]));const sub=c('small',null,' ↑ '+fmt(r[1])+' · ↓ '+fmt(r[2])+' · Web '+fmt(r[3]));v.appendChild(sub);row.appendChild(l);row.appendChild(v);wrap.appendChild(row);
-   const bar=c('div','bar');const i=c('i');i.style.width=(max>0?Math.max(2,Math.round(100*(r[1]+r[2]+r[3])/max)):0)+'%';bar.appendChild(i);wrap.appendChild(bar)});
-  if(!list.length)wrap.textContent=T0('noch keine Daten');box.appendChild(wrap);
-  box.appendChild(c('div','sm mut',T0('↑ gesendet an andere Nodes · ↓ von anderen Nodes geladen · Web = an Browser und Gäste ausgeliefert. Zeiten nach UTC.')))}
- async function load(){try{data=await (await fetch('/api/traffic')).json()}catch(e){data=null}paint()}
- d0.addEventListener('toggle',()=>{if(d0.open)load()})})();
 /* ---- Player-Extras: Geschwindigkeit, Tastatur, Doppeltippen ±10 s, Weiter-bei, Bild-in-Bild, Mediensteuerung ---- */
 (function(){
  const v=$('player'),box=$('playbox');if(!v||!box)return;
@@ -7401,7 +7372,7 @@ let NV=null;
 /*Dorthin, wo es die Version gibt: Projektseite in der App oder GitHub*/
 function newVerGo(){if(!NV)return;if(NV.via==='lbry'&&NV.channel&&typeof projOpen==='function'){projOpen(NV.channel,NV.project,'');return}const a=el('a');a.href=NV.url;a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove()}
 async function newVer(){if(GUEST)return;try{const j=await (await fetch('/api/update')).json();if(!j.ok)return;NV=j}catch(e){return}
- $('nv_row').hidden=!NV.newer;$('nv_ver').textContent=NV.version;$('nv_set').hidden=!NV.own;$('set_new').checked=NV.on;
+ $('nv_row').hidden=!NV.newer;$('nv_ver').textContent=NV.version;$('nv_set').hidden=!NV.own;$('set_new').checked=NV.on;if(window.nodeDev)nodeDev();
  if(NV.newer&&window.bellPush)window.bellPush({id:'up:'+NV.version,t:Math.floor(Date.now()/1000),cid:'',n:NV.project,x:T0('Version')+' '+NV.version+' '+T0('ist da')+'. '+T0('Du hast')+' '+NV.own+'.',v:'',k:'update'})}
 if(!GUEST){$('nv_go').onclick=newVerGo;
  $('set_new').onchange=async e=>{const on=e.target.checked;try{const j=await (await fetch('/api/settings',{method:'POST',body:JSON.stringify({update_hint:on?'1':'0'})})).json();if(!j.ok)throw 0}catch(x){e.target.checked=!on}newVer()};

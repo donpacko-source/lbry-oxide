@@ -419,34 +419,44 @@
 </section>
 <section data-tab="node">
 <div class="card ncard" id="ncard">
-<div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><span id="n_pill" class="npill"></span></div>
-<div class="nstats"><div><b id="nw_c">–</b><span>Kontakte</span></div><div><b id="nw_p">–</b><span>Anfragen</span></div><div><b id="n_blobs">–</b><span>Blobs</span></div><div><b id="n_used">–</b><span>belegt</span></div></div>
-<div id="node_off" class="sm" hidden style="margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card)"><b>Node ist aus.</b> Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar.</div>
-<div class="nr" id="nr_node"><span><i class="nd" id="nd_node"></i><b>Node</b><small id="ns_node">alles an oder aus</small></span><b><button id="node_sw" type="button" role="switch" aria-checked="true" class="alt" style="min-width:64px">…</button></b></div>
-<div class="nsec">Dienste</div>
+<div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><button id="node_sw" class="nsw" type="button" role="switch" aria-checked="true" aria-label="Node an oder aus">…</button></div>
+<div class="ngrid"><div>
+<details class="no" id="no_re"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3c2.6 2.5 3.8 5.5 3.8 9s-1.2 6.5-3.8 9c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3Z"/></svg></i><span class="not"><b id="no_ret">Erreichbar</b><small id="no_res">…</small></span></summary><div class="nob">
 <div class="nr"><span><i class="nd" id="nd_dht"></i>DHT</span><b id="nv_dht">–</b></div>
+<div class="nr"><span>Kontakte im DHT</span><b id="nw_c">–</b></div>
 <div class="nr noph"><span><i class="nd" id="nd_blob"></i>Blob-Server<small id="ns_blob"></small></span><b id="nv_blob">–</b></div>
 <div class="nr noph"><span><i class="nd" id="nd_refl"></i>Reflector<small id="ns_refl"></small></span><b id="nv_refl">–</b></div>
-<div class="nr" id="nr_iroh" hidden><span><i class="nd" id="nd_iroh"></i>iroh-Brücke<small id="ns_iroh"></small></span><b><span id="nv_iroh"></span> <button id="iroh_sw" type="button" role="switch" aria-checked="false" class="alt" style="margin-left:6px;min-width:64px">…</button></b></div>
-<div class="nsec noph">Ausgeliefert · letzte 24 Std</div>
-<div class="nr noph"><span>Ausgeliefert</span><b><span id="t_blobs">0</span> Blobs · <span id="t_bytes">0</span></b></div>
-<div class="nr"><span>Verlauf, Verbindungen, Tage und Monate</span><b><button type="button" class="alt" id="n_trgo" style="padding:5px 12px;font-size:13px">Details ›</button></b></div>
-<div hidden><span id="t_peers">0</span><span id="t_scan">0</span><span id="t_miss">0</span><div class="chart" id="chart"></div></div>
-<details class="ndet" id="nsys"><summary>Systemanalyse: was dieses Gerät kann</summary><div id="nsys_b" class="sm mut" style="margin-top:6px;line-height:1.55">lade …</div></details>
-<details class="ndet" id="nlim" hidden><summary>Grenzen dieses Geräts (automatisch)</summary><div id="nlim_b" class="sm mut" style="margin-top:6px;line-height:1.6">lade …</div></details>
-<details class="ndet" id="nvh" hidden><summary>Verlauf: Tage, Wochen, Monate, Jahre</summary><div id="nvh_b" class="sm mut" style="margin-top:6px">lade …</div></details>
-<details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th translate="no">Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div><div class="sm mut" style="margin-top:8px;line-height:1.55">Scanner klopfen im ganzen Internet Ports ab und laden nie etwas. LBRY Oxide ist ein anderer Node, der sich bei dir den Einstieg in den Feed holt oder den Zensus liest. „nicht da“: Jemand wollte etwas, das du nicht hast. „abgebrochen“: Er hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war. Die Liste beginnt bei jedem Neustart von vorn.</div></details>
-<div class="nsec">System</div>
-<div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
-<div class="nr" id="nv_row" hidden><span>Neue Version</span><b><span id="nv_ver"></span> <button type="button" class="alt" id="nv_go" style="padding:5px 12px;font-size:13px">Ansehen ›</button></b></div>
-<div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>
-<div class="nr"><span>UI im Browser <small class="mut" id="ui_note"></small></span><b><span id="ui_ram">–</span> <small><span id="ui_dom"></span></small></b></div>
+</div></details>
+<details class="no noph" id="no_out"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></svg></i><span class="not"><b>Abgegeben</b><small id="no_outs">…</small></span><b class="nov" id="no_outv"></b></summary><div class="nob">
+<div class="chart" id="chart"></div><div class="sm mut noc">Blobs je Stunde, rechts = jetzt</div>
+<div class="nr"><span>Ausgeliefert<small>letzte 24 Std</small></span><b><span id="t_blobs">0</span> Blobs · <span id="t_bytes">0</span></b></div>
+<div class="nr"><span>Anfragen</span><b id="nw_p">–</b></div>
+<div class="nr"><span>Verlauf, Verbindungen, Tage und Monate</span><b><button type="button" class="alt" id="n_trgo">Details ›</button></b></div>
+<div class="nsec">Gegenstellen</div>
+<div class="nowd"><table><thead><tr><th>Gegenstelle</th><th></th><th translate="no">Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div>
+<details class="mdet"><summary class="sm">Was bedeutet das?</summary><div class="sm mut" style="margin-top:4px;line-height:1.55">Scanner klopfen im ganzen Internet Ports ab und laden nie etwas. LBRY Oxide ist ein anderer Node, der sich bei dir den Einstieg in den Feed holt oder den Zensus liest. „nicht da“: Jemand wollte etwas, das du nicht hast. „abgebrochen“: Er hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war. Die Liste beginnt bei jedem Neustart von vorn.</div></details>
+</div></details>
+<details class="no" id="no_st"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="7.5" ry="2.8"/><path d="M4.5 6.5v11c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-11M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></svg></i><span class="not"><b>Speicher</b><small id="no_sts">…</small></span><b class="nov" id="no_stv"></b><span class="nobar"><i id="fill" style="width:0"></i></span></summary><div class="nob">
 <div class="nr"><span>Blob-Speicher</span><b id="n_stor">–</b></div>
-<div class="bar"><i id="fill" style="width:0"></i></div>
-<div class="nr"><span>Ganze Platte <small>(alles, nicht nur LBRY)</small></span><b id="rs_disk">–</b></div>
+<div class="nr"><span translate="no">Blobs</span><b id="n_blobs">–</b></div>
+<div class="nr"><span>Ganze Platte<small>(alles, nicht nur LBRY)</small></span><b id="rs_disk">–</b></div>
 <div class="bar"><i id="rs_bar" style="width:0"></i></div>
 <div id="rs_warn" class="sm" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--bad);color:var(--bad)"></div>
-<details class="ndet nerd"><summary>Arbeitsdaten anzeigen</summary>
+</div></details>
+</div><div>
+<details class="no noph" id="no_an"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4a1 1 0 0 0 1 1h2.5l7 4V5l-7 4H5a1 1 0 0 0-1 1ZM17.5 9.5a3.5 3.5 0 0 1 0 5"/></svg></i><span class="not"><b>Angekündigt</b><small id="no_ans">…</small></span><b class="nov" id="no_anv"></b></summary><div class="nob">
+<div class="nr"><span>Letzte Ankündigung</span><b id="a_last">…</b></div>
+<div class="nr"><span>Angekündigt seit Start</span><b id="a_total">…</b></div>
+<div class="nr"><span>Zu melden / noch offen</span><b id="a_open">…</b></div>
+</div></details>
+<div class="no" id="nr_iroh" hidden><i class="noi" id="no_bri"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="2.3"/><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="18" r="2.3"/><path d="M10.9 7.6 6.2 16M13.1 7.6 17.8 16M7.3 18h9.4"/></svg></i><span class="not"><b>Brücke</b><small id="ns_iroh">…</small></span><button id="iroh_sw" class="nsw" type="button" role="switch" aria-checked="false" aria-label="Brücke an oder aus">…</button></div>
+<details class="no" id="no_ge"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></svg></i><span class="not"><b>Dieses Gerät</b><small id="no_ges">…</small></span><b class="nov" id="no_gev"></b></summary><div class="nob">
+<div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
+<div class="nr" id="nv_row" hidden><span>Neue Version</span><b><span id="nv_ver"></span> <button type="button" class="alt" id="nv_go">Ansehen ›</button></b></div>
+<div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>
+<div class="nr"><span>UI im Browser <small class="mut" id="ui_note"></small></span><b><span id="ui_ram">–</span> <small><span id="ui_dom"></span></small></b></div>
+<details class="ndet" id="nsys"><summary>Systemanalyse: was dieses Gerät kann</summary><div id="nsys_b" class="sm mut" style="margin-top:6px;line-height:1.55">lade …</div></details>
+<details class="ndet nerd"><summary>Technische Werte</summary>
 <div class="nr"><span>Laufzeit des Nodes</span><b id="rs_up">–</b></div>
 <div class="nr"><span>Verbindungen</span><b id="rs_conn">–</b></div>
 <div class="nr"><span>Threads</span><b id="rs_thr">–</b></div>
@@ -471,13 +481,13 @@
 <div class="nsec">Last nach parallelen Peer-Sitzungen</div>
 <div class="pfl" id="pf_t2"></div>
 <div class="sm mut" style="margin:6px 0 0">CPU und RAM: Durchschnitt / Spitze. CPU in Prozent eines Kerns, bei mehreren Kernen sind Werte über 100 % möglich. Die Auswertung liegt nur im Arbeitsspeicher und beginnt nach einem Neustart von vorn. "Spielt Video aus" zählt auch, solange ein pausiertes Video seine Verbindung offen hält.</div>
+<div class="nact"><button class="alt" id="nrawb" type="button">Rohdaten (JSON)</button></div>
+<pre id="nrawj" class="nraw" hidden></pre>
 </details>
-<div class="nsec noph">DHT-Ankündigung</div>
-<div class="nr noph"><span>Letzte Ankündigung</span><b id="a_last">…</b></div>
-<div class="nr noph"><span>Angekündigt seit Start</span><b id="a_total">…</b></div>
-<div class="nr noph"><span>Zu melden / noch offen</span><b id="a_open">…</b></div>
-<div class="nact"><button class="alt" id="ndiag" type="button">Diagnose kopieren</button><button class="alt" id="nrawb" type="button">Rohdaten (JSON)</button><span class="sm mut" id="nmsg"></span></div>
-<pre id="nraw" hidden></pre>
+</div></details>
+</div></div>
+<div class="nact nodg"><button class="alt" id="ndiag" type="button">Diagnose kopieren</button><span class="sm mut" id="nmsg"></span></div>
+<pre id="nraw" class="nraw" hidden></pre>
 </div>
 </section>
 <section data-tab="blobs" hidden>

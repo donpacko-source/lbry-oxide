@@ -3,7 +3,7 @@
 Für alle, die den Node verstehen, mit ihm sprechen oder an ihm bauen wollen. Die Bedienung steht im [HANDBUCH.md](HANDBUCH.md). English
 version: [TECHNICAL.md](TECHNICAL.md).
 
-Stand: Version 0.7.8, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
+Stand: Version 0.7.9, Dezember 2026. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
 unabhängigen Nodes erprobt. Was gemessen ist und was nicht, steht in Abschnitt 11.
 
 ## Inhalt
@@ -49,7 +49,7 @@ flowchart LR
 | Feed und Live | signierte Beiträge und Livestreams zwischen Nodes | `src/social/` |
 | Software | Projektseiten, Releases, Quellcode mit `git clone` | `src/content/` |
 | Handel | Bedienung des Komodo DeFi Framework, eines eigenen Programms | `src/trade/` |
-| Apps | Windows (Tauri) und Android (Kotlin), der Node läuft jeweils in der App | `app/`, `android/` |
+| Apps | Windows und macOS (Tauri), Android (Kotlin), der Node läuft jeweils in der App | `app/`, `android/` |
 
 **Regeln**
 
@@ -484,7 +484,7 @@ Reiner Text, UTF-8, höchstens 64 KiB, je Zeile ein `key=value` nach einer erste
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.8
+ver=lbry-oxide-0.7.9
 at=1796375100
 up=86400
 streams=300
@@ -497,7 +497,7 @@ cover=<8192 Hex-Zeichen>
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.8`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
+| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.7.9`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
 | `at` | Zeitpunkt der Messung, Sekunden seit 1970 |
 | `up` | Laufzeit in Sekunden |
 | `streams` | Bekannte Streams (vollständig oder nicht) |
@@ -812,6 +812,8 @@ Das ganze Video braucht gleich lang oder bis zu 10 % länger. Lieferte ein alter
 - Ob die bessere Auffindbarkeit aus 0.7.6 über Tage anhält. Gemessen ist bisher ein Nachmittag: Von den Nodes, die antworten, zeigten uns zuletzt
   83 %, vorher 68 %.
 - Langfristig sichern über Monate. Die Prüfung alle 30 Tage ist mit vorgestellten Zeiten getestet, nicht abgewartet.
+- Die Mac-App auf gewöhnlichen Macs. Jeder Bau installiert, bedient, startet neu und beendet sie auf den Macs von GitHub, einmal mit Apple-Chip und einmal
+  mit Intel. macOS 13 und 14 sind nicht ausprobiert.
 - Die Freigabe in der Windows-Firewall auf einem gewöhnlichen PC. Geprüft wird sie bei jedem Bau auf Windows Server 2025, von einem zweiten System aus.
   Dort stimmt Windows ohne Rückfrage zu.
 
@@ -821,7 +823,7 @@ Vor der Veröffentlichung wurde die öffentliche Geschichte des LBRY-SDK (`lbryn
 439 Fix-Commits seit v0.30, 187 ältere Commits, alle 1.806 Issues und die Nachbarprojekte (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android,
 lbcd). Das ist eine Durchsicht, kein Benchmark. Diese Lücken fanden sich bei uns:
 
-| Lücke | Altes Problem | Stand in 0.7.8 |
+| Lücke | Altes Problem | Stand in 0.7.9 |
 |---|---|---|
 | Ein Client, der nicht liest, blockiert eine Sitzung für immer | #950 | behoben: 30 s ohne Fortschritt beenden sie |
 | Ein tröpfelnder Peer hält einen Lader fest | #2070, #701 | behoben: mindestens 64 KB je 20 s, höchstens 5 Minuten je Blob |
@@ -847,7 +849,7 @@ Passwort; Start auch ohne Wallet-Server; Zeitlimits bei allen Hub-Aufrufen; Limi
   Schlüssel des englischen Wörterbuchs (`ui/js/sprache/`).
 - **Programmpakete:** `scripts/build-release.sh` (Linux x86-64 und ARM64) und `scripts/build-release.ps1` (Windows) legen ein Archiv mit Prüfsumme in `dist/`. Dasselbe
   macht `.github/workflows/release.yml` bei GitHub.
-- **Windows-App:** siehe [app/README.md](../app/README.md). **Android-App:** Quelltext in [`android/`](../android), gebaut von `.github/workflows/android.yml`.
+- **Apps für Windows und macOS:** siehe [app/README.md](../app/README.md). **Android-App:** Quelltext in [`android/`](../android), gebaut von `.github/workflows/android.yml`.
   Die feste Unterschrift kommt erst in `release.yml` dazu, aus einem Geheimnis des GitHub-Projekts. Eine selbst gebaute App hat eine andere und lässt sich
   deshalb nicht über die veröffentlichte installieren.
 - **Verschlüsselte Verbindungen** brauchen kein `curl`. Der Node bringt seinen eigenen HTTPS-Client mit (`src/net/http.rs`).
@@ -868,7 +870,7 @@ Reihenfolge nach Nutzen und Aufwand, ohne Termine.
 
 1. **Home-Seeding in der Praxis:** Raspberry Pi mit echten Festplatten hinter einer Brücke, danach eine Anleitung.
 2. **Unabhängiger von fremden Servern:** ein eigener Suchindex auf Basis von lbcd und ein eigener iroh-Relay.
-3. **Apps:** signierter Windows-Installer, Desktop-App für Linux.
+3. **Apps:** signierter Windows-Installer, bei Apple angemeldete Mac-App, Desktop-App für Linux.
 4. **Große Dateien und Playlists:** Teile im Node zusammensetzen und als ein Video abspielen, Playlists bearbeiten und löschen.
 5. **Direkte Verbindungen** zwischen zwei Nodes hinter Routern im Feld testen.
 6. **Livestreams:** Zuschauer tauschen auch untereinander Stücke.

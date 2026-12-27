@@ -3,7 +3,7 @@
 So richtest du LBRY Oxide ein und nutzt es. Wie es innen arbeitet, steht in [TECHNIK.md](TECHNIK.md). English version:
 [HANDBOOK.md](HANDBOOK.md).
 
-Stand: Version 0.7.8, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
+Stand: Version 0.7.9, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
 noch nicht mit vielen unabhängigen Menschen erprobt. Was kein Zeichen trägt, läuft im Alltag.
 
 ## Inhalt
@@ -29,6 +29,13 @@ Die fertigen Dateien liegen unter [Releases](https://github.com/donpacko-source/
 
 **Windows.** Installer laden und starten. Windows warnt, weil die Datei nicht signiert ist: „Weitere Informationen“, dann
 „Trotzdem ausführen“. Deine Daten liegen in `%APPDATA%\org.lbrynode.app`.
+
+**Mac, macOS 13 oder neuer, Apple-Chip oder Intel [im Test].** `lbry-oxide-macos.dmg` öffnen, LBRY Oxide in „Programme“ ziehen und dort starten. Die App ist
+nicht bei Apple angemeldet, deshalb hält macOS den ersten Start an: „Apple konnte nicht überprüfen …“. Wähle **Fertig**, nicht „In den Papierkorb
+legen“. Öffne dann **Systemeinstellungen → Datenschutz & Sicherheit**, gehe nach unten zur Meldung über LBRY Oxide und wähle **Dennoch öffnen**. macOS
+fragt einmal nach deinem Passwort, danach startet die App ganz normal. Außerdem fragt es, ob LBRY Oxide Geräte in deinem lokalen Netzwerk finden darf:
+Erlaube das, sonst kann der Node den Router nicht um seine Ports bitten. Ist die Firewall von macOS an, erlaube auch eingehende Verbindungen. Handel und Studio sind in der App. Deine Daten liegen in
+`~/Library/Application Support/org.lbrynode.app` und bleiben liegen, wenn du die App wegwirfst.
 
 **Linux und Raspberry Pi (64 Bit).** Archiv entpacken und starten, dann im Browser **http://127.0.0.1:5580** öffnen:
 
@@ -226,8 +233,8 @@ zusammen freigegeben oder gar nicht.
 Das ist echtes Geld und dein eigenes Risiko, keine Anlageberatung. Erprobt sind bisher zwei kleine Swaps zwischen LBC und LTC, die
 anderen Paare nicht.
 
-- **Einrichten:** Der Knopf lädt das Komodo DeFi Framework (KDF, GPL-3.0), ein eigenes Programm, und prüft seine SHA-256. In der Android-App ist es
-  schon enthalten.
+- **Einrichten:** Der Knopf lädt das Komodo DeFi Framework (KDF, GPL-3.0), ein eigenes Programm, und prüft seine SHA-256. In den Apps für
+  Android und macOS ist es schon enthalten.
 - **Handelskonto:** eigene 12 Wörter, getrennt vom LBC-Wallet. Lege nur hinein, was du handeln willst.
 - **Order:** als Limit (wartet auf einen Partner) oder sofort. Vor dem Senden siehst du Summe und Gebühren und bestätigst. Der Preis muss
   innerhalb von 10 % des Marktes liegen, damit ein Tippfehler nicht teuer wird.
@@ -341,7 +348,7 @@ Alle Einstellungen und Umgebungsvariablen stehen in [TECHNIK.md](TECHNIK.md#10-e
 | `deleted.tsv` | welche Videos wann und warum gelöscht wurden |
 
 **Neue Version einspielen:** Gibt es eine, meldet es die Glocke, und sie steht auf der Node-Seite. Auf dem Handy kommt eine Mitteilung. Von allein wird
-nichts geladen oder installiert. Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, unter Android installierst du
+nichts geladen oder installiert. Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, auf dem Mac ziehst du die neue App in „Programme“ und ersetzt die alte (macOS hält den ersten Start wieder an), unter Android installierst du
 die neue Datei über die alte App, unter Linux ersetzt du die Datei `lbry-oxide`. Auf dem Server: `git pull && cargo build --release && systemctl restart lbry-oxide`.
 
 **Unter Windows deinstallieren:** Setze das Häkchen „Lösche die Anwendungsdaten“ nicht, wenn du den Node noch einmal nutzen willst. Es löscht auch Wallet und Videos.
