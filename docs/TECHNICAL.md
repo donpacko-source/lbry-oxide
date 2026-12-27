@@ -348,8 +348,8 @@ damage appears in a short time, the check stops, because that points to a dying 
 **Watched only** (`src/blobs/seen.rs`, list in `seen.tsv`) **[in test]**.
 
 - The player downloads with `GET /api/get/<SD hash>?watch=1`, ahead of time with `?watch=pre`. Without `watch` it means: keep. What was there before stays an ordinary video.
-- With `share_watched` = 1, watched videos stay and are offered like every complete video. Otherwise the interface deletes them after watching
-  (`POST /api/streams/del/<SD hash>?seen=1`), and the node never offers them. What was only preloaded is not offered with 1 either.
+- With `share_watched` = 1, watched videos stay and are offered like every complete video. Otherwise the web interface deletes them after watching
+  (`POST /api/streams/del/<SD hash>?seen=1`), the phone app leaves them, and the node never offers them. What was only preloaded is not offered with 1 either.
 - Their space counts as free. When it is needed, the one not watched for the longest time goes first, after 15 minutes at the earliest. In viewer mode they go after
   `viewer_keep_min`, with `share_watched` = 1 after one day at the earliest.
 - If a video is deleted while it is still downloading, the download stops too.

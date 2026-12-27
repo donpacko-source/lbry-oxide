@@ -6,7 +6,7 @@ const Q={
  share:{key:'share_watched',b:'Was du schaust, auch weitergeben?',y:'Ja, weitergeben',n:'Nein, nur schauen',
   open:w=>!!w.share&&w.share.set==='',
   t:w=>['Beim Schauen lädt dein Node das Video ohnehin ganz. Mit Ja bleibt es liegen, bis er den Platz braucht, und andere laden es direkt bei dir. So kommt das Netz ohne große Server aus.',
-   'Bei diesen Videos steht dann öffentlich deine IP-Adresse. Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden.',
+   'Angeboten wird dann alles, was vollständig bei dir liegt, und deine IP-Adresse steht öffentlich dabei. Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden.',
    w.phone?'Dein Handy gibt nur im WLAN ab, höchstens 2 GB am Tag. Ändern kannst du das jederzeit unter „Mitmachen“.':'Ändern kannst du das jederzeit unter „Mitmachen“.']},
  seed:{key:'seed_direct',b:'Auch ohne Brücke abgeben?',y:'Ja, direkt abgeben',n:'Nein, nur über eine Brücke',
   open:w=>!!w.mesh&&!w.mesh.asked&&w.role==='seed'&&!w.always&&w.giving!=='viewer',

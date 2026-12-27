@@ -354,8 +354,8 @@ geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prü
 **Nur angesehen** (`src/blobs/seen.rs`, Liste in `seen.tsv`) **[im Test]**.
 
 - Der Player lädt mit `GET /api/get/<SD-Hash>?watch=1`, vorab mit `?watch=pre`. Ohne `watch` heißt es: behalten. Was vorher schon da war, bleibt gewöhnlich.
-- Mit `share_watched` = 1 bleibt Angesehenes liegen und wird angeboten wie jedes vollständige Video. Sonst löscht es die Oberfläche nach dem Ansehen
-  (`POST /api/streams/del/<SD-Hash>?seen=1`), und der Node bietet es nie an. Nur Vorgeladenes bietet er auch mit 1 nicht an.
+- Mit `share_watched` = 1 bleibt Angesehenes liegen und wird angeboten wie jedes vollständige Video. Sonst löscht es die Weboberfläche nach dem Ansehen
+  (`POST /api/streams/del/<SD-Hash>?seen=1`), die Handy-App lässt es liegen, und der Node bietet es nie an. Nur Vorgeladenes bietet er auch mit 1 nicht an.
 - Sein Platz zählt als frei. Wird er gebraucht, geht das am längsten nicht gesehene zuerst, frühestens nach 15 Minuten. Im Zuschauer-Modus geht es nach
   `viewer_keep_min`, mit `share_watched` = 1 frühestens nach einem Tag.
 - Wird ein Video gelöscht, während es noch lädt, hört auch das Laden auf.

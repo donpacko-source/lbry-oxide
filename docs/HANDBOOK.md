@@ -86,9 +86,10 @@ For more, tap a role under **Network → Iroh**, it applies at once.
 
 **Share what you watch [in test].** While you watch, your node downloads the whole video anyway. If you answer **Yes**, it stays until the space is
 needed, and other LBRY Oxide nodes download it straight from you, even if your port is closed. That way the network does not depend on big
-servers. Two things to know first: your IP address is then public next to all complete videos on your node, and legally you become a provider.
-With protected films or music that can get expensive. Without a Yes none of it is offered, and what you only watched is deleted afterwards. You
-can change it at any time under **Take part**.
+servers. Two things to know first: everything that is complete on your node is offered, with your IP address public next to it. Legally this
+makes you a distributor, and with copyrighted films or music that can get expensive. Without a Yes your node offers nothing you only watched. In
+the browser and in the apps for PC and Mac it is then deleted right after watching, in the phone app only when the space is needed. You can
+change it at any time under **Take part**.
 
 **Seeder.** Tap the role, done. Only complete videos are offered.
 

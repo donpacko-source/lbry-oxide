@@ -2048,7 +2048,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <h2 style="margin:6px 0 0">Mitmachen</h2>
 <div class="card" id="rolecard">
 <div class="sm mut" style="line-height:1.5">Sag, wie du das Netz nutzen willst. Das Menü zeigt dann nur, was du dafür brauchst.</div>
-<label class="rlx" id="rl_sharew"><input type="checkbox" id="rl_share"><div><b>Was ich schaue, gebe ich weiter</b><span>Gesehenes bleibt auf deinem Node, bis er den Platz braucht. Andere LBRY Oxide laden es direkt bei dir, auch ohne offenen Port. Deine IP-Adresse steht dafür öffentlich bei diesen Videos.</span></div></label>
+<label class="rlx" id="rl_sharew"><input type="checkbox" id="rl_share"><div><b>Was ich schaue, gebe ich weiter</b><span>Gesehenes bleibt auf deinem Node, bis er den Platz braucht. Andere LBRY Oxide laden bei dir, was vollständig da ist, auch ohne offenen Port. Deine IP-Adresse steht dafür öffentlich dabei.</span></div></label>
 <label class="rlx" data-r="view"><input type="checkbox" data-r="view"><div><b>Nur zuschauen</b><span>Videos nur abspielen. Gesehenes wird nach 6 Stunden ohne Nutzung gelöscht. Dein Node bietet nichts an.</span></div></label>
 <label class="rlx" data-r="cr"><input type="checkbox" data-r="cr"><div><b>Ich veröffentliche selbst</b><span>Kanal, Hochladen und Wallet.</span></div></label>
 <label class="rlx" data-r="se"><input type="checkbox" data-r="se"><div><b>Ich gebe Videos ab, auch ohne offenen Port</b><span>Dein Node gibt ab, was vollständig bei dir liegt. Ist dein Router zu, laden andere LBRY Oxide trotzdem direkt bei dir, für die übrigen LBRY-Apps hilft eine Brücke. Deine IP-Adresse steht dafür im LBRY-Netz, wie bei jedem LBRY-Seeder.</span></div></label>
@@ -2588,7 +2588,7 @@ const Q={
  share:{key:'share_watched',b:'Was du schaust, auch weitergeben?',y:'Ja, weitergeben',n:'Nein, nur schauen',
   open:w=>!!w.share&&w.share.set==='',
   t:w=>['Beim Schauen lädt dein Node das Video ohnehin ganz. Mit Ja bleibt es liegen, bis er den Platz braucht, und andere laden es direkt bei dir. So kommt das Netz ohne große Server aus.',
-   'Bei diesen Videos steht dann öffentlich deine IP-Adresse. Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden.',
+   'Angeboten wird dann alles, was vollständig bei dir liegt, und deine IP-Adresse steht öffentlich dabei. Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden.',
    w.phone?'Dein Handy gibt nur im WLAN ab, höchstens 2 GB am Tag. Ändern kannst du das jederzeit unter „Mitmachen“.':'Ändern kannst du das jederzeit unter „Mitmachen“.']},
  seed:{key:'seed_direct',b:'Auch ohne Brücke abgeben?',y:'Ja, direkt abgeben',n:'Nein, nur über eine Brücke',
   open:w=>!!w.mesh&&!w.mesh.asked&&w.role==='seed'&&!w.always&&w.giving!=='viewer',

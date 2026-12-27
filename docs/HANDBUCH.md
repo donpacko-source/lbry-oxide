@@ -88,9 +88,10 @@ schaust. Mehr geht unter **Netzwerk → Iroh**: Tippe eine Rolle an, sie gilt so
 
 **Weitergeben, was du schaust [im Test].** Beim Schauen lädt dein Node das Video ohnehin ganz. Sagst du auf die Frage **Ja**, bleibt es liegen,
 bis der Platz gebraucht wird, und andere LBRY Oxide laden es direkt bei dir, auch wenn dein Port zu ist. So kommt das Netz ohne große Server
-aus. Zwei Dinge solltest du vorher wissen: Bei allen vollständigen Videos auf deinem Node steht dann öffentlich deine IP-Adresse, und rechtlich
-bist du damit Anbieter. Bei geschützten Filmen oder Musik kann das teuer werden. Ohne Ja wird nichts davon angeboten, und nur Angesehenes wird
-danach gelöscht. Ändern kannst du es jederzeit unter **Mitmachen**.
+aus. Zwei Dinge solltest du vorher wissen: Angeboten wird alles, was vollständig bei dir liegt, und deine IP-Adresse steht öffentlich dabei.
+Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden. Ohne Ja bietet dein Node nichts an, was du nur
+angesehen hast. Im Browser und in den Apps für PC und Mac verschwindet es dann gleich nach dem Ansehen, in der Handy-App erst, wenn der Platz
+gebraucht wird. Ändern kannst du es jederzeit unter **Mitmachen**.
 
 **Seeder.** Rolle antippen, fertig. Angeboten werden nur vollständige Videos.
 

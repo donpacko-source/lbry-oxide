@@ -66,7 +66,7 @@ fun JoinScreen() {
         Hint("Sag, wie du das Netz nutzen willst.")
         val share = Cfg["share_watched"] == "1"
         JoinRow(
-            "Was ich schaue, gebe ich weiter", "Gesehenes bleibt auf deinem Handy, bis der Node den Platz braucht. Im WLAN laden es andere LBRY Oxide direkt bei dir, höchstens 2 GB am Tag. Deine IP-Adresse steht dafür öffentlich bei diesen Videos.", share,
+            "Was ich schaue, gebe ich weiter", "Gesehenes bleibt auf deinem Handy, bis der Node den Platz braucht. Im WLAN laden andere LBRY Oxide bei dir, was vollständig da ist, höchstens 2 GB am Tag. Deine IP-Adresse steht dafür öffentlich dabei.", share,
         ) { work { msg = Cfg.set("share_watched" to if (share) "0" else "1") ?: "Gespeichert, gilt sofort." } }
         listOf(
             Triple("view", "Nur zuschauen", if (share) "Videos nur abspielen. Gesehenes wird nach einem Tag ohne Nutzung gelöscht. Bis dahin laden es andere direkt bei dir." else "Videos nur abspielen. Gesehenes wird nach 6 Stunden ohne Nutzung gelöscht. Dein Node bietet nichts an."),

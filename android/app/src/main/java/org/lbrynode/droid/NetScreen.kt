@@ -464,7 +464,7 @@ fun ShareAsk(modifier: Modifier = Modifier) {
         T("Was du schaust, auch weitergeben?", 15f, 600)
         listOf(
             "Beim Schauen lädt dein Node das Video ohnehin ganz. Mit Ja bleibt es liegen, bis er den Platz braucht, und andere laden es direkt bei dir. So kommt das Netz ohne große Server aus.",
-            "Bei diesen Videos steht dann öffentlich deine IP-Adresse. Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden.",
+            "Angeboten wird dann alles, was vollständig bei dir liegt, und deine IP-Adresse steht öffentlich dabei. Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden.",
             "Dein Handy gibt nur im WLAN ab, höchstens 2 GB am Tag. Ändern kannst du das jederzeit unter „Mitmachen“.",
         ).forEach { Hint(it, Modifier.padding(top = 6.dp)) }
         Btn("Ja, weitergeben", Modifier.padding(top = 4.dp), c = pal.ac) { set("1") }
