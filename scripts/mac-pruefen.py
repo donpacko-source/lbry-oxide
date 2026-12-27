@@ -306,11 +306,27 @@ print("Vollbild:", js("await document.documentElement.requestFullscreen();await 
 time.sleep(2)
 
 # ================================================================ ein Video aus dem LBRY-Netz abspielen
-a = js('''showTab('abos');await new Promise(r=>setTimeout(r,2500));
-const k=[...document.querySelectorAll('section[data-tab="abos"] *')].filter(e=>e.offsetParent&&/^\\d+:\\d\\d(:\\d\\d)?$/.test(e.textContent.trim())&&!e.children.length);
-return k.slice(0,12).map(e=>e.textContent.trim())''')
-print("Videos auf der Startseite:", a)
-bild("mac-30-startseite", 1024)
+js("showTab('abos')")
+KURZ = '''const l=[...document.querySelectorAll('#discgrid .vc')].map(e=>({e,d:((e.querySelector('.dur')||{}).textContent||'').trim()})).filter(x=>/^\\d+:\\d\\d$/.test(x.d))
+ .map(x=>({e:x.e,d:x.d,s:x.d.split(':').reduce((a,b)=>a*60+ +b,0)})).filter(x=>x.s>15).sort((a,b)=>a.s-b.s);'''
+warte(40, lambda: js(KURZ + "return l.length") > 3, 2)
+STAND = "const v=document.querySelector('#playbox video');return v?{zeit:v.currentTime,dauer:v.duration,bild:[v.videoWidth,v.videoHeight],bereit:v.readyState,fehler:v.error&&(v.error.code+' '+v.error.message),quelle:v.currentSrc.replace(/[0-9a-f]{60,}/,'…')}:null"
+gut = None
+for i in range(4):
+    was = js(KURZ + f"const x=l[{i}];if(!x)return null;x.e.querySelector('.th').click();return x.d+' '+(x.e.innerText||'').split('\\n').find(t=>t.length>8)")
+    if not was:
+        break
+    t0 = time.time()
+    gut = warte(60, lambda: (lambda z: z if z and z["zeit"] > 2 else None)(js(STAND)), 1)
+    print(f"Video {was}: {'läuft nach ' + format(time.time() - t0, '.0f') + ' s' if gut else 'läuft nicht'}", js(STAND), flush=True)
+    if gut:
+        break
+bild("mac-30-video", 1024)
+if pruef("Video aus dem LBRY-Netz spielt", bool(gut)):
+    js("const v=document.querySelector('#playbox video');v.currentTime=v.duration*.6")
+    z = warte(60, lambda: (lambda z: z if z["zeit"] > gut["dauer"] * .6 + 1.5 else None)(js(STAND)), 1)
+    pruef("Springen im Video", bool(z), z or js(STAND))
+js("document.querySelectorAll('video').forEach(v=>v.pause())")
 
 # ================================================================ Studio: FFmpeg auf Knopfdruck
 print("FFmpeg einrichten:", api("/api/studio/setup", "{}"))
