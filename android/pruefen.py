@@ -1523,6 +1523,8 @@ def kanal():
         time.sleep(3)
         shot("w6_glocke")
         print("IN DER GLOCKE", texts(20))
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1)
     area("node", 6)
     for _ in range(5):
         if find("New version|Neue Version"):

@@ -53,7 +53,14 @@ pub fn run() {
                 }
                 tauri::webview::NewWindowResponse::Deny
             });
-            win.build()?;
+            let win = win.build()?;
+            // Für den Prüflauf auf echtem Windows (scripts/windows-fenster.ps1): so tun, als tippte jemand auf diesen Link
+            if let Ok(url) = std::env::var("LBRY_LINK_PROBE") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(20));
+                    let _ = win.eval(format!("{{let a=document.createElement('a');a.href={url:?};a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove()}}"));
+                });
+            }
 
             std::thread::Builder::new()
                 .name("lbry-node".into())

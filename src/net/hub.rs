@@ -1400,7 +1400,9 @@ pub fn channel_types(channel_id: &str) -> Result<String, String> {
             n
         }
     };
-    let own = if capped(hub[0]) { crate::chansize::count(&id) } else { None };
+    // Ist der Kanal noch nicht durchgezählt, reicht die Summe der Jahre. In dieser Liste fehlen Dokumente und Livestreams ohne Datei
+    let years = || listed(&id).filter(|_| !capped(hub[2])).map(|n| (if hub[2] > 0 { n + hub[2] + hub[6] } else { n }, false));
+    let own = if capped(hub[0]) { crate::chansize::count(&id).or_else(years) } else { None };
     let ([total, video, doc, audio, image, list], more) = type_counts(hub, own.map(|x| x.0));
     let approx = own.is_some_and(|x| x.1);
     Ok(format!("{{\"ok\":true,\"total\":{total},\"video\":{video},\"doc\":{doc},\"audio\":{audio},\"image\":{image},\"list\":{list},\"more\":{more},\"approx\":{approx}}}"))
@@ -1427,7 +1429,23 @@ pub fn year_of(ts: i64) -> i64 {
 
 /// Beiträge je Jahr (UTC) in einem Kanal, neueste Jahre zuerst: `{"ok":true,"total":N,"years":[[2026,12],[2025,40],…]}`.
 /// Zwischengespeichert für 10 Minuten.
-static CHYEARS: std::sync::Mutex<Vec<(String, std::time::Instant, String)>> = std::sync::Mutex::new(Vec::new());
+static CHYEARS: std::sync::Mutex<Vec<(String, std::time::Instant, String, u64)>> = std::sync::Mutex::new(Vec::new());
+
+/// Einträge der Liste ohne Dokumente, wenn die Jahre eines Kanals vor Kurzem gezählt wurden.
+fn listed(id: &str) -> Option<u64> {
+    let key = format!("{id}media");
+    CHYEARS.lock().ok()?.iter().find(|(k, t, ..)| *k == key && t.elapsed() < Duration::from_secs(3600)).map(|x| x.3)
+}
+
+/// Zählt die Einträge von `a` bis vor `b`. Kommt der Suchserver damit nicht zu Ende (`capped`), dann Hälfte für Hälfte.
+fn count_between(count: &mut dyn FnMut(i64, i64) -> Result<u64, String>, a: i64, b: i64) -> Result<u64, String> {
+    let n = count(a, b)?;
+    if !capped(n) || b - a < 7_200 {
+        return Ok(n);
+    }
+    let mid = a + (b - a) / 720 * 360; // volle sechs Minuten, siehe `hub_time`
+    Ok(n.max(count_between(count, a, mid)? + count_between(count, mid, b)?))
+}
 
 pub fn channel_years(channel_id: &str, stype: &str) -> Result<String, String> {
     let id = channel_id.trim().to_ascii_lowercase();
@@ -1436,15 +1454,15 @@ pub fn channel_years(channel_id: &str, stype: &str) -> Result<String, String> {
     }
     let key = format!("{id}{stype}");
     if let Ok(g) = CHYEARS.lock() {
-        if let Some((_, t, j)) = g.iter().find(|(k, _, _)| *k == key) {
+        if let Some((_, t, j, _)) = g.iter().find(|(k, ..)| *k == key) {
             if t.elapsed() < Duration::from_secs(600) {
                 return Ok(j.clone());
             }
         }
     }
     // Jedes Jahr zählt für sich, von heute zurück, bis alle Einträge beisammen sind. Übernommene YouTube-Videos tragen ihr altes Datum,
-    // deshalb kann es bis 2005 gehen. Zählt der Suchserver ein Jahr nicht zu Ende (siehe `capped`), dann Zwölftel für Zwölftel.
-    let json = with_hub(|c, _| {
+    // deshalb kann es bis 2005 gehen.
+    let (json, total) = with_hub(|c, _| {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         let y1 = year_of(now);
         let ty = if stype == "media" && !has_docs(c, &id)? { String::new() } else { type_filter(stype) };
@@ -1456,29 +1474,32 @@ pub fn channel_years(channel_id: &str, stype: &str) -> Result<String, String> {
         let all = count(format!("\"<{}\"", at(jan1(y1 + 1))))?;
         let (mut parts, mut total) = (Vec::new(), 0u64);
         for y in (2005..=y1).rev() {
-            if !capped(all) && total >= all || y == 2015 && count(format!("\"<{}\"", at(jan1(2016))))? == 0 {
-                break;
-            }
-            let (from, len) = (jan1(y), jan1(y + 1) - jan1(y));
-            let mut within = |a: i64, b: i64| count(format!("[\">={}\",\"<{}\"]", at(a), at(b)));
-            let mut n = within(from, from + len)?;
-            if capped(n) {
-                n = n.max((0..12).map(|k| within(from + len / 12 * k, from + len / 12 * (k + 1))).sum::<Result<u64, String>>()?);
-            }
+            let n = count_between(&mut |a, b| count(format!("[\">={}\",\"<{}\"]", at(a), at(b))), jan1(y), jan1(y + 1))?;
             if n > 0 {
                 total += n;
                 parts.push(format!("[{y},{n}]"));
             }
+            // Gezählt ist alles, wenn die Summe stimmt. Kennt der Suchserver sie nicht, fragt der Node nach einem leeren Jahr, ob davor noch etwas liegt
+            if !capped(all) && total >= all {
+                break;
+            }
+            if capped(all) && (n == 0 || y == 2005) {
+                let older = count(format!("\"<{}\"", at(jan1(y))))?;
+                if older == 0 || y == 2005 {
+                    total += older;
+                    break;
+                }
+            }
         }
         let total = if capped(all) { total } else { all };
-        Ok(format!("{{\"ok\":true,\"total\":{total},\"years\":[{}]}}", parts.join(",")))
+        Ok((format!("{{\"ok\":true,\"total\":{total},\"years\":[{}]}}", parts.join(",")), total))
     })?;
     if let Ok(mut g) = CHYEARS.lock() {
-        g.retain(|(k, t, _)| *k != key && t.elapsed() < Duration::from_secs(3600));
+        g.retain(|(k, t, ..)| *k != key && t.elapsed() < Duration::from_secs(3600));
         if g.len() > 200 {
             g.clear();
         }
-        g.push((key, std::time::Instant::now(), json.clone()));
+        g.push((key, std::time::Instant::now(), json.clone(), total));
     }
     Ok(json)
 }

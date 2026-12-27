@@ -6,10 +6,8 @@ param([Parameter(Mandatory)][string]$App)
 $ErrorActionPreference = 'Stop'
 $api = 'http://127.0.0.1:5580/api'
 $env:LBRY_BRIDGE_HELLO_PORT = '5998'   # dort antwortet keine Brücke: Der Prüflauf soll fremde Brücken in Ruhe lassen
-# Damit sich die Seite in der App bedienen lässt. Läuft die App als Administrator, zählt nur der Eintrag in der Registrierung
-$fern = '--remote-debugging-port=9333 --remote-allow-origins=*'; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $fern
-$reg = 'Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
-foreach ($z in 'HKLM:', 'HKCU:') { try { New-Item "$z\$reg" -Force | Out-Null; New-ItemProperty "$z\$reg" -Name (Split-Path $App -Leaf) -Value $fern -Force | Out-Null } catch { Write-Host "  $_" } }
+# Die App tut nach 20 Sekunden so, als tippte jemand auf diesen Link. Er zeigt auf den Node selbst, das Netz bleibt außen vor
+$marke = [guid]::NewGuid().ToString('N'); $env:LBRY_LINK_PROBE = "http://127.0.0.1:5580/?probe=$marke"
 
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -53,23 +51,10 @@ Write-Host "App gestartet: $da"
 1..12 | ForEach-Object { try { Invoke-RestMethod "$api/resources" -TimeoutSec 20 | Out-Null } catch {}; Start-Sleep 5 }
 $w = [Fenster]::Stop(); Zeige 'App, erste Minute' $w
 
-# Ein Link nach draußen muss im Standardbrowser aufgehen. Die Adresse zeigt auf den Node selbst, das Netz bleibt außen vor
-$marke = [guid]::NewGuid().ToString('N'); $link = $false
-try {
-  $seite = Invoke-RestMethod 'http://127.0.0.1:9333/json' | Where-Object { $_.type -eq 'page' -and $_.url -like 'http://127.0.0.1:5580*' } | Select-Object -First 1
-  $s = [System.Net.WebSockets.ClientWebSocket]::new(); $nie = [Threading.CancellationToken]::None
-  $s.ConnectAsync([uri]$seite.webSocketDebuggerUrl, $nie).Wait()
-  $js = "var a=document.createElement('a');a.href='http://127.0.0.1:5580/?probe=$marke';a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();1"
-  $m = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $js; userGesture = $true } } | ConvertTo-Json -Depth 5 -Compress
-  $s.SendAsync([ArraySegment[byte]]::new([Text.Encoding]::UTF8.GetBytes($m)), 'Text', $true, $nie).Wait()
-  $link = Warte 40 { $p = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$marke*" }); $p | ForEach-Object { Write-Host "  $($_.Name)" }; $p.Count -gt 0 }
-} catch {
-  Write-Host "  $_"
-  Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notlike '*--type=*' } | ForEach-Object { Write-Host "  $($_.CommandLine)" }
-}
+# Ein Link nach draußen muss im Standardbrowser aufgehen
+$link = Warte 30 { $p = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$marke*" }); $p | ForEach-Object { Write-Host "  $($_.Name)" }; $p.Count -gt 0 }
 Write-Host "Link nach draußen geht im Standardbrowser auf: $link"
 Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-foreach ($z in 'HKLM:', 'HKCU:') { Remove-Item "$z\$reg" -Recurse -Force -ErrorAction SilentlyContinue }
 
 [Fenster]::Start()
 Invoke-RestMethod "$api/kdf/install" -Method Post | Out-Null

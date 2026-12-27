@@ -2819,7 +2819,7 @@ function liveInit(id,name,bar,acts){liveStop();
  acts.appendChild(lb);liveCheck(id,bar,name);liveT=setInterval(()=>{if(document.hidden)return;if(!chanCtx||chanCtx.id!==id||!bar.isConnected){liveStop();return}liveCheck(id,bar,name)},90000)}
 /* Jahresleiste für große Kanäle */
 let chanYear=0;const CHY={},CHYF={};
-function chYears(id){if(!CHYF[id])CHYF[id]=fetch('/api/chanyears?id='+encodeURIComponent(id)+'&type=media').then(r=>r.json()).then(j=>{if(j&&j.ok)CHY[id]=j;else delete CHYF[id];return j}).catch(()=>{delete CHYF[id];return null});return CHYF[id]}
+function chYears(id){if(!CHYF[id])CHYF[id]=fetch('/api/chanyears?id='+encodeURIComponent(id)+'&type=media').then(r=>r.json()).then(j=>{if(j&&j.ok){CHY[id]=j;/*Mit den Jahren kennt der Node auch die ganze Zahl*/if(CHT[id]&&CHT[id].more!==false){delete CHTF[id];chTypes(id)}}else delete CHYF[id];return j}).catch(()=>{delete CHYF[id];return null});return CHYF[id]}
 function yearPaint(bar,id){const c=CHY[id];if(!c||!c.years||c.years.length<2||c.total<100||!chanCtx||chanCtx.id!==id||chanTab==='i'||chanTab==='p'||chanTab==='r'||chanTab==='f'||chanTab==='sw'||chanTab==='d'){bar.hidden=true;return}
  bar.hidden=false;bar.textContent='';
  const f=v=>v.toLocaleString(LANG==='en'?'en':'de');

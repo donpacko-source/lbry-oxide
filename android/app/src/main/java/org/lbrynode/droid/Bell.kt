@@ -175,7 +175,7 @@ object Bell {
     }
 
     private var last = 0L
-    private var talked = 0L
+    private var talked = -3_600_000L // gleich in der ersten Runde, auch kurz nach dem Einschalten des Handys
 
     /** Eine Runde, solange die App nicht auf dem Bildschirm ist: der Feed alle drei Minuten, Kommentare und Handel seltener */
     suspend fun away(woken: Boolean = false) {

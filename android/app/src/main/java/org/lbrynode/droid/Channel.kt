@@ -162,6 +162,8 @@ object Chan {
         get("/api/chanyears?id=$i&type=media")?.optJSONArray("years")?.let { a ->
             years.clear()
             for (k in 0 until a.length()) a.optJSONArray(k)?.let { years.add(it.optInt(0) to it.optInt(1)) }
+            // Mit den Jahren kennt der Node auch die ganze Zahl
+            if (types?.optBoolean("more") == true) get("/api/chantypes?id=$i")?.let { types = it }
         }
     }
 
@@ -345,7 +347,7 @@ fun kindOf(t: JSONObject?): String {
 fun kinds(t: JSONObject?, total: Int): String {
     val all = t?.optInt("total") ?: total
     if (all <= 0) return ""
-    val head = many(t, all) + " " + tr(kindOf(t))
+    val head = many(t, all) + " " + tr(kindOf(t)).replaceFirstChar { it.uppercase() }
     if (t == null || kindOf(t) != "Beiträge") return head
     val part = listOf("doc" to "Artikel", "video" to "Videos", "audio" to "Audio", "image" to "Bilder").map { (k, n) -> t.optInt(k) to n }
     return (listOf(head) + (part + (all - part.sumOf { it.first } to "Sonstige")).filter { it.first > 0 }.map { (n, k) -> many(t, n).removePrefix("≈ ") + " " + tr(k).replaceFirstChar { it.uppercase() } }).joinToString(" · ")
