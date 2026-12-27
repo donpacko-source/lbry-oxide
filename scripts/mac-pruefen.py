@@ -422,6 +422,9 @@ if os.path.exists(f"{APP}/Contents/MacOS/kdf"):
 time.sleep(20)
 r = api("/api/resources")
 print(f"Node: {r['rss'] / 1e6:.0f} MB, {r['cpu']} % CPU, {r['threads']} Threads, {r['conns']} Verbindungen, {r['blobs']} Blobs, seit {r['uptime']} s")
+for _ in range(3):   # alle 2 Minuten gibt der Node freien Speicher zurück
+    time.sleep(45)
+    print(f"  {api('/api/resources')['rss'] / 1e6:.0f} MB", flush=True)
 print(sh("ps", "-axo", "pid,rss,%cpu,comm", "-r").split("\n")[0])
 print("\n".join(x for x in sh("ps", "-axo", "pid,rss,%cpu,comm").split("\n") if "LBRY" in x or "WebKit" in x))
 

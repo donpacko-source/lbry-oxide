@@ -48,6 +48,15 @@ pub fn own_memory() -> (u64, u64) {
     }
 }
 
+/// Speicher, den das Programm gerade nicht braucht, an das System zurückgeben (unter Linux macht das `malloc_trim`).
+pub fn give_back() {
+    extern "C" {
+        fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+    }
+    // SAFETY: Null steht für alle Bereiche, 0 für „so viel wie möglich“.
+    unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+}
+
 /// Rechenzeit dieses Programms in 1/100 s.
 pub fn own_ticks() -> u64 {
     // SAFETY: füllt nur die übergebene Struktur.

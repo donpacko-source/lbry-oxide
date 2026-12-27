@@ -322,6 +322,8 @@ pub fn start_housekeeping() {
         unsafe {
             malloc_trim(0);
         }
+        #[cfg(target_os = "macos")]
+        crate::mac::give_back();
         round += 1;
         if round % 5 != 0 {
             continue;
