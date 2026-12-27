@@ -215,7 +215,9 @@ None of this changes the protocol `lbry-node/bridge/0`. New things have names of
      once. A phone without a role shares on Wi-Fi only (or with `mobile_data` = 1), and there the default of `seed_mb_day` applies. What was shared today is kept in
      `seed_days.txt`, so a restart does not reset the limit.
    - **Tested** in a rebuilt network with two households behind closed routers: downloading, a 25-second outage, a restart of the seeder.
-     Not yet with other people's nodes in the real network.
+     In the real network on December 27, between machines at GitHub: two offered one video each, a seeder and one without a role but with
+     `share_watched`. Linux, Windows and Mac found both through the DHT and downloaded everything directly, without an open port.
+     `.github/workflows/direkt.yml` repeats that. Between home connections and in mobile networks it has not been tried yet.
 5. **Limits per bridge:** maximum number of seeders, maximum number of blobs per seeder, bandwidth of the onramp in total
    and per seeder (kbit/s). Per seeder each of these can be overridden individually and a seeder can be blocked
    (`bridge_seeders.tsv`: ID, name, cap, kbit/s, blocked). Changes apply within 30 seconds at most, no restart. Per client

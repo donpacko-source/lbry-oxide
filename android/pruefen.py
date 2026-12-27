@@ -2380,6 +2380,8 @@ try:
         time.sleep(10)
     if "start" in MEINE:
         starts()
+    if "tempo" in MEINE:
+        tempo()
     if "wallet" in MEINE:
         wallet()
     if "creator" in MEINE:

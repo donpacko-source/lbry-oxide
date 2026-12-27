@@ -220,7 +220,9 @@ Nichts davon ändert das Protokoll `lbry-node/bridge/0`. Neue Dinge haben eigene
      wird einmal gefragt. Ein Handy ohne Rolle gibt nur im WLAN ab (oder mit `mobile_data` = 1), und dort gilt die Vorgabe von `seed_mb_day`.
      Was heute schon abging, steht in `seed_days.txt`, ein Neustart setzt das Limit also nicht zurück.
    - **Geprüft** im nachgebauten Netz mit zwei Haushalten hinter geschlossenen Routern: Laden, 25 Sekunden Ausfall, Neustart des Seeders.
-     Mit fremden Nodes im echten Netz noch nicht.
+     Im echten Netz am 27. Dezember zwischen Rechnern bei GitHub: Zwei boten je ein Video an, ein Seeder und einer ohne Rolle mit
+     `share_watched`. Linux, Windows und Mac fanden beide über das DHT und luden alles direkt, ohne offenen Port. Das wiederholt
+     `.github/workflows/direkt.yml`. Zwischen Heimanschlüssen und im Mobilfunk ist es noch nicht erprobt.
 5. **Grenzen je Brücke:** höchste Zahl Seeder, höchste Zahl Blobs je Seeder, Bandbreite des Onramps gesamt und je
    Seeder (kbit/s). Je Seeder lässt sich das einzeln überschreiben und ein Seeder sperren (`bridge_seeders.tsv`:
    ID, Name, Obergrenze, kbit/s, gesperrt). Änderungen gelten nach höchstens 30 Sekunden, ohne Neustart.
