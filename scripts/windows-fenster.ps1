@@ -6,7 +6,10 @@ param([Parameter(Mandatory)][string]$App)
 $ErrorActionPreference = 'Stop'
 $api = 'http://127.0.0.1:5580/api'
 $env:LBRY_BRIDGE_HELLO_PORT = '5998'   # dort antwortet keine Brücke: Der Prüflauf soll fremde Brücken in Ruhe lassen
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333 --remote-allow-origins=*'   # damit sich die Seite in der App bedienen lässt
+# Damit sich die Seite in der App bedienen lässt. Läuft die App als Administrator, zählt nur der Eintrag in der Registrierung
+$fern = '--remote-debugging-port=9333 --remote-allow-origins=*'; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $fern
+$reg = 'Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+foreach ($z in 'HKLM:', 'HKCU:') { try { New-Item "$z\$reg" -Force | Out-Null; New-ItemProperty "$z\$reg" -Name (Split-Path $App -Leaf) -Value $fern -Force | Out-Null } catch { Write-Host "  $_" } }
 
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -60,9 +63,13 @@ try {
   $m = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $js; userGesture = $true } } | ConvertTo-Json -Depth 5 -Compress
   $s.SendAsync([ArraySegment[byte]]::new([Text.Encoding]::UTF8.GetBytes($m)), 'Text', $true, $nie).Wait()
   $link = Warte 40 { $p = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$marke*" }); $p | ForEach-Object { Write-Host "  $($_.Name)" }; $p.Count -gt 0 }
-} catch { Write-Host "  $_" }
+} catch {
+  Write-Host "  $_"
+  Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -notlike '*--type=*' } | ForEach-Object { Write-Host "  $($_.CommandLine)" }
+}
 Write-Host "Link nach draußen geht im Standardbrowser auf: $link"
 Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+foreach ($z in 'HKLM:', 'HKCU:') { Remove-Item "$z\$reg" -Recurse -Force -ErrorAction SilentlyContinue }
 
 [Fenster]::Start()
 Invoke-RestMethod "$api/kdf/install" -Method Post | Out-Null
