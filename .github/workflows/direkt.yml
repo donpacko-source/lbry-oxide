@@ -19,8 +19,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        os: [ubuntu-22.04, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -35,6 +36,7 @@ jobs:
   geben:
     name: Abgeben (${{ matrix.rolle }})
     needs: bauen
+    if: ${{ !cancelled() }}  # auch, wenn es für eines der Systeme gerade keinen Rechner gibt
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
@@ -51,12 +53,13 @@ jobs:
   holen:
     name: Laden (${{ matrix.os }})
     needs: bauen
+    if: ${{ !cancelled() }}  # auch, wenn es für eines der Systeme gerade keinen Rechner gibt
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        os: [ubuntu-22.04, windows-latest, macos-15-intel]
     defaults:
       run:
         shell: bash
