@@ -148,6 +148,11 @@ def js(code, t=30):
     return js_da(js_los(code), t)
 
 
+if DMG == "fenster":
+    print(sh("swiftc", "-o", "/tmp/fenster", "scripts/mac-fenster.swift", t=300, ok=False), sh("sw_vers", "-productVersion"))
+    print(sh("/tmp/fenster", t=200, ok=False))
+    sys.exit()
+
 # ================================================================ Paket
 zeig("System", sh("sw_vers") + "\n" + sh("uname", "-m") + "\n" + sh("sysctl", "-n", "machdep.cpu.brand_string", "hw.memsize", "kern.maxfilesperproc") + "\n" + sh("spctl", "--status"))
 print(f"{DMG}: {os.path.getsize(DMG) / 1e6:.1f} MB")
