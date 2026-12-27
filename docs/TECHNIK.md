@@ -710,6 +710,7 @@ Wichtige Umgebungsvariablen:
 | `LBRY_TCP_CC` | Sendeverfahren am Blob-Port unter Linux, Standard `bbr`. Leer = das des Systems |
 | `LBRY_BLOB_ROOM` | Ab so vielen Blobs im Ordner `blobs` kommen neue in Unterordner (Standard 1.000.000, auf exFAT/FAT32 5.000) |
 | `LBRY_QUIC_CC` | `cubic` nimmt für iroh-Verbindungen (Brücke, Feed, Live) wieder das ältere Sendeverfahren statt BBR |
+| `LBRY_TEST_NET` | `1` für Prüfläufe: Der Node sucht Brücken, Reflektoren, Feed und Zensus an eigenen Treffpunkten und klopft nicht bei fremden Nodes an. Im Android-Emulator setzt die App das selbst |
 
 Weitere Variablen (`LBRY_DHT_*`, `LBRY_IP_DAILY_MB`, `LBRY_UPLOAD_MAX_GB` u. a.) steuern Feinheiten des DHT und der
 Grenzen; sie stehen im Quelltext neben dem jeweiligen Code.

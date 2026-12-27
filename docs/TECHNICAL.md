@@ -698,6 +698,7 @@ Important environment variables:
 | `LBRY_TCP_CC` | Congestion control on the blob port under Linux, default `bbr`. Empty = the system default |
 | `LBRY_BLOB_ROOM` | From this many blobs in the folder `blobs` on, new ones go into subfolders (default 1,000,000, on exFAT/FAT32 5,000) |
 | `LBRY_QUIC_CC` | `cubic` returns iroh connections (bridge, feed, live) to the older congestion control instead of BBR |
+| `LBRY_TEST_NET` | `1` for test runs: the node looks for bridges, reflectors, feed and census at meeting points of its own and does not knock at other people's nodes. In the Android emulator the app sets it by itself |
 
 More variables (`LBRY_DHT_*`, `LBRY_IP_DAILY_MB`, `LBRY_UPLOAD_MAX_GB` and others) control details of the DHT and the
 limits; they are in the source next to the code that uses them.

@@ -39,6 +39,8 @@ object NodeLib {
             Os.setenv("LBRY_KDF_BIN", File(app.applicationInfo.nativeLibraryDir, "libkdfrun.so").absolutePath, true)
             // Auf dem Handy keine Header-Kette laden (rund 480 MB beim ersten Start). Die Wallet verlässt sich auf die Wallet-Server.
             Os.setenv("LBRY_SPV", "0", true)
+            // Im Emulator läuft der Prüflauf. Er sucht Feed, Zensus und Brücken an eigenen Treffpunkten und klopft nicht bei fremden Nodes an
+            if (android.os.Build.HARDWARE == "ranchu" || android.os.Build.HARDWARE == "goldfish") Os.setenv("LBRY_TEST_NET", "1", true)
         } catch (e: Exception) {
         }
         // Das Laden der großen Bibliothek soll das erste Bild nicht aufhalten

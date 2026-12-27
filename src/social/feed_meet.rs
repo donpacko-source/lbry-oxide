@@ -71,7 +71,7 @@ fn sha384(b: &[u8]) -> [u8; 48] {
 }
 
 pub fn dht_key() -> [u8; 48] {
-    sha384(b"lbry-feed-nodes-v1")
+    crate::dht::meeting_key("lbry-feed-nodes-v1")
 }
 
 /// Fester Pseudo-Hash für die Frage nach der Feed-ID (kein echter Blob, siehe Zensus).

@@ -28,7 +28,7 @@ pub fn pseudo_hash() -> String {
 
 /// DHT-Schlüssel für einen Halbtag.
 pub fn key_for_slot(slot: &str) -> [u8; 48] {
-    sha384(format!("lbry-node-census-v1:{slot}").as_bytes())
+    crate::dht::meeting_key(&format!("lbry-node-census-v1:{slot}"))
 }
 
 /// Tag und Monat aus Tagen seit 1970 (proleptischer gregorianischer Kalender).

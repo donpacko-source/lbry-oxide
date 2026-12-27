@@ -85,7 +85,7 @@ jobs:
             V="qemu-aarch64-static -L /usr/aarch64-linux-gnu"
           fi
           mkdir -p probe
-          LBRY_HUBS=127.0.0.1:1 LBRY_PRICE=off LBRY_NO_BROWSER=1 $V "$B" --data-dir probe --ui-port 5777 5333 > probe.log 2>&1 &
+          LBRY_TEST_NET=1 LBRY_HUBS=127.0.0.1:1 LBRY_PRICE=off LBRY_NO_BROWSER=1 $V "$B" --data-dir probe --ui-port 5777 5333 > probe.log 2>&1 &
           for i in $(seq 1 40); do curl -sf http://127.0.0.1:5777/api/resources > r.json && break; sleep 2; done
           head -c 400 r.json; echo
           curl -sf http://127.0.0.1:5777/ | wc -c

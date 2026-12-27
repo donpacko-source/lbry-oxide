@@ -5,7 +5,8 @@
 param([Parameter(Mandatory)][string]$App)
 $ErrorActionPreference = 'Stop'
 $api = 'http://127.0.0.1:5580/api'
-$env:LBRY_BRIDGE_HELLO_PORT = '5998'   # dort antwortet keine Brücke: Der Prüflauf soll fremde Brücken in Ruhe lassen
+$env:LBRY_TEST_NET = '1'   # eigene Treffpunkte: Der Prüflauf soll fremde Nodes und Brücken in Ruhe lassen
+$env:LBRY_BRIDGE_HELLO_PORT = '5998'
 # Die App tut nach 20 Sekunden so, als tippte jemand auf diesen Link. Er zeigt auf den Node selbst, das Netz bleibt außen vor
 $marke = [guid]::NewGuid().ToString('N'); $env:LBRY_LINK_PROBE = "http://127.0.0.1:5580/?probe=$marke"
 
@@ -57,8 +58,14 @@ Write-Host "Link nach draußen geht im Standardbrowser auf: $link"
 Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
 [Fenster]::Start()
-Invoke-RestMethod "$api/kdf/install" -Method Post | Out-Null
-$inst = Warte 400 { $s = Invoke-RestMethod "$api/kdf/status"; $s.bin -and $s.coins -and $s.electrums }
+# KDF kommt aus dem Internet. Bricht der Download ab, steht der Grund im Protokoll, und es gibt wie für jeden Nutzer einen zweiten Versuch
+foreach ($n in 1, 2) {
+  try { Invoke-RestMethod "$api/kdf/install" -Method Post | Out-Null } catch {}
+  $null = Warte 300 { $script:kdf = Invoke-RestMethod "$api/kdf/status"; ($kdf.bin -and $kdf.coins -and $kdf.electrums) -or (-not $kdf.job.running -and $kdf.job.err) }
+  $inst = [bool]($kdf.bin -and $kdf.coins -and $kdf.electrums)
+  Write-Host "KDF laden, Versuch ${n}: Programm $($kdf.bin), Coins $($kdf.coins), Server $($kdf.electrums). $($kdf.job.phase) $($kdf.job.err)"
+  if ($inst) { break }
+}
 Invoke-RestMethod "$api/kdf/start" -Method Post -Body '{}' | Out-Null
 $lief = Warte 60 { (Kdf).Count -gt 0 }
 Start-Sleep 15

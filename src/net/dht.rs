@@ -1364,12 +1364,20 @@ fn dt_with<R>(f: impl FnOnce(&mut DhtTest) -> R) -> R {
     f(g.get_or_insert_with(DhtTest::default))
 }
 
-pub fn reflector_test_key() -> [u8; 48] {
+/// Treffpunkt im DHT: Unter einem festen Namen finden sich Brücken, Reflektoren, Feed-Nodes und der Zensus.
+/// Prüfläufe (`LBRY_TEST_NET=1`) treffen sich woanders, damit sie nicht bei fremden Nodes anklopfen und dort in der Liste stehen.
+pub fn meeting_key(name: &str) -> [u8; 48] {
+    static TEST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    key_of(name, *TEST.get_or_init(|| std::env::var("LBRY_TEST_NET").as_deref() == Ok("1")))
+}
+
+fn key_of(name: &str, test: bool) -> [u8; 48] {
     use sha2::{Digest, Sha384};
-    let d = Sha384::digest(b"lbry-node-reflector-test-v1");
-    let mut k = [0u8; 48];
-    k.copy_from_slice(&d);
-    k
+    Sha384::digest(format!("{}{name}", if test { "test:" } else { "" })).into()
+}
+
+pub fn reflector_test_key() -> [u8; 48] {
+    meeting_key("lbry-node-reflector-test-v1")
 }
 
 /// Startet den Test im Hintergrund. `false`, wenn schon einer läuft.
@@ -1463,11 +1471,7 @@ pub fn reflector_test_json() -> String {
 // als Reflector-Port gilt deshalb immer 5566.
 
 pub fn reflector_key() -> [u8; 48] {
-    use sha2::{Digest, Sha384};
-    let d = Sha384::digest(b"lbry-node-reflector-v1");
-    let mut k = [0u8; 48];
-    k.copy_from_slice(&d);
-    k
+    meeting_key("lbry-node-reflector-v1")
 }
 
 /// Eigene öffentliche IPv4 (LBRY_PUBLIC_IP oder erkannt).
@@ -1534,11 +1538,7 @@ pub fn reflector_find() -> Vec<Ipv4Addr> {
 
 #[allow(dead_code)]
 pub fn bridge_key() -> [u8; 48] {
-    use sha2::{Digest, Sha384};
-    let d = Sha384::digest(b"lbry-node-bridge-v1");
-    let mut k = [0u8; 48];
-    k.copy_from_slice(&d);
-    k
+    meeting_key("lbry-node-bridge-v1")
 }
 
 #[allow(dead_code)]
@@ -1661,6 +1661,19 @@ fn iroh_addr_ok(ip: Ipv4Addr, port: u16) -> bool {
 #[cfg(test)]
 mod iroh_tests {
     use super::*;
+
+    /// Diese Schlüssel dürfen sich nie ändern, sonst finden sich alte und neue Nodes nicht mehr.
+    #[test]
+    fn treffpunkte_bleiben_wo_sie_sind() {
+        let hex = |k: [u8; 48]| crate::claim::to_hex(&k)[..24].to_string();
+        assert_eq!(hex(key_of("lbry-node-bridge-v1", false)), "930031ca7511480f9dff31ff");
+        assert_eq!(hex(key_of("lbry-node-reflector-v1", false)), "3c0dd7485d2c6c444ca40591");
+        assert_eq!(hex(key_of("lbry-feed-nodes-v1", false)), "52fbf2556e68108c060963ab");
+        assert_eq!(hex(key_of("lbry-node-census-v1:2026-12-04T12", false)), "243f3c9adcb6f060acec9187");
+        // Ohne LBRY_TEST_NET gelten die echten, Prüfläufe treffen sich woanders
+        assert_eq!(bridge_key(), key_of("lbry-node-bridge-v1", false));
+        assert_ne!(key_of("lbry-node-bridge-v1", true), bridge_key());
+    }
 
     #[test]
     fn iroh_schluessel_ist_stabil_und_je_id_verschieden() {
