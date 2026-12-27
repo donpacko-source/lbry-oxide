@@ -279,9 +279,7 @@ jobs:
           run-id: ${{ inputs.lauf || github.run_id }}
           github-token: ${{ github.token }}
       - name: Auf echtem Mac prüfen
-        run: |
-          if [ "${{ inputs.lauf }}" != "" ]; then python3 scripts/mac-pruefen.py fenster; fi
-          python3 scripts/mac-pruefen.py "dist/$BIN-macos.dmg" bilder
+        run: python3 scripts/mac-pruefen.py "dist/$BIN-macos.dmg" bilder
 
   android:
     name: Android

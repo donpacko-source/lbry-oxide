@@ -3,17 +3,20 @@
 //!   abgebrochen, und Löschen, Handeln oder Umbenennen täten nichts.
 //! - Herunterladen: Ohne eigene Behandlung bricht das Fenster jeden Download ab.
 //! - Bremse: macOS drosselt Apps, deren Fenster verdeckt ist. Der Node soll trotzdem weiter abgeben.
-//! - Neustart und das mitgelieferte KDF.
-use block2::Block;
+//! - Fenstergröße nach dem Vollbild, Neustart und das mitgelieferte KDF.
+use block2::{Block, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{sel, MainThreadMarker};
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField, NSWindow};
-use objc2_foundation::{NSActivityOptions, NSBundle, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField, NSWindow, NSWindowDidExitFullScreenNotification, NSWindowWillEnterFullScreenNotification};
+use objc2_foundation::{NSActivityOptions, NSBundle, NSNotification, NSNotificationCenter, NSPoint, NSProcessInfo, NSRect, NSSize, NSString, NSTimer};
 use objc2_web_kit::WKWebView;
+use std::cell::Cell;
 use std::ffi::CStr;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
+use std::ptr::NonNull;
+use std::rc::Rc;
 use std::sync::Mutex;
 use tauri::webview::{DownloadEvent, PlatformWebview};
 
@@ -88,13 +91,33 @@ pub fn dialogs(w: PlatformWebview) {
     }
 }
 
-/// Fenster so groß wie der freie Platz auf dem Bildschirm. Nicht über „maximiert“: Das nimmt macOS zurück, sobald ein Video aus dem Vollbild
-/// kommt, und das Fenster springt auf eine andere Größe.
-pub fn fill_screen(w: PlatformWebview) {
-    // SAFETY: `ns_window` ist das Fenster dieser Oberfläche und lebt während des Aufrufs, wir sind im Hauptthread.
-    let window: &NSWindow = unsafe { &*w.ns_window().cast() };
-    if let Some(screen) = window.screen() {
-        window.setFrame_display(screen.visibleFrame(), true);
+/// Kommt ein Video aus dem Vollbild, bekommt das Fenster wieder die Größe von vorher. macOS 26 nimmt dabei sonst das Maximieren zurück, und
+/// das Fenster springt auf seine Anfangsgröße.
+pub fn keep_size(w: PlatformWebview) {
+    // SAFETY: `ns_window` ist das Fenster dieser Oberfläche, `retain` hält es am Leben. Wir sind im Hauptthread, ebenso die Meldungen.
+    let Some(window) = (unsafe { Retained::retain(w.ns_window().cast::<NSWindow>()) }) else { return };
+    let before = Rc::new(Cell::new(window.frame()));
+    let (w1, b1) = (window.clone(), before.clone());
+    let enter = RcBlock::new(move |_: NonNull<NSNotification>| b1.set(w1.frame()));
+    let exit = RcBlock::new(move |_: NonNull<NSNotification>| {
+        let (w, b) = (window.clone(), before.clone());
+        let back = move || {
+            if w.frame() != b.get() {
+                w.setFrame_display(b.get(), true);
+            }
+        };
+        back();
+        // Manchmal ändert das System die Größe erst einen Augenblick danach
+        let later = RcBlock::new(move |_: NonNull<NSTimer>| back());
+        for s in [0.3, 1.0] {
+            unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(s, false, &later) };
+        }
+    });
+    let all = NSNotificationCenter::defaultCenter();
+    // SAFETY: Die Blöcke nehmen genau eine Meldung. Beobachtet wird, bis die App endet
+    unsafe {
+        all.addObserverForName_object_queue_usingBlock(Some(NSWindowWillEnterFullScreenNotification), None, None, &enter);
+        all.addObserverForName_object_queue_usingBlock(Some(NSWindowDidExitFullScreenNotification), None, None, &exit);
     }
 }
 
