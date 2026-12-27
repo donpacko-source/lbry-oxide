@@ -27,9 +27,9 @@ class Hub:
                 return time.time() - t, j
 
 
-def zahlen(b):
-    """Aus der Antwort (Protobuf „Outputs“): Zahl der Einträge und die genannte Gesamtzahl."""
-    i, n, ges = 0, 0, 0
+def felder(b):
+    """Felder einer Protobuf-Nachricht: (Nummer, Wert), Wert ist eine Zahl oder Bytes."""
+    i, o = 0, []
 
     def vint():
         nonlocal i
@@ -45,14 +45,25 @@ def zahlen(b):
     while i < len(b):
         k = vint()
         if k & 7 == 2:
-            i += vint()
-            n += k >> 3 == 1
+            n = vint()
+            o.append((k >> 3, b[i:i + n]))
+            i += n
         elif k & 7 == 0:
-            v = vint()
-            ges = v if k >> 3 == 3 else ges
+            o.append((k >> 3, vint()))
         else:
-            break
-    return n, ges
+            i += {1: 8, 5: 4}[k & 7]
+    return o
+
+
+def eintraege(j):
+    """Die Einträge einer Antwort („Outputs“) als „Transaktion:Ausgang“, dazu die genannte Gesamtzahl."""
+    f = felder(base64.b64decode(j["result"]))
+    ids = []
+    for n, v in f:
+        if n == 1:
+            t = dict(felder(v))
+            ids.append(t.get(1, b"")[::-1].hex() + ":" + str(t.get(2, 0)))
+    return ids, next((v for n, v in f if n == 3), 0)
 
 
 now = int(time.time())
@@ -60,37 +71,49 @@ WOCHE = now + 7 * 86400
 BASIS = dict(claim_type="stream", stream_types=["video"], has_source=True, has_channel_signature=True, valid_channel_signature=True, limit_claims_per_channel=2, offset=0, limit=12)
 TREND = dict(BASIS, order_by=["trending_group", "trending_mixed"])
 ohne = lambda d, *k: {a: b for a, b in d.items() if a not in k}
-x = iter(range(1, 10_000))  # macht jede Frage zu einer neuen, damit kein Zwischenspeicher des Servers antwortet
+x = iter(range(1, 10_000))
+neu = lambda: 360 * next(x)  # der Server rundet Zeiten auf 6 Minuten: So ist jede Frage neu, und kein Zwischenspeicher antwortet
+jahre = lambda n: [f">{now - n * 365 * 86400 + neu()}", f"<{WOCHE}"]
+bis = lambda: f"<{WOCHE + neu()}"
 FRAGEN = [
-    ("Trends wie bisher (jede Sekunde neu)", lambda: dict(TREND, release_time=f"<{WOCHE + next(x)}")),
-    ("Trends wie bisher, noch einmal", lambda: dict(TREND, release_time=f"<{WOCHE + next(x)}")),
-    ("Trends, feste Zeit", lambda: dict(TREND, release_time=f"<{WOCHE}")),
-    ("  dieselbe Frage noch einmal", lambda: dict(TREND, release_time=f"<{WOCHE}")),
-    ("  nächste Seite", lambda: dict(TREND, release_time=f"<{WOCHE}", offset=12)),
-    ("  übernächste Seite", lambda: dict(TREND, release_time=f"<{WOCHE}", offset=24)),
-    ("Trends ohne „2 je Kanal“", lambda: dict(ohne(TREND, "limit_claims_per_channel"), release_time=f"<{WOCHE + next(x)}")),
-    ("Trends ohne Gesamtzahl", lambda: dict(TREND, no_totals=True, release_time=f"<{WOCHE + next(x)}")),
-    ("Trends, nur eine Sortierung", lambda: dict(TREND, order_by=["trending_mixed"], release_time=f"<{WOCHE + next(x)}")),
-    ("Trends, letztes Jahr", lambda: dict(TREND, release_time=[f">{now - 365 * 86400 + next(x)}", f"<{WOCHE}"])),
-    ("Trends, letzte 30 Tage", lambda: dict(TREND, release_time=[f">{now - 30 * 86400 + next(x)}", f"<{WOCHE}"])),
-    ("Trends ohne Zeitgrenze", lambda: dict(TREND, timestamp=f"<{WOCHE + next(x)}")),
-    ("Neu wie bisher", lambda: dict(BASIS, order_by=["release_time"], release_time=f"<{now + next(x)}")),
-    ("Neu, letzte 30 Tage", lambda: dict(BASIS, order_by=["release_time"], release_time=[f">{now - 30 * 86400 + next(x)}", f"<{now}"])),
-    ("Beliebt, 30 Tage", lambda: dict(BASIS, order_by=["effective_amount"], release_time=[f">{now - 30 * 86400 + next(x)}", f"<{WOCHE}"])),
-    ("Beliebt, alle Zeit", lambda: dict(BASIS, order_by=["effective_amount"], release_time=f"<{WOCHE + next(x)}")),
-    ("Trends wie bisher, zum Schluss", lambda: dict(TREND, release_time=f"<{WOCHE + next(x)}")),
+    ("Trends wie bisher", lambda: dict(TREND, release_time=bis())),
+    ("Trends, sortiert wie der Index", lambda: dict(BASIS, order_by=["trending_score", "release_time"], release_time=bis())),
+    ("Trends, trending_mixed + release_time", lambda: dict(BASIS, order_by=["trending_mixed", "release_time"], release_time=bis())),
+    ("Trends, nur trending_score", lambda: dict(BASIS, order_by=["trending_score"], release_time=bis())),
+    ("  wie Index, ohne „2 je Kanal“", lambda: dict(ohne(BASIS, "limit_claims_per_channel"), order_by=["trending_score", "release_time"], release_time=bis())),
+    ("  wie Index, ohne has_source", lambda: dict(ohne(BASIS, "has_source"), order_by=["trending_score", "release_time"], release_time=bis())),
+    ("  wie Index, ohne Signatur", lambda: dict(ohne(BASIS, "has_channel_signature", "valid_channel_signature"), order_by=["trending_score", "release_time"], release_time=bis())),
+    ("  wie Index, ohne claim_type", lambda: dict(ohne(BASIS, "claim_type"), order_by=["trending_score", "release_time"], release_time=bis())),
+    ("Trends, letzte 5 Jahre", lambda: dict(TREND, release_time=jahre(5))),
+    ("Trends, letzte 2 Jahre", lambda: dict(TREND, release_time=jahre(2))),
+    ("Trends, letztes Jahr", lambda: dict(TREND, release_time=jahre(1))),
+    ("Trends, letzte 90 Tage", lambda: dict(TREND, release_time=jahre(.25))),
+    ("Neu wie bisher", lambda: dict(BASIS, order_by=["release_time"], release_time=f"<{now - neu()}")),
+    ("Neu, letzte 7 Tage", lambda: dict(BASIS, order_by=["release_time"], release_time=[f">{now - 7 * 86400 + neu()}", f"<{now}"])),
+    ("Neu, letzte 30 Tage", lambda: dict(BASIS, order_by=["release_time"], release_time=[f">{now - 30 * 86400 + neu()}", f"<{now}"])),
+    ("Beliebt, 30 Tage, wie bisher", lambda: dict(BASIS, order_by=["effective_amount"], release_time=[f">{now - 30 * 86400 + neu()}", f"<{WOCHE}"])),
+    ("Beliebt, alle Zeit, wie bisher", lambda: dict(BASIS, order_by=["effective_amount"], release_time=bis())),
 ]
 for a in SERVER:
     try:
         h = Hub(a)
         rtt = min(h.frage("server.ping", [])[0] for _ in range(3))
         print(f"\n{a}: Verbindung {h.auf * 1000:.0f} ms, eine Runde {rtt * 1000:.0f} ms")
+        erste = {}
         for name, f in FRAGEN:
             z = []
-            for _ in range(1 if name.startswith("  ") or "feste" in name else 2):
-                t, j = h.frage("blockchain.claimtrie.search", f())
-                r = j.get("result")
-                z.append((t, *zahlen(base64.b64decode(r)))) if isinstance(r, str) else z.append((t, json.dumps(j.get("error"))[:90], ""))
-            print(f"  {name:38s}", "   ".join(f"{t:5.2f} s  {n} von {g}" for t, n, g in z), flush=True)
+            for _ in range(2):
+                d = f()
+                t, j = h.frage("blockchain.claimtrie.search", d)
+                z.append(f"{t:5.2f} s" if isinstance(j.get("result"), str) else json.dumps(j.get("error"))[:80])
+            # Dieselben ersten 60 Einträge wie die Frage, die der Node bisher stellt? Weitere Seiten beantwortet der Zwischenspeicher
+            l = []
+            for off in range(0, 60, 12):
+                j = h.frage("blockchain.claimtrie.search", dict(d, offset=off))[1]
+                l += eintraege(j)[0] if isinstance(j.get("result"), str) else []
+            art = name.split(",")[0].split()[0] if not name.startswith(" ") else "Trends"
+            erste.setdefault(art, l)
+            gleich = len(set(l) & set(erste[art]))
+            print(f"  {name:40s}", "  ".join(z), f"  {len(l)} Einträge, {gleich} wie bisher, Reihenfolge {'gleich' if l == erste[art] else 'anders'}", flush=True)
     except Exception as e:
-        print(a, "Fehler", repr(e)[:160])
+        print(a, "Fehler", repr(e)[:200])
