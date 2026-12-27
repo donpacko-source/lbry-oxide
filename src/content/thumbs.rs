@@ -8,23 +8,28 @@
 //! - der Hostname wird vorher selbst aufgelöst; zeigt er auf eine private/lokale Adresse, wird abgelehnt.
 //!   `curl --resolve` erzwingt danach genau diese geprüfte Adresse (kein DNS-Rebinding)
 //! - höchstens 2 MB, Inhalt muss JPEG, PNG, GIF oder WebP sein (kein SVG, kein HTML)
-//! - höchstens 4 gleichzeitige Abrufe, fehlgeschlagene Adressen werden 10 Minuten lang nicht erneut versucht
+//! - höchstens 8 gleichzeitige Abrufe, weitere warten, bis einer fertig ist. Dasselbe Bild wird nur einmal geholt, auch wenn es mehrere
+//!   Karten zugleich wollen
+//! - was der Bild-Server ablehnt, wird 10 Minuten lang nicht erneut versucht, nach Störungen der Leitung geht es nach 20 Sekunden wieder
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const MAX_BYTES: usize = 2_000_000;
-/// Platz hinter dem Bild für die Statuszeile von curl (`-w`).
 const MAX_HOPS: usize = 3;
-const MAX_PARALLEL: usize = 4;
+const MAX_PARALLEL: usize = 8;
+/// So lange wartet ein Bild darauf, dass andere fertig werden.
+const MAX_WAIT: Duration = Duration::from_secs(20);
 const FAIL_TTL: Duration = Duration::from_secs(600);
+/// nach Störungen der Leitung (kein Netz, keine Antwort)
+const LINE_TTL: Duration = Duration::from_secs(20);
 
-static BUSY: AtomicUsize = AtomicUsize::new(0);
+/// Bilder, die gerade geholt werden
+static BUSY: (Mutex<Vec<String>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
+/// Adresse -> ab wann es wieder versucht werden darf
 static FAILED: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
 
 fn failed() -> &'static Mutex<HashMap<String, Instant>> {
@@ -148,11 +153,52 @@ pub(crate) fn evict(dir: &Path, quota: u64) {
     }
 }
 
-struct Guard;
-impl Drop for Guard {
-    fn drop(&mut self) {
-        BUSY.fetch_sub(1, Ordering::SeqCst);
+/// Belegt einen Platz für das Bild `k`. None: Es liegt inzwischen da oder es wurde kein Platz frei.
+struct Turn(String);
+
+impl Turn {
+    fn take(k: &str, wait: Duration) -> Option<Turn> {
+        let t0 = Instant::now();
+        let mut g = BUSY.0.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            let same = g.iter().any(|x| x == k);
+            if !same && g.len() < MAX_PARALLEL {
+                g.push(k.to_string());
+                return Some(Turn(k.to_string()));
+            }
+            let left = wait.checked_sub(t0.elapsed())?;
+            g = BUSY.1.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner()).0;
+        }
     }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        BUSY.0.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| *x != self.0);
+        BUSY.1.notify_all();
+    }
+}
+
+/// Ein neues Bild ablegen. Wie viel der Ordner belegt, zählt der Node mit: Vorher las er ihn nach jedem Bild ganz durch.
+fn store(dir: &Path, k: &str, b: &[u8], quota: u64) {
+    static TOTAL: Mutex<Option<u64>> = Mutex::new(None);
+    let _ = std::fs::create_dir_all(dir);
+    let tmp = dir.join(format!("{k}.part"));
+    if std::fs::write(&tmp, b).is_err() || std::fs::rename(&tmp, dir.join(k)).is_err() {
+        return;
+    }
+    let mut g = TOTAL.lock().unwrap_or_else(|e| e.into_inner());
+    let n = g.map_or_else(|| used(dir), |n| n + b.len() as u64);
+    *g = Some(if n > quota {
+        evict(dir, quota / 10 * 9);
+        used(dir)
+    } else {
+        n
+    });
+}
+
+fn used(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map(|rd| rd.flatten().filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()).unwrap_or(0)
 }
 
 /// Holt das Bild (aus dem Cache oder aus dem Netz). Rückgabe: Bytes und Inhaltstyp.
@@ -164,41 +210,72 @@ pub fn get(url: &str) -> Result<(Vec<u8>, &'static str), String> {
 /// `local`: nur für Tests, Abruf von `http://127.0.0.1:port` ohne Adressprüfung.
 fn get_inner(url: &str, host: &str, dir: &Path, local: Option<u16>) -> Result<(Vec<u8>, &'static str), String> {
     let k = key(url);
-    if let Some(b) = read_cached(dir, &k) {
-        let t = sniff(&b).unwrap_or("application/octet-stream");
-        return Ok((b, t));
+    let cached = || read_cached(dir, &k).map(|b| (sniff(&b).unwrap_or("application/octet-stream"), b)).map(|(t, b)| (b, t));
+    if let Some(x) = cached() {
+        return Ok(x);
     }
-    if let Some(t) = failed().lock().ok().and_then(|m| m.get(&k).copied()) {
-        if t.elapsed() < FAIL_TTL {
-            return Err("Bild kürzlich nicht ladbar".into());
-        }
+    let recent = || failed().lock().ok().and_then(|m| m.get(&k).copied()).is_some_and(|t| Instant::now() < t);
+    if recent() {
+        return Err("Bild kürzlich nicht ladbar".into());
     }
-    if BUSY.fetch_add(1, Ordering::SeqCst) >= MAX_PARALLEL {
-        BUSY.fetch_sub(1, Ordering::SeqCst);
-        return Err("zu viele Abrufe gleichzeitig".into());
+    let _turn = Turn::take(&k, MAX_WAIT).ok_or("zu viele Abrufe gleichzeitig")?;
+    // Beim Warten kann es schon jemand geholt haben
+    if let Some(x) = cached() {
+        return Ok(x);
     }
-    let _g = Guard;
-    let r = follow(url, host, local);
-    match r {
-        Ok(b) => {
-            let t = sniff(&b).ok_or("kein Bild (JPEG, PNG, GIF oder WebP erwartet)")?;
-            let _ = std::fs::create_dir_all(dir);
-            let tmp = dir.join(format!("{k}.part"));
-            if std::fs::write(&tmp, &b).is_ok() && std::fs::rename(&tmp, dir.join(&k)).is_ok() {
-                evict(dir, quota_bytes());
+    if recent() {
+        return Err("Bild kürzlich nicht ladbar".into());
+    }
+    let (r, ttl) = match follow(url, host, local) {
+        Ok(b) => match sniff(&b) {
+            Some(t) => {
+                store(dir, &k, &b, quota_bytes());
+                return Ok((b, t));
             }
-            Ok((b, t))
-        }
+            None => ("kein Bild (JPEG, PNG, GIF oder WebP erwartet)".to_string(), FAIL_TTL),
+        },
         Err(e) => {
-            if let Ok(mut m) = failed().lock() {
-                if m.len() > 2000 {
-                    m.clear();
-                }
-                m.insert(k, Instant::now());
-            }
-            Err(e)
+            let line = e.starts_with(LINE);
+            (e, if line { LINE_TTL } else { FAIL_TTL })
         }
+    };
+    if let Ok(mut m) = failed().lock() {
+        if m.len() > 2000 {
+            m.clear();
+        }
+        m.insert(k.clone(), Instant::now() + ttl);
     }
+    Err(r)
+}
+
+/// So beginnt die Meldung, wenn nicht der Bild-Server das Bild ablehnt, sondern die Leitung nicht mitmacht.
+const LINE: &str = "keine Verbindung";
+
+/// Name -> geprüfte, öffentliche Adresse. Fünf Minuten gemerkt, sonst kostete jedes Bild eine eigene Namensauflösung.
+fn address(host: &str) -> Result<Ipv4Addr, String> {
+    static KNOWN: Mutex<Vec<(String, Instant, Ipv4Addr)>> = Mutex::new(Vec::new());
+    let known = || KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(x) = known().iter().find(|x| x.0 == host && x.1.elapsed() < Duration::from_secs(300)) {
+        return Ok(x.2);
+    }
+    let ips: Vec<Ipv4Addr> = (host, 443)
+        .to_socket_addrs()
+        .map_err(|_| format!("{LINE}: Name nicht auflösbar"))?
+        .filter_map(|a| match a.ip() {
+            IpAddr::V4(v) => Some(v),
+            _ => None,
+        })
+        .collect();
+    if ips.is_empty() || ips.iter().any(|ip| !is_public(*ip)) {
+        return Err("Adresse nicht erlaubt".into());
+    }
+    let mut g = known();
+    g.retain(|x| x.0 != host && x.1.elapsed() < Duration::from_secs(300));
+    if g.len() >= 50 {
+        g.remove(0);
+    }
+    g.push((host.to_string(), Instant::now(), ips[0]));
+    Ok(ips[0])
 }
 
 enum Dl {
@@ -243,23 +320,13 @@ fn download(url: &str, host: &str, local: Option<u16>) -> Result<Dl, String> {
     r.max_body = MAX_BYTES as u64;
     r.timeout = Duration::from_secs(15);
     r.allow_http = local.is_some();
+    r.keep = true;
     // Mit Proxy löst dieser den Namen selbst auf, die lokale Prüfung gilt dann nicht (der Client nutzt dann curl).
     if local.is_none() && crate::http::proxy().is_none() && !crate::anon::on() {
-        let addrs: Vec<Ipv4Addr> = (host, 443)
-            .to_socket_addrs()
-            .map_err(|_| "Name nicht auflösbar".to_string())?
-            .filter_map(|a| match a.ip() {
-                IpAddr::V4(v) => Some(v),
-                _ => None,
-            })
-            .collect();
-        if addrs.is_empty() || addrs.iter().any(|ip| !is_public(*ip)) {
-            return Err("Adresse nicht erlaubt".into());
-        }
         // Verbunden wird genau mit der geprüften Adresse
-        r.pin = Some(vec![std::net::SocketAddr::new(IpAddr::V4(addrs[0]), 443)]);
+        r.pin = Some(vec![std::net::SocketAddr::new(IpAddr::V4(address(host)?), 443)]);
     }
-    let resp = crate::http::send(&r).map_err(|e| if e == "Antwort zu groß" { "Bild zu groß".to_string() } else { format!("Bild nicht ladbar: {e}") })?;
+    let resp = crate::http::send(&r).map_err(|e| if e == "Antwort zu groß" { "Bild zu groß".to_string() } else { format!("{LINE}: {e}") })?;
     let code = resp.head.status;
     if (300..400).contains(&code) {
         let loc = resp.head.header("location").unwrap_or("").trim();
@@ -282,7 +349,7 @@ fn download(url: &str, host: &str, local: Option<u16>) -> Result<Dl, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::io::{Read, Write};
     use std::net::TcpListener;
 
     fn tmpdir(name: &str) -> PathBuf {
@@ -310,6 +377,59 @@ mod tests {
             }
         });
         (port, h)
+    }
+
+    /// Ein Bild-Server, der sich Zeit lässt. Zählt, wie oft er gefragt wurde.
+    fn slow(ms: u64) -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let n = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c = n.clone();
+        crate::thr::spawn(move || {
+            for s in l.incoming() {
+                let (mut s, c) = (s.unwrap(), c.clone());
+                crate::thr::spawn(move || {
+                    let mut buf = [0u8; 2048];
+                    while s.read(&mut buf).is_ok_and(|n| n > 0) {
+                        c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(ms));
+                        let body = png();
+                        let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+                        let _ = s.write_all(&body);
+                    }
+                });
+            }
+        });
+        (port, n)
+    }
+
+    #[test]
+    fn eine_ganze_seite_auf_einmal() {
+        let d = tmpdir("seite");
+        let (port, asked) = slow(60);
+        // 24 Karten zugleich, je zwei mit demselben Bild: Keine geht leer aus, und jedes Bild wird nur einmal geholt
+        let l: Vec<_> = (0..24)
+            .map(|i| {
+                let d = d.clone();
+                crate::thr::spawn(move || get_inner(&format!("https://seite.example/{}.png", i / 2), "seite.example", &d, Some(port)).map(|x| x.1))
+            })
+            .collect();
+        for t in l {
+            assert_eq!(t.join().unwrap(), Ok("image/png"));
+        }
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 12);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stoerung_wird_bald_wieder_versucht() {
+        let d = tmpdir("stoerung");
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port(); // gleich wieder frei: Niemand antwortet
+        let u = "https://stoerung.example/a.png";
+        assert!(get_inner(u, "stoerung.example", &d, Some(port)).unwrap_err().starts_with(LINE));
+        let wait = failed().lock().unwrap()[&key(u)] - Instant::now();
+        assert!(wait <= LINE_TTL && wait > LINE_TTL / 2, "{wait:?}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

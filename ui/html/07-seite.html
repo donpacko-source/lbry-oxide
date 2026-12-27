@@ -189,6 +189,7 @@
 </section>
 
 <section data-tab="abos">
+<div class="mq" data-q="share" hidden></div>
 <div class="card" id="wiz" style="display:none"><div class="inl" style="margin:0 0 10px;align-items:center"><h2 style="margin:0;flex:1">Erste Schritte</h2><button class="alt" id="wizx" style="padding:5px 10px;font-size:12px">Ausblenden</button></div><div class="steps" id="wizsteps"></div></div>
 <div id="chips" class="chips"></div>
 <div id="feedmode" class="fchips" style="margin:2px 0 10px"><button class="fc" data-m="abos">Meine Abos</button><button class="fc" data-m="disc">Entdecken</button><button class="fc" data-m="resume">Weiterschauen</button></div>
@@ -420,10 +421,12 @@
 <section data-tab="node">
 <div class="card ncard" id="ncard">
 <div class="nhero"><div><b id="n_state">…</b><small id="n_sub"></small></div><button id="node_sw" class="nsw" type="button" role="switch" aria-checked="true" aria-label="Node an oder aus">…</button></div>
+<div class="mq" hidden></div>
 <div class="ngrid"><div>
 <details class="no" id="no_re"><summary><i class="noi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.5 12h17M12 3c2.6 2.5 3.8 5.5 3.8 9s-1.2 6.5-3.8 9c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3Z"/></svg></i><span class="not"><b id="no_ret">Erreichbar</b><small id="no_res">…</small></span></summary><div class="nob">
 <div class="nr"><span><i class="nd" id="nd_dht"></i>DHT</span><b id="nv_dht">–</b></div>
 <div class="nr"><span>Kontakte im DHT</span><b id="nw_c">–</b></div>
+<div class="nr" id="nr_mesh" hidden><span><i class="nd" id="nd_mesh"></i>Direkt ohne offenen Port<small id="ns_mesh"></small></span><b id="nv_mesh">–</b></div>
 <div class="nr noph"><span><i class="nd" id="nd_blob"></i>Blob-Server<small id="ns_blob"></small></span><b id="nv_blob">–</b></div>
 <div class="nr noph"><span><i class="nd" id="nd_refl"></i>Reflector<small id="ns_refl"></small></span><b id="nv_refl">–</b></div>
 </div></details>
@@ -631,7 +634,7 @@
 <ul class="wg-ul sm">
 <li>Auch hinter Mobilfunk oder CGNAT kannst du Blobs abgeben. Dein Node baut die Verbindung selbst nach außen auf, du brauchst keine Portfreigabe.</li>
 <li>Man findet dich über deine ID, nicht über deine IP-Adresse. Die ID bleibt gleich, auch wenn sich deine Adresse ändert.</li>
-<li>Iroh versucht zuerst einen direkten Weg zwischen beiden Seiten. Klappt das nicht, läuft die Verbindung über einen Relay-Server, und es funktioniert trotzdem.</li>
+<li>Iroh sucht einen direkten Weg zwischen beiden Seiten. Zu einer Brücke geht es notfalls über einen Relay-Server, Videos von Node zu Node gehen nur direkt.</li>
 <li>Jede Verbindung ist verschlüsselt, und beide Seiten prüfen sich gegenseitig an ihrer ID.</li>
 <li>Dein Node sucht Brücken selbst und hält bis zu drei, damit nicht alles an einer hängt.</li>
 </ul>
@@ -654,8 +657,7 @@
 <div class="sm mut" style="margin-top:4px">Die Brücke sieht nur diese Liste. „Was ich anbiete“ ist alles außer den Streams, die du vom Anbieten ausgenommen hast.</div>
 <label class="sm" style="display:block;margin-top:8px">Höchstens so viele MB pro Tag abgeben (0 = unbegrenzt)</label>
 <input id="br_mb" type="number" min="0" max="10000000" step="1" style="width:120px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></div>
-<details id="br_adv1" class="mdet" style="margin-top:10px"><summary class="sm"><b>Weitere Optionen</b></summary><div style="margin-top:8px"><label id="brl_pm" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_pm"> <b>Ports automatisch freigeben</b><span class="mut"> – UPnP, NAT-PMP und IPv6-Freigabe im Router</span></label><label id="brl_seed" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_seed"> <b>Abgeben</b><span class="mut"> – direkt, wenn ich von außen erreichbar bin, sonst über eine Brücke</span></label><label id="brl_dir" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_dir"> <b>Verzeichnis sein</b><span class="mut"> – ich merke mir, wer welche Blobs hat (wenig Last)</span></label><label id="brl_onr" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_onr"> <b>Onramp sein</b><span class="mut"> – ich liefere Blobs auch an LBRY-Apps aus (braucht öffentliche Adresse und Bandbreite)</span></label><label id="brl_direct" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_direct"> <b>Direktverbindung erlauben</b><span class="mut"> – Fremde dürfen meine Adresse erfahren und mich direkt anfragen</span></label></div>
-<label id="brl_dcl" class="sm" style="display:block;margin-top:10px"><input type="checkbox" id="br_dcl"> <b>Blobs direkt von Seedern holen</b><span class="mut"> – die Brücke nennt nur den Seeder, die Daten kommen ohne sie. Deine Adresse wird dem Seeder sichtbar.</span></label>
+<details id="br_adv1" class="mdet" style="margin-top:10px"><summary class="sm"><b>Weitere Optionen</b></summary><div style="margin-top:8px"><label id="brl_pm" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_pm"> <b>Ports automatisch freigeben</b><span class="mut"> – UPnP, NAT-PMP und IPv6-Freigabe im Router</span></label><label id="brl_seed" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_seed"> <b>Abgeben</b><span class="mut"> – direkt, wenn ich von außen erreichbar bin, sonst über eine Brücke</span></label><label id="brl_dir" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_dir"> <b>Verzeichnis sein</b><span class="mut"> – ich merke mir, wer welche Blobs hat (wenig Last)</span></label><label id="brl_onr" class="sm" style="display:block;margin-top:6px"><input type="checkbox" id="br_o_onr"> <b>Onramp sein</b><span class="mut"> – ich liefere Blobs auch an LBRY-Apps aus (braucht öffentliche Adresse und Bandbreite)</span></label></div>
 </details>
 </div>
 <div data-bp="op" hidden>
@@ -707,7 +709,7 @@
 <div id="br_savebar" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><button id="br_go">Speichern</button><span class="sm mut" id="br_msg"></span></div>
 <div data-bp="hi" hidden>
 <div class="sm" style="font-weight:600;margin-top:12px">Was willst du tun?</div>
-<div class="wg-q sm"><b>Ich will meine Videos von zuhause anbieten.</b> Wähle „Seeder“. Den Weg sucht dein Node selbst: Ist dein Port offen, gibt er direkt ab, ohne Brücke. Sonst verbindet er sich mit einer Brücke. Ändert sich das später, wechselt er von allein.</div>
+<div class="wg-q sm"><b>Ich will meine Videos von zuhause anbieten.</b> Wähle „Seeder“. Den Weg sucht dein Node selbst: Ist dein Port offen, laden alle direkt bei dir. Ist er zu, laden andere LBRY Oxide trotzdem direkt bei dir, und für die übrigen LBRY-Apps sucht dein Node eine Brücke. Ändert sich das später, wechselt er von allein.</div>
 <div class="wg-q sm"><b>Meine IP-Adresse soll nicht bei meinen Videos stehen.</b> Schalte bei „Seeder“ die Option „Immer über eine Brücke“ ein. Dann sieht sie der Betreiber der Brücke, aber nicht jeder, der dein Video lädt. Dein Node nimmt weiter am LBRY-Netz teil und ist dort als Teilnehmer sichtbar, nur nicht als Anbieter deiner Videos.</div>
 <div class="wg-q sm"><b>Ich will auf keinen Fall eine Brücke.</b> Wähle „Nur direkt“. Das klappt nur, wenn dein Port von außen offen ist.</div>
 <div class="wg-q sm"><b>Ich will nur schauen und nichts abgeben.</b> Wähle unter „Mitmachen“ den Punkt „Nur zuschauen“.</div>
@@ -744,20 +746,20 @@
 <li><b>Austausch:</b> Über diese Zeile lernt ein Seeder weitere Brücken kennen, eine Stufe weit.</li>
 </ul>
 <p>Ein Seeder hält bis zu 3 Verbindungen zu verschiedenen Brücken. Antwortet eine nach 5 Fehlversuchen in Folge nicht mehr, sucht er Ersatz. Die ID einer Brücke wird erst beim Verbindungsaufbau bestätigt, weil der Schlüssel zur ID gehört. Eine falsche Adresse kann sich also nicht als fremde Brücke ausgeben.</p>
-<h4>Direkte Wege (Reiter „Wege“, beide aus)</h4>
-<p>Normalerweise läuft alles über die Brücke. Zwei eigene Nodes können sich auch direkt verbinden: Die Brücke sagt dem Client nur, welcher Seeder den Blob hat, den Blob liefert der Seeder dann ohne die Brücke. Das spart der Brücke Bandbreite. Dabei sehen sich beide Seiten die Adresse des anderen, deshalb müssen beide zustimmen:</p>
+<h4>Direkt von Node zu Node (Reiter „Wege“)</h4>
+<p>Andere LBRY Oxide laden direkt bei einem Seeder, auch wenn beide Router zu sind und keine Brücke läuft. Dafür trägt der Seeder jedes vollständige Video mit seiner iroh-ID und seiner Adresse ins LBRY-Netz ein, unter einem eigenen Schlüssel. Die übrigen LBRY-Apps finden diese Einträge nicht, für sie braucht es einen offenen Port oder eine Brücke.</p>
 <ul>
-<li><b>Seeder:</b> „Direkt verbinden“ (Standard aus).</li>
-<li><b>Client:</b> „Direkt holen“ (Standard aus).</li>
+<li><b>Seeder:</b> „Direkt abgeben“. Wer die Rolle Seeder neu wählt, hat es an. Mit „Immer über eine Brücke“ ist es aus.</li>
+<li><b>Laden:</b> „Direkt holen“ (Standard an).</li>
 </ul>
-<p>Klappt es nicht oder dauert es zu lange, nimmt der Client den gewohnten Weg. Der Client benutzt einen eigenen Zufallsschlüssel und trägt sich nirgends ein. Iroh verbindet direkt, wenn der Router es zulässt, sonst über einen Relay-Server.</p>
+<p>Beide Seiten sehen dabei die IP-Adresse des anderen, wie bei jedem Laden im LBRY-Netz. Wer lädt, benutzt einen Zufallsschlüssel und trägt sich nirgends ein. Beim Verbinden helfen Server von iroh, Videodaten gehen nicht darüber. Kommt kein direkter Weg zustande, etwa ohne IPv6 in manchem Mobilfunknetz, lädt der Node woanders.</p>
 <h4>Grenzen und Schutz</h4>
 <ul>
 <li><b>Seeder höchstens:</b> Wie viele Seeder die Brücke annimmt (Standard 256).</li>
 <li><b>Blobs je Seeder höchstens:</b> Wie viele Einträge ein Seeder melden darf (Standard 1000000). Ein neuer Seeder meldet nur SD-Blob und ersten Blob je Video, also 2 Einträge. Den Rest leitet die Brücke aus dem SD-Blob ab und reicht ihn durch.</li>
 <li><b>Bandbreite:</b> Entweder ein fester Wert in kbit/s oder ein Anteil (10 bis 100 Prozent) deiner gemessenen Upload-Leitung. Das gilt für den Onramp insgesamt. Für jeden Seeder kannst du zusätzlich einen Anteil seiner gemessenen Geschwindigkeit wählen. Deine Leitung misst „Leitung messen“ (speed.cloudflare.com, nur auf Knopfdruck).</li>
 <li><b>Tageslimit des Onramps:</b> Höchstens so viele MB pro Tag liefert die Brücke an LBRY-Apps aus (Standard 20480). Ist es erreicht, sagt sie ab.</li>
-<li><b>Tageslimit des Seeders:</b> Wie viele MB pro Tag ein Seeder abgibt. Ein selbst eingetragener Wert gilt auf beiden Wegen. Ohne Eintrag sind es über eine Brücke 2048 MB, gedacht für Mobilfunk. Direkt gilt dann nur die Menge je Gegenstelle aus „Abgabe an Peers“. 0 heißt unbegrenzt.</li>
+<li><b>Tageslimit des Seeders:</b> Wie viele MB pro Tag ein Seeder abgibt. Ein selbst eingetragener Wert gilt auf beiden Wegen. Ohne Eintrag sind es über eine Brücke und auf dem Handy 2048 MB, gedacht für Mobilfunk. Direkt gilt dann nur die Menge je Gegenstelle aus „Abgabe an Peers“. 0 heißt unbegrenzt.</li>
 <li><b>Je Seeder einzeln:</b> In der Tabelle lassen sich Name, Obergrenze und Bandbreite für einen Seeder festlegen oder er lässt sich sperren. Leere Felder bedeuten: es gilt die Voreinstellung. Änderungen gelten nach höchstens 30 Sekunden, ohne Neustart.</li>
 <li><b>Prüfung:</b> Jeder Blob wird per Hash geprüft. Wer mehrfach falsche Daten liefert, wird gesperrt. Wer zu viele Anfragen schickt, wird abgewiesen oder getrennt.</li>
 </ul>
@@ -772,7 +774,7 @@
 <h4>Was andere sehen können</h4>
 <ul>
 <li><b>Die Brücke sieht:</b> die Hashes, die ein Seeder meldet, und seine iroh-ID. Die Blobs sind verschlüsselt, den Inhalt kennt sie nicht.</li>
-<li><b>Der Seeder sieht:</b> nur Anfragen der Brücke nach Hashes, keine LBRY-Apps. Bei einer Direktverbindung sieht er zusätzlich die Adresse der LBRY-App.</li>
+<li><b>Der Seeder sieht:</b> nur Anfragen der Brücke nach Hashes, keine LBRY-Apps. Lädt ein anderes LBRY Oxide direkt bei ihm, sieht er auch dessen Adresse.</li>
 <li><b>Im DHT steht:</b> die Adresse der Brücke, sonst nichts.</li>
 <li><b>LBRY-Apps sehen:</b> nur die Brücke, nie den Seeder.</li>
 </ul>
@@ -863,9 +865,10 @@
 <h2 style="margin:6px 0 0">Mitmachen</h2>
 <div class="card" id="rolecard">
 <div class="sm mut" style="line-height:1.5">Sag, wie du das Netz nutzen willst. Das Menü zeigt dann nur, was du dafür brauchst.</div>
+<label class="rlx" id="rl_sharew"><input type="checkbox" id="rl_share"><div><b>Was ich schaue, gebe ich weiter</b><span>Gesehenes bleibt auf deinem Node, bis er den Platz braucht. Andere LBRY Oxide laden es direkt bei dir, auch ohne offenen Port. Deine IP-Adresse steht dafür öffentlich bei diesen Videos.</span></div></label>
 <label class="rlx" data-r="view"><input type="checkbox" data-r="view"><div><b>Nur zuschauen</b><span>Videos nur abspielen. Gesehenes wird nach 6 Stunden ohne Nutzung gelöscht. Dein Node bietet nichts an.</span></div></label>
 <label class="rlx" data-r="cr"><input type="checkbox" data-r="cr"><div><b>Ich veröffentliche selbst</b><span>Kanal, Hochladen und Wallet.</span></div></label>
-<label class="rlx" data-r="se"><input type="checkbox" data-r="se"><div><b>Ich gebe Videos ab, notfalls über eine Brücke</b><span>Dein Node gibt ab, was bei dir liegt: direkt, wenn du von außen erreichbar bist, sonst über eine Brücke. Ohne diesen Haken geht es nur direkt.</span></div></label>
+<label class="rlx" data-r="se"><input type="checkbox" data-r="se"><div><b>Ich gebe Videos ab, auch ohne offenen Port</b><span>Dein Node gibt ab, was vollständig bei dir liegt. Ist dein Router zu, laden andere LBRY Oxide trotzdem direkt bei dir, für die übrigen LBRY-Apps hilft eine Brücke. Deine IP-Adresse steht dafür im LBRY-Netz, wie bei jedem LBRY-Seeder.</span></div></label>
 <label class="rlx" data-r="br"><input type="checkbox" data-r="br"><div><b>Ich betreibe eine Brücke (freiwillig)</b><span>Dein Node reicht auch Daten anderer weiter, nach außen mit deiner IP-Adresse. Für deine eigenen Videos brauchst du das nicht.</span></div></label>
 <div id="rl_warn" hidden>Über deine Brücke laufen Inhalte anderer Seeder, gegenüber LBRY-Apps erscheint deine IP-Adresse. Unten stellst du ein, wer sich verbinden darf, was gesperrt ist und wie lange das Protokoll bleibt.</div>
 <label class="sm" style="display:block;margin-top:12px"><input type="checkbox" id="rl_all"> Alles anzeigen</label>

@@ -1,0 +1,70 @@
+name: Direkter Weg
+
+# Prüft von Hand gestartet, was sich zu Hause schlecht prüfen lässt: Rechner an verschiedenen Orten, alle ohne offenen Port, finden sich über das
+# echte LBRY-DHT und laden direkt voneinander, ohne Brücke. Die Videos sind erfunden, und die Einträge liegen an eigenen Stellen
+# (LBRY_TEST_NET, siehe scripts/direkt-pruefen.py). Ein Fehlschlag heißt nicht immer, dass etwas kaputt ist: Zwischen zwei strengen Routern
+# ohne IPv6 gibt es keinen direkten Weg.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BIN: lbry-oxide
+
+jobs:
+  bauen:
+    name: Bauen (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-14]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programm-${{ runner.os }}
+          path: target/release/${{ env.BIN }}${{ runner.os == 'Windows' && '.exe' || '' }}
+          retention-days: 1
+
+  geben:
+    name: Abgeben (${{ matrix.rolle }})
+    needs: bauen
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        rolle: [seeder, schauen]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: programm-Linux
+      - run: chmod +x "$BIN" && python3 scripts/direkt-pruefen.py "$BIN" ${{ matrix.rolle }} "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 22 3
+
+  holen:
+    name: Laden (${{ matrix.os }})
+    needs: bauen
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-14]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: programm-${{ runner.os }}
+      - run: |
+          P="$BIN"; [ "$RUNNER_OS" = Windows ] && P="$BIN.exe"
+          chmod +x "$P"; PYTHONIOENCODING=utf-8 python3 scripts/direkt-pruefen.py "$P" holen "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 20

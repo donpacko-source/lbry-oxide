@@ -252,6 +252,8 @@ struct Conn {
     s: TcpStream,
     buf: Vec<u8>,
     id: u64,
+    /// Stand von einer früheren Frage noch offen und hat auf diese noch nicht geantwortet. Sie kann inzwischen getrennt sein.
+    old: bool,
 }
 
 impl Conn {
@@ -277,6 +279,7 @@ impl Conn {
             s,
             buf: Vec::new(),
             id: 0,
+            old: false,
         };
         let v = c.call("server.version", "[\"blobex/0.1\",\"1.2\"]")?;
         let _ = c.s.set_read_timeout(Some(CALL_TIMEOUT));
@@ -336,16 +339,31 @@ impl Conn {
             if n == 0 {
                 return Err("Server hat die Verbindung geschlossen".to_string());
             }
+            if self.old {
+                self.aged(false);
+            }
             self.buf.extend_from_slice(&tmp[..n]);
         }
     }
 
+    /// Eine Verbindung, die schon länger offen stand, kann tot sein, ohne dass es jemand gemerkt hat (das Handy hat das Netz gewechselt).
+    /// Bis zur ersten Antwort wird darauf nur kurz gewartet, danach gilt wieder die übliche Zeit.
+    fn aged(&mut self, old: bool) {
+        self.old = old;
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        let _ = socket2::SockRef::from(&self.s).set_tcp_user_timeout(old.then_some(OLD_WAIT));
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        let _ = self.s.set_read_timeout(Some(if old { OLD_WAIT } else { CALL_TIMEOUT }));
+    }
+
     fn outputs(&mut self, method: &str, params: &str) -> Result<claim::Outputs, String> {
-        let r = self.call(method, params)?;
-        let b64 = r
-            .as_str()
-            .ok_or_else(|| format!("{method}: result ist kein Text"))?;
-        claim::parse_outputs(&claim::base64_decode(b64)?)
+        read_outputs(method, &self.call(method, params)?)
+    }
+
+    /// Wie viele Einträge die Suche zu jeder dieser Fragen kennt, in einem Zug.
+    fn totals(&mut self, params: &[String]) -> Result<Vec<u64>, String> {
+        const M: &str = "blockchain.claimtrie.search";
+        self.call_many(M, params)?.into_iter().map(|r| Ok(read_outputs(M, &r?)?.total)).collect()
     }
 
     /// Mehrere Anfragen derselben Methode in einem Zug senden und danach alle Antworten einsammeln
@@ -386,6 +404,77 @@ impl Conn {
         let r = self.call("blockchain.transaction.get", &format!("[{}]", jstr(txid)))?;
         claim::from_hex(r.as_str().ok_or("transaction.get: result ist kein Text")?)
     }
+}
+
+fn read_outputs(method: &str, r: &Json) -> Result<claim::Outputs, String> {
+    let b64 = r.as_str().ok_or_else(|| format!("{method}: result ist kein Text"))?;
+    claim::parse_outputs(&claim::base64_decode(b64)?)
+}
+
+// ------------------------------------------------------------------ offene Verbindungen
+/// Verbinden und Begrüßen kosten zwei Wege hin und zurück. Deshalb bleiben Verbindungen kurz für die nächste Frage offen.
+struct Idle {
+    addr: String,
+    c: Conn,
+    since: std::time::Instant,
+}
+
+static IDLE: std::sync::Mutex<Vec<Idle>> = std::sync::Mutex::new(Vec::new());
+/// So viele Fragen stellt die Oberfläche höchstens zugleich.
+const IDLE_MAX: usize = 3;
+const IDLE_FOR: Duration = Duration::from_secs(60);
+/// So lange wartet eine Frage auf einer schon länger offenen Verbindung, bevor sie eine neue nimmt.
+const OLD_WAIT: Duration = Duration::from_millis(3000);
+
+fn idle() -> std::sync::MutexGuard<'static, Vec<Idle>> {
+    let mut g = IDLE.lock().unwrap_or_else(|e| e.into_inner());
+    g.retain(|x| x.since.elapsed() < IDLE_FOR);
+    g
+}
+
+fn idle_take(addr: &str) -> Option<Conn> {
+    if crate::anon::on() {
+        return None;
+    }
+    let mut g = idle();
+    let i = g.iter().rposition(|x| x.addr == addr)?;
+    let mut c = g.remove(i).c;
+    drop(g);
+    c.aged(true);
+    Some(c)
+}
+
+fn idle_put(addr: &str, c: Conn) {
+    if crate::anon::on() || c.old {
+        return;
+    }
+    let mut g = idle();
+    if g.len() >= IDLE_MAX {
+        g.remove(0);
+    }
+    g.push(Idle { addr: addr.to_string(), c, since: std::time::Instant::now() });
+    drop(g);
+    static SWEEP: crate::thr::Sweeper = crate::thr::Sweeper::new(Duration::from_secs(15), || idle().is_empty());
+    SWEEP.wake();
+}
+
+/// Schon einmal verbinden, weil gleich jemand fragt (die Oberfläche wird gerade geöffnet).
+pub fn warm() {
+    if crate::anon::on() || !idle().is_empty() {
+        return;
+    }
+    crate::thr::spawn(|| {
+        let own = hubs();
+        let spare = crate::hubfind::spare(&own);
+        let first = hub_state().groups(own, spare).into_iter().find_map(|(l, found)| Some((l.first()?.clone(), found)));
+        if let Some((a, found)) = first {
+            let r = Conn::open(&a, found);
+            hub_state().note(&a, r.is_ok());
+            if let Ok(c) = r {
+                idle_put(&a, c);
+            }
+        }
+    });
 }
 
 // ------------------------------------------------------------------ öffentliche Funktionen
@@ -535,21 +624,33 @@ pub fn last_used() -> String {
 struct Dial {
     rest: std::collections::VecDeque<String>,
     found: bool,
+    /// eine noch offene Verbindung nehmen, wenn es eine gibt
+    reuse: bool,
     open: usize,
     tx: std::sync::mpsc::Sender<(String, Result<Conn, String>)>,
     rx: std::sync::mpsc::Receiver<(String, Result<Conn, String>)>,
 }
 
 impl Dial {
-    fn new(list: Vec<String>, found: bool) -> Dial {
+    fn new(list: Vec<String>, found: bool, reuse: bool) -> Dial {
         let (tx, rx) = std::sync::mpsc::channel();
-        Dial { rest: list.into(), found, open: 0, tx, rx }
+        Dial { rest: list.into(), found, reuse, open: 0, tx, rx }
+    }
+
+    /// Die offene Verbindung zu diesem Hub war getrennt: noch einmal, mit einer neuen.
+    fn again(&mut self, addr: String) {
+        self.reuse = false;
+        self.rest.push_front(addr);
     }
 
     fn start(&mut self) -> bool {
         let Some(a) = self.rest.pop_front() else { return false };
         let (tx, found) = (self.tx.clone(), self.found);
         self.open += 1;
+        if let Some(c) = self.reuse.then(|| idle_take(&a)).flatten() {
+            let _ = tx.send((a, Ok(c)));
+            return true;
+        }
         crate::thr::spawn(move || {
             let r = Conn::open(&a, found);
             hub_state().note(&a, r.is_ok());
@@ -585,27 +686,43 @@ fn lost(e: &str) -> bool {
     e.starts_with("senden: ") || e.starts_with("lesen: ") || e.starts_with("Server hat die Verbindung geschlossen")
 }
 
-fn with_hub_mut<T>(mut f: impl FnMut(&mut Conn, &str) -> Result<T, String>) -> Result<T, String> {
+/// `reuse`: Die Frage darf über eine Verbindung laufen, die von einer früheren noch offen ist. War die inzwischen getrennt, geht dieselbe
+/// Frage noch einmal über eine neue. Für alles, was nur liest.
+fn with_hub_mut<T>(reuse: bool, f: impl FnMut(&mut Conn, &str) -> Result<T, String>) -> Result<T, String> {
     let own = hubs();
     let spare = crate::hubfind::spare(&own);
-    let (mut errs, mut answered) = (Vec::new(), false);
     let groups = hub_state().groups(own, spare);
+    ask(groups, reuse, f)
+}
+
+fn ask<T>(groups: [(Vec<String>, bool); 4], reuse: bool, mut f: impl FnMut(&mut Conn, &str) -> Result<T, String>) -> Result<T, String> {
+    let (mut errs, mut answered) = (Vec::new(), false);
     for (list, found) in groups {
-        for (addr, c) in Dial::new(list, found) {
-            match c.and_then(|mut c| f(&mut c, &addr).map_err(|e| {
-                if lost(&e) {
-                    hub_state().note(&addr, false);
-                } else {
-                    answered = true;
+        let mut dial = Dial::new(list, found, reuse);
+        while let Some((addr, c)) = dial.next() {
+            let mut c = match c {
+                Ok(c) => c,
+                Err(e) => {
+                    errs.push(e);
+                    continue;
                 }
-                e
-            })) {
+            };
+            match f(&mut c, &addr) {
                 Ok(v) => {
                     hub_used(&addr);
                     crate::hubfind::tick(false);
+                    idle_put(&addr, c);
                     return Ok(v);
                 }
-                Err(e) => errs.push(e),
+                Err(e) if c.old && lost(&e) => dial.again(addr),
+                Err(e) => {
+                    if lost(&e) {
+                        hub_state().note(&addr, false);
+                    } else {
+                        answered = true;
+                    }
+                    errs.push(e);
+                }
             }
         }
         if answered {
@@ -686,7 +803,7 @@ impl Conn {
         }
         let o = self.outputs("blockchain.claimtrie.search", "{\"claim_type\":\"stream\",\"has_source\":true,\"order_by\":[\"effective_amount\"],\"limit\":2}")?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(2).cloned().collect();
-        if build(self, &txos).0.is_empty() {
+        if build(self, &txos, &o.extra)?.0.is_empty() {
             return Err("Suche ohne prüfbaren Treffer".into());
         }
         Ok(height)
@@ -694,7 +811,7 @@ impl Conn {
 }
 
 fn with_hub<T>(f: impl Fn(&mut Conn, &str) -> Result<T, String>) -> Result<T, String> {
-    with_hub_mut(f)
+    with_hub_mut(true, f)
 }
 
 /// Zwischenspeicher für Transaktionen (ändern sich nie). Die Prüfung gegen den Hub-Treffer läuft trotzdem bei jedem Zugriff.
@@ -758,46 +875,53 @@ fn sig_enforce() -> bool {
     std::env::var("LBRY_SIG_ENFORCE").map(|v| v.trim() == "1").unwrap_or(false)
 }
 
-type KeyCache = std::collections::HashMap<String, (std::time::Instant, Option<[u8; 33]>)>;
-static CHAN_KEYS: std::sync::Mutex<Option<KeyCache>> = std::sync::Mutex::new(None);
-const CHAN_KEY_TTL: std::time::Duration = std::time::Duration::from_secs(3600);
+/// Was der Node über einen Kanal weiß. Alles stammt aus dessen selbst geprüfter Transaktion.
+#[derive(Clone, Default)]
+struct Chan {
+    /// zum Nachrechnen der Unterschriften, None: Kanal nicht gefunden oder ohne lesbaren Schlüssel
+    key: Option<[u8; 33]>,
+    /// Adresse seines Bildes
+    thumb: String,
+}
 
-/// Öffentlicher Schlüssel eines Kanals (über die Claim-ID vom Hub, Transaktion selbst geprüft). Ergebnis eine Stunde gemerkt.
-fn channel_key(c: &mut Conn, channel_id: &str) -> Option<[u8; 33]> {
-    {
-        let g = CHAN_KEYS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((t, k)) = g.as_ref().and_then(|m| m.get(channel_id)) {
-            if t.elapsed() < CHAN_KEY_TTL {
-                return *k;
-            }
-        }
-    }
-    let params = format!("{{\"claim_id\":{},\"limit\":1}}", jstr(channel_id));
-    let key = (|| {
-        let o = c.outputs("blockchain.claimtrie.search", &params).ok()?;
-        let t = o.txos.first()?;
-        let id = t.txid();
-        let raw = match txc_get(&id) {
-            Some(r) => r,
-            None => {
-                let r = c.tx_hex(&id).ok()?;
-                txc_put(&id, &r);
-                r
-            }
-        };
-        let r = claim::verify_and_build(t, &raw).ok()?;
-        if r.info.kind != "channel" || r.claim_id != channel_id {
-            return None;
-        }
-        claim::channel_key_compressed(r.info.public_key.as_deref()?)
-    })();
-    let mut g = CHAN_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+static CHANS: std::sync::Mutex<Option<std::collections::HashMap<String, (std::time::Instant, Chan)>>> = std::sync::Mutex::new(None);
+const CHAN_TTL: Duration = Duration::from_secs(3600);
+
+fn chan(id: &str) -> Option<Chan> {
+    let g = CHANS.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()?.get(id).filter(|(t, _)| t.elapsed() < CHAN_TTL).map(|(_, c)| c.clone())
+}
+
+fn chan_put(id: &str, c: Chan) {
+    let mut g = CHANS.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(Default::default);
     if m.len() > 2000 {
         m.clear();
     }
-    m.insert(channel_id.to_string(), (std::time::Instant::now(), key));
-    key
+    m.insert(id.to_string(), (std::time::Instant::now(), c));
+}
+
+fn chan_learn(r: &Resolved) {
+    if r.info.kind == "channel" {
+        let key = r.info.public_key.as_deref().and_then(claim::channel_key_compressed);
+        chan_put(&r.claim_id, Chan { key, thumb: r.info.thumbnail_url.clone() });
+        let mut g = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        g.retain(|(t, c)| c.claim_id != r.claim_id && t.elapsed() < CLAIMS_TTL);
+        if g.len() >= 40 {
+            g.pop_front();
+        }
+        g.push_back((std::time::Instant::now(), r.clone()));
+    }
+}
+
+/// Die Kanäle der zuletzt gezeigten Listen, vollständig. Öffnet jemand einen davon, stehen Banner und Beschreibung ohne neue Frage da.
+static SEEN: std::sync::Mutex<std::collections::VecDeque<(std::time::Instant, Resolved)>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+/// Ein eben erst gesehener Kanal zu `lbry://@name#<ganze Claim-ID>`.
+fn chan_seen(url: &str) -> Option<Resolved> {
+    let id = url.strip_prefix("lbry://@")?.split_once('#')?.1;
+    let g = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    g.iter().find(|(t, c)| c.claim_id == id && t.elapsed() < CLAIMS_TTL).map(|x| x.1.clone())
 }
 
 // Ergebnis je Claim wird gemerkt: Jeder Claim wird nur einmal geprüft und nur einmal gezählt (die Oberfläche fragt dieselben Claims
@@ -825,14 +949,14 @@ pub fn signed(r: &Resolved) -> bool {
 }
 
 /// Ergebnis: Some(true) gültig, Some(false) ungültig, None nicht prüfbar (unsigniert oder Schlüssel fehlt).
-fn check_sig(c: &mut Conn, r: &Resolved) -> Option<bool> {
+fn check_sig(r: &Resolved) -> Option<bool> {
     let sd = r.sig.as_ref()?;
     let cid = r.info.channel_id.as_deref()?;
     let ck = format!("{}:{}", r.claim_id, r.txid);
     if let Some(v) = SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&ck)) {
         return Some(*v);
     }
-    let Some(pk) = channel_key(c, cid) else {
+    let Some(pk) = chan(cid).and_then(|c| c.key) else {
         SIG_UNKNOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         return None;
     };
@@ -882,47 +1006,68 @@ fn check_sig(c: &mut Conn, r: &Resolved) -> Option<bool> {
     Some(ok)
 }
 
-fn build(c: &mut Conn, txos: &[claim::Txo]) -> (Vec<Resolved>, usize) {
-    let mut items = Vec::new();
-    let mut rejected = 0;
-    // Fehlende Transaktionen in einem Zug holen (statt eine nach der anderen)
-    let mut got: std::collections::HashMap<String, Vec<u8>> = std::collections::HashMap::new();
-    let mut need: Vec<String> = Vec::new();
-    for t in txos {
-        let id = t.txid();
-        if txc_get(&id).is_none() && !need.contains(&id) {
-            need.push(id);
+/// Transaktionen zu diesen Treffern in einem Zug holen, soweit sie noch fehlen. Zurück kommen sie in derselben Reihenfolge.
+fn raw_txs(c: &mut Conn, txos: &[&claim::Txo]) -> Result<Vec<Option<Vec<u8>>>, String> {
+    let ids: Vec<String> = txos.iter().map(|t| t.txid()).collect();
+    let mut raw: std::collections::HashMap<&str, Vec<u8>> = std::collections::HashMap::new();
+    let mut need: Vec<&str> = Vec::new();
+    for id in &ids {
+        match txc_get(id) {
+            Some(r) => {
+                raw.insert(id, r);
+            }
+            None if !need.contains(&id.as_str()) => need.push(id),
+            None => {}
         }
     }
-    for chunk in need.chunks(24) {
-        let params: Vec<String> = chunk.iter().map(|id| format!("[{}]", jstr(id))).collect();
-        if let Ok(rs) = c.call_many("blockchain.transaction.get", &params) {
-            for (id, r) in chunk.iter().zip(rs) {
-                if let Some(raw) = r.ok().and_then(|j| j.as_str().and_then(|h| claim::from_hex(h).ok())) {
-                    got.insert(id.clone(), raw);
-                }
+    for part in need.chunks(48) {
+        let params: Vec<String> = part.iter().map(|id| format!("[{}]", jstr(id))).collect();
+        for (id, r) in part.iter().zip(c.call_many("blockchain.transaction.get", &params)?) {
+            if let Some(b) = r.ok().and_then(|j| j.as_str().and_then(|h| claim::from_hex(h).ok())) {
+                raw.insert(id, b);
             }
         }
     }
-    for t in txos {
-        let id = t.txid();
-        let raw = match txc_get(&id).or_else(|| got.get(&id).cloned()) {
-            Some(r) => Ok(r),
-            None => c.tx_hex(&id),
-        };
-        match raw.and_then(|raw| claim::verify_and_build(t, &raw).map(|r| (r, raw))) {
-            Ok((r, raw)) => {
-                txc_put(&id, &raw);
-                if check_sig(c, &r) == Some(false) && sig_enforce() {
-                    rejected += 1;
-                    continue;
-                }
-                items.push(r);
-            }
-            Err(_) => rejected += 1,
+    Ok(ids.iter().map(|id| raw.get(id.as_str()).cloned()).collect())
+}
+
+/// Prüft einen Treffer gegen seine Transaktion. Erst danach darf sie in den Zwischenspeicher.
+fn proven(t: &claim::Txo, raw: &[u8]) -> Option<Resolved> {
+    let r = claim::verify_and_build(t, raw).ok()?;
+    txc_put(&t.txid(), raw);
+    Some(r)
+}
+
+/// Treffer prüfen und lesbar machen. `extra`: was der Suchserver von sich aus dazulegt, vor allem die Kanäle der Treffer. So kommt alles
+/// in einem Zug: Vorher fragte der Node für jeden Kanal zweimal nach, einen nach dem anderen.
+fn build(c: &mut Conn, txos: &[claim::Txo], extra: &[claim::Txo]) -> Result<(Vec<Resolved>, usize), String> {
+    let with: Vec<&claim::Txo> = txos.iter().chain(extra.iter().filter(|t| t.meta.short_url.trim_start_matches("lbry://").starts_with('@'))).collect();
+    let mut found: Vec<Option<Resolved>> = with.iter().zip(raw_txs(c, &with)?).map(|(t, raw)| proven(t, &raw?)).collect();
+    found.iter().flatten().for_each(chan_learn);
+    found.truncate(txos.len());
+    let rejected = found.iter().filter(|r| r.is_none()).count();
+    let mut items: Vec<Resolved> = found.into_iter().flatten().collect();
+    // Kanäle, die nicht dabei waren, in einem Zug nachfragen
+    let mut miss: Vec<String> = Vec::new();
+    for id in items.iter().filter_map(|r| r.info.channel_id.as_ref()) {
+        if !miss.contains(id) && chan(id).is_none() {
+            miss.push(id.clone());
         }
     }
-    (items, rejected)
+    for part in miss.chunks(MAX_SEARCH) {
+        let ids: Vec<String> = part.iter().map(|i| jstr(i)).collect();
+        let Ok(o) = c.outputs("blockchain.claimtrie.search", &format!("{{\"claim_ids\":[{}],\"limit\":{}}}", ids.join(","), ids.len())) else { break };
+        let l: Vec<&claim::Txo> = o.txos.iter().collect();
+        let Ok(raws) = raw_txs(c, &l) else { break };
+        l.iter().zip(raws).filter_map(|(t, raw)| proven(t, &raw?)).for_each(|r| chan_learn(&r));
+        for id in part.iter().filter(|id| chan(id).is_none()) {
+            chan_put(id, Chan::default());
+        }
+    }
+    let n = items.len();
+    items.retain(|r| check_sig(r) != Some(false) || !sig_enforce());
+    let bad = n - items.len();
+    Ok((items, rejected + bad))
 }
 
 /// Geprüftes Ziel für Tip/Support: Name, Claim-ID und Zahlungsskript kommen aus der verifizierten Claim-Transaktion.
@@ -949,7 +1094,7 @@ pub fn tip_target(name: &str, claim_id: &str) -> Result<TipTarget, String> {
         with_hub(|c, _| {
             let o = c.outputs("blockchain.claimtrie.search", &params)?;
             let txos: Vec<claim::Txo> = o.txos.iter().take(1).cloned().collect();
-            Ok(build(c, &txos).0)
+            Ok(build(c, &txos, &o.extra)?.0)
         })?
     } else {
         resolve(&format!("{name}#{id}"))?.items
@@ -972,7 +1117,7 @@ pub fn channel_reposts(channel_id: &str, offset: u64) -> Result<Answer, String> 
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(20).cloned().collect();
         let mut ids: Vec<String> = Vec::new();
-        for r in build(c, &txos).0 {
+        for r in build(c, &txos, &o.extra)?.0 {
             if let Some(i) = r.info.reposted_claim_id {
                 if !ids.contains(&i) {
                     ids.push(i);
@@ -1006,7 +1151,7 @@ pub fn by_ids(ids: &[String]) -> Result<Answer, String> {
     let params = format!("{{\"claim_ids\":[{}],\"limit\":{}}}", list.join(","), clean.len());
     with_hub(|c, addr| {
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
-        let (items, rejected) = build(c, &o.txos);
+        let (items, rejected) = build(c, &o.txos, &o.extra)?;
         Ok(Answer {
             server: addr.to_string(),
             items,
@@ -1043,14 +1188,18 @@ pub fn by_ids_cached(ids: &[String], f: impl Fn(&Answer) -> String) -> Result<St
 /// Nach eigenen Änderungen auf der Kette: nichts Altes zeigen.
 pub fn claims_forget() {
     CLAIMS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
 pub fn resolve(url: &str) -> Result<Answer, String> {
     let url = clean_url(url)?;
+    if let Some(c) = chan_seen(&url) {
+        return Ok(Answer { server: last_used(), items: vec![c], rejected: 0, notes: Vec::new(), total: 1, offset: 0 });
+    }
     with_hub(|c, addr| {
         let o = c.outputs("blockchain.claimtrie.resolve", &format!("[{}]", jstr(&url)))?;
         let notes: Vec<String> = o.errors.iter().map(|(_, _, m)| m.clone()).collect();
-        let (items, rejected) = build(c, &o.txos);
+        let (items, rejected) = build(c, &o.txos, &o.extra)?;
         Ok(Answer {
             server: addr.to_string(),
             items,
@@ -1108,7 +1257,7 @@ pub fn search(text: &str, n: usize, kind: &str, order: &str) -> Result<Answer, S
         let params = format!("{{\"text\":{},\"limit\":{}{}{}}}", jstr(text), n, ct, ob);
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
-        let (items, rejected) = build(c, &txos);
+        let (items, rejected) = build(c, &txos, &o.extra)?;
         Ok(Answer {
             server: addr.to_string(),
             items,
@@ -1133,7 +1282,7 @@ pub fn top_by_amount(from: u64, to: u64, offset: u64, n: usize) -> Result<Answer
         );
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
-        let (items, rejected) = build(c, &txos);
+        let (items, rejected) = build(c, &txos, &o.extra)?;
         Ok(Answer {
             server: addr.to_string(),
             items,
@@ -1177,16 +1326,28 @@ fn type_filter(stype: &str) -> String {
 /// Hat der Kanal Artikel oder andere Dokumente? Zehn Minuten gemerkt.
 static DOCS: std::sync::Mutex<Vec<(String, std::time::Instant, bool)>> = std::sync::Mutex::new(Vec::new());
 
-fn has_docs(c: &mut Conn, id: &str) -> Result<bool, String> {
-    if let Some(d) = DOCS.lock().ok().and_then(|g| g.iter().find(|(k, t, _)| k == id && t.elapsed() < Duration::from_secs(600)).map(|x| x.2)) {
-        return Ok(d);
-    }
-    let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{},\"limit\":1}}", jstr(id), type_filter("document"));
-    let d = c.outputs("blockchain.claimtrie.search", &params)?.total > 0;
+fn docs_known(id: &str) -> Option<bool> {
+    DOCS.lock().ok()?.iter().find(|(k, t, _)| k == id && t.elapsed() < Duration::from_secs(600)).map(|x| x.2)
+}
+
+fn docs_put(id: &str, d: bool) {
     if let Ok(mut g) = DOCS.lock() {
         g.retain(|(k, t, _)| k != id && t.elapsed() < Duration::from_secs(600));
         g.push((id.to_string(), std::time::Instant::now(), d));
     }
+}
+
+/// Eine Frage nach den Einträgen eines Kanals. `more`: weitere Bedingungen als fertiges JSON.
+fn chan_query(id: &str, more: &str, limit: usize) -> String {
+    format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{more},\"limit\":{limit}}}", jstr(id))
+}
+
+fn has_docs(c: &mut Conn, id: &str) -> Result<bool, String> {
+    if let Some(d) = docs_known(id) {
+        return Ok(d);
+    }
+    let d = c.totals(&[chan_query(id, &type_filter("document"), 1)])?[0] > 0;
+    docs_put(id, d);
     Ok(d)
 }
 
@@ -1208,7 +1369,6 @@ pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, befo
     let n = n.clamp(1, MAX_SEARCH);
     let offset = offset.min(100_000);
     with_hub(|c, addr| {
-        let ty = if stype == "media" && !has_docs(c, &id)? { String::new() } else { type_filter(stype) };
         let cut = if before > 0 && order == "release_time" {
             format!(",\"release_time\":\"{}{}\"", if asc { ">=" } else { "<" }, hub_time(before, asc))
         } else if order == "release_time" {
@@ -1217,19 +1377,21 @@ pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, befo
         } else {
             String::new()
         };
-        let params = format!(
-            "{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{},\"order_by\":[\"{}{}\"],\"offset\":{},\"limit\":{}{}}}",
-            jstr(&id),
-            ty,
-            if asc { "^" } else { "" },
-            order,
-            offset,
-            n,
-            cut
-        );
-        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        const M: &str = "blockchain.claimtrie.search";
+        let list = |ty: &str| chan_query(&id, &format!("{ty},\"order_by\":[\"{}{order}\"],\"offset\":{offset}{cut}", if asc { "^" } else { "" }), n);
+        let o = match (stype, docs_known(&id)) {
+            // Ob der Kanal Dokumente hat, ist noch offen: beide Listen gleich mitfragen, statt erst die Antwort abzuwarten
+            ("media", None) => {
+                let mut r = c.call_many(M, &[chan_query(&id, &type_filter("document"), 1), list(&type_filter(stype)), list("")])?;
+                let docs = read_outputs(M, r[0].as_ref().map_err(|e| e.clone())?)?.total > 0;
+                docs_put(&id, docs);
+                read_outputs(M, &r.swap_remove(if docs { 1 } else { 2 })?)?
+            }
+            ("media", Some(false)) => c.outputs(M, &list(""))?,
+            _ => c.outputs(M, &list(&type_filter(stype)))?,
+        };
         let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
-        let (items, rejected) = build(c, &txos);
+        let (items, rejected) = build(c, &txos, &o.extra)?;
         Ok(Answer {
             server: addr.to_string(),
             items,
@@ -1375,18 +1537,11 @@ pub fn channel_types(channel_id: &str) -> Result<String, String> {
         Some(n) => n,
         None => {
             let n = with_hub(|c, _| {
-                let mut count = |more: &str| -> Result<u64, String> {
-                    let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{more},\"limit\":1}}", jstr(&id));
-                    Ok(c.outputs("blockchain.claimtrie.search", &params)?.total)
-                };
                 let mut n = [0; 7];
-                for (i, t) in ["", "video", "document", "audio", "image"].iter().enumerate() {
-                    n[i] = count(&type_filter(t))?;
-                }
+                n[..5].copy_from_slice(&c.totals(&["", "video", "document", "audio", "image"].map(|t| chan_query(&id, &type_filter(t), 1)))?);
                 if capped(n[0]) {
                     // Sonst zählten auch die als Videos
-                    n[5] = count(",\"stream_types\":[\"binary\",\"model\"]")?;
-                    n[6] = count(",\"has_source\":false")?;
+                    n[5..].copy_from_slice(&c.totals(&[",\"stream_types\":[\"binary\",\"model\"]", ",\"has_source\":false"].map(|t| chan_query(&id, t, 1)))?);
                 }
                 Ok(n)
             })?;
@@ -1440,6 +1595,11 @@ fn listed(id: &str) -> Option<u64> {
 /// Zählt die Einträge von `a` bis vor `b`. Kommt der Suchserver damit nicht zu Ende (`capped`), dann Hälfte für Hälfte.
 fn count_between(count: &mut dyn FnMut(i64, i64) -> Result<u64, String>, a: i64, b: i64) -> Result<u64, String> {
     let n = count(a, b)?;
+    count_more(count, a, b, n)
+}
+
+/// `n`: was der Suchserver für den ganzen Zeitraum nennt.
+fn count_more(count: &mut dyn FnMut(i64, i64) -> Result<u64, String>, a: i64, b: i64, n: u64) -> Result<u64, String> {
     if !capped(n) || b - a < 7_200 {
         return Ok(n);
     }
@@ -1466,28 +1626,39 @@ pub fn channel_years(channel_id: &str, stype: &str) -> Result<String, String> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         let y1 = year_of(now);
         let ty = if stype == "media" && !has_docs(c, &id)? { String::new() } else { type_filter(stype) };
-        let mut count = |time: String| -> Result<u64, String> {
-            let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{ty},\"release_time\":{time},\"limit\":1}}", jstr(&id));
-            Ok(c.outputs("blockchain.claimtrie.search", &params)?.total)
-        };
         let at = |t: i64| hub_time(t as u64, false);
-        let all = count(format!("\"<{}\"", at(jan1(y1 + 1))))?;
-        let (mut parts, mut total) = (Vec::new(), 0u64);
-        for y in (2005..=y1).rev() {
-            let n = count_between(&mut |a, b| count(format!("[\">={}\",\"<{}\"]", at(a), at(b))), jan1(y), jan1(y + 1))?;
-            if n > 0 {
-                total += n;
-                parts.push(format!("[{y},{n}]"));
+        let ask = |time: String| chan_query(&id, &format!("{ty},\"release_time\":{time}"), 1);
+        let span = |a: i64, b: i64| ask(format!("[\">={}\",\"<{}\"]", at(a), at(b)));
+        let until = |t: i64| ask(format!("\"<{}\"", at(t)));
+        // Mehrere Jahre in einem Zug: zuerst zwei samt der Gesamtzahl, damit sind junge Kanäle fertig, danach je sechs
+        let years: Vec<i64> = (2005..=y1).rev().collect();
+        let (first, rest) = years.split_at(2.min(years.len()));
+        let (mut parts, mut total, mut all) = (Vec::new(), 0u64, 0);
+        'done: for (i, part) in std::iter::once(first).chain(rest.chunks(6)).enumerate() {
+            let mut q: Vec<String> = part.iter().map(|&y| span(jan1(y), jan1(y + 1))).collect();
+            if i == 0 {
+                q.push(until(jan1(y1 + 1)));
             }
-            // Gezählt ist alles, wenn die Summe stimmt. Kennt der Suchserver sie nicht, fragt der Node nach einem leeren Jahr, ob davor noch etwas liegt
-            if !capped(all) && total >= all {
-                break;
+            let got = c.totals(&q)?;
+            if i == 0 {
+                all = got[part.len()];
             }
-            if capped(all) && (n == 0 || y == 2005) {
-                let older = count(format!("\"<{}\"", at(jan1(y))))?;
-                if older == 0 || y == 2005 {
-                    total += older;
-                    break;
+            for (&y, &n) in part.iter().zip(&got) {
+                let n = count_more(&mut |a, b| Ok(c.totals(&[span(a, b)])?[0]), jan1(y), jan1(y + 1), n)?;
+                if n > 0 {
+                    total += n;
+                    parts.push(format!("[{y},{n}]"));
+                }
+                // Gezählt ist alles, wenn die Summe stimmt. Kennt der Suchserver sie nicht, fragt der Node nach einem leeren Jahr, ob davor noch etwas liegt
+                if !capped(all) && total >= all {
+                    break 'done;
+                }
+                if capped(all) && (n == 0 || y == 2005) {
+                    let older = c.totals(&[until(jan1(y))])?[0];
+                    if older == 0 || y == 2005 {
+                        total += older;
+                        break 'done;
+                    }
                 }
             }
         }
@@ -1593,7 +1764,7 @@ pub fn discover_kind(kind: &str, order: &str, lang: &str, tags: &str, days: u64,
     with_hub(|c, addr| {
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
-        let (items, rejected) = build(c, &txos);
+        let (items, rejected) = build(c, &txos, &o.extra)?;
         Ok(Answer { server: addr.to_string(), items, rejected, notes: Vec::new(), total: o.total, offset })
     })
 }
@@ -1902,7 +2073,7 @@ pub fn spend_scan_all(xpub: &str) -> Result<(SpendContext, Vec<SupportCoin>, Vec
 /// Sendet die fertige Transaktion; der Server muss dieselbe ID zurückmelden.
 pub fn broadcast(raw: &[u8]) -> Result<String, String> {
     let want = crate::tx::txid_of(raw);
-    let r = with_hub(|c, _| {
+    let r = with_hub_mut(false, |c, _| {
         let r = c.call(
             "blockchain.transaction.broadcast",
             &format!("[{}]", jstr(&claim::to_hex(raw))),
@@ -1952,7 +2123,7 @@ impl crate::spv_run::HeaderSource for ConnSource<'_> {
 
 /// Header synchronisieren (Dauer: beim ersten Mal einige Minuten, danach Sekunden).
 pub fn spv_sync(store: &crate::spv_run::Store, p: &crate::spv::Params, progress: &mut dyn FnMut(usize)) -> Result<crate::spv_run::SyncReport, String> {
-    with_hub_mut(|c, _| crate::spv_run::sync(store, p, &mut ConnSource { c }, progress))
+    with_hub_mut(false, |c, _| crate::spv_run::sync(store, p, &mut ConnSource { c }, progress))
 }
 
 impl Conn {
@@ -2211,7 +2382,7 @@ pub fn item_json(r: &Resolved, local: bool) -> String {
     let tags: Vec<String> = r.info.tags.iter().take(8).map(|t| jstr(t)).collect();
     format!(
         "{{\"claim_id\":{},\"name\":{},\"kind\":{},\"title\":{},\"description\":{},\"url\":{},\"short_url\":{},\
-\"channel_id\":{},\"sd_hash\":{},\"file_name\":{},\"size\":{},\"media_type\":{},\"duration\":{},\
+\"channel_id\":{}{},\"sd_hash\":{},\"file_name\":{},\"size\":{},\"media_type\":{},\"duration\":{},\
 \"height\":{},\"videos\":{},\"controlling\":{},\"amount\":{},\"effective_amount\":{},\"thumbnail\":{},\"tags\":[{}],\"local\":{},\"release_time\":{},\"cover\":{},\"website\":{},\"email\":{},\"refs\":[{}],\"fee\":{},\"repost_of\":{},\"file_hash\":{},\"license\":{},\"sig\":{}}}",
         jstr(&r.claim_id),
         jstr(&r.name),
@@ -2221,6 +2392,8 @@ pub fn item_json(r: &Resolved, local: bool) -> String {
         jstr(&r.meta.canonical_url),
         jstr(&r.meta.short_url),
         jstr(r.info.channel_id.as_deref().unwrap_or("")),
+        // Kanalbild, wenn der Node den Kanal schon kennt (leer: Er hat keins). Dann braucht die Oberfläche nicht eigens zu fragen
+        r.info.channel_id.as_deref().and_then(chan).map(|c| format!(",\"channel_thumb\":{}", jstr(&c.thumb))).unwrap_or_default(),
         jstr(&r.info.sd_hash),
         jstr(&r.info.file_name),
         r.info.size,

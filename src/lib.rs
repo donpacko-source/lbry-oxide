@@ -148,6 +148,8 @@ mod streams;
 mod evict;
 #[path = "blobs/evict_run.rs"]
 mod evict_run;
+#[path = "blobs/seen.rs"]
+mod seen;
 #[path = "social/viewer.rs"]
 mod viewer;
 #[path = "blobs/chansize.rs"]
@@ -194,6 +196,8 @@ mod openwork;
 mod mine;
 #[path = "net/way.rs"]
 mod way;
+#[path = "net/mesh.rs"]
+mod mesh;
 #[path = "net/droid.rs"]
 mod droid;
 #[path = "content/relbatch.rs"]
@@ -260,6 +264,7 @@ pub fn run_embedded(data_dir: &str, blob_port: u16, ui_port: u16) {
 
 /// Die App wird geschlossen: Begleitprogramme sauber beenden.
 pub fn on_exit() {
+    bridge_iroh::on_exit();
     lbcd::on_exit();
     kdf::on_exit();
 }

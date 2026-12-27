@@ -3,7 +3,7 @@
 How to set up LBRY Oxide and use it. How it works inside is described in [TECHNICAL.md](TECHNICAL.md). Deutsche Fassung:
 [HANDBUCH.md](HANDBUCH.md).
 
-As of version 0.7.9, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
+As of version 0.8.0, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
 tried with many independent people. Everything without a mark is in everyday use.
 
 ## Contents
@@ -72,24 +72,39 @@ microphone and screen recording only work over `localhost` or HTTPS, so on a ser
 
 <p align="center"><img src="../assets/screenshots/en/m-netz.webp" alt="Your own devices behind your own bridge" width="260"></p>
 
-Everyone can watch without any setting. Everything else is voluntary. Tap a role under **Network → Iroh**, it applies at once.
+Everyone can watch without any setting. Everything else is voluntary. At the first start the node asks once whether it may share what you watch.
+For more, tap a role under **Network → Iroh**, it applies at once.
 
 | Role | For whom | What the node does |
 |---|---|---|
-| Viewer | everyone | Downloads and plays videos. No open port needed |
-| Seeder | anyone who wants to share videos, also behind a router or on mobile data | Picks the way itself: directly if the port is open, otherwise through a bridge |
+| Viewer | everyone | Downloads and plays videos. No open port needed. Shares what you watch only if you allow it **[in test]** |
+| Seeder | anyone who wants to share videos, also behind a router or on mobile data | Picks the way itself: if the port is open, everyone downloads directly. If it is closed, other LBRY Oxide nodes still do, and a bridge helps the other LBRY apps |
 | Direct only | nodes with an open port | Never uses a bridge |
 | Bridge, voluntary | servers with a public IP | Passes on other people's videos under its own IP address |
 | Reflector | servers with plenty of space | Accepts videos from people who publish |
 | Helper | nodes with a good line | Relays live streams **[in test]** |
 
-**Seeder.** Tap the role, done. The node finds up to three bridges itself. For a particular bridge, enter its ID (64 characters). The daily
-limit is 2048 MB, `0` means unlimited. Only complete videos are reported. Through a bridge, your own address does not appear in the DHT as
-a provider.
+**Share what you watch [in test].** While you watch, your node downloads the whole video anyway. If you answer **Yes**, it stays until the space is
+needed, and other LBRY Oxide nodes download it straight from you, even if your port is closed. That way the network does not depend on big
+servers. Two things to know first: your IP address is then public next to all complete videos on your node, and legally you become a provider.
+With protected films or music that can get expensive. Without a Yes none of it is offered, and what you only watched is deleted afterwards. You
+can change it at any time under **Take part**.
 
-**Sharing directly.** Open **TCP 5555** (videos) and **UDP 5557** (DHT) in the router, or let the node ask the router (UPnP, NAT-PMP). On a server
-set up with the script above it is UDP 4444. Every 10 minutes a bridge calls back to check whether the port is open. If it is, the node
-shares directly. Whoever downloads from you then sees your IP address; **Always through a bridge** avoids that.
+**Seeder.** Tap the role, done. Only complete videos are offered.
+
+**Without an open port [in test].** If nobody gets through your router, other LBRY Oxide nodes still download straight from you. To do so, your
+node lists its complete videos in the LBRY network with your IP address, like every LBRY seeder. You need neither a bridge nor a port forward,
+and several devices behind the same router do not get in each other's way. Whoever was a seeder before is asked once. You switch it under
+**Network → Iroh → Ways** with **Share directly** and **Fetch directly**. Not every connection allows it: if one side has no IPv6 and a strict
+router, as in some mobile networks, the other side downloads elsewhere.
+
+**The other LBRY apps** reach you without an open port only through a bridge. The node finds up to three itself. For a particular one, enter
+its ID (64 characters). Through a bridge a daily limit of 2048 MB applies, on a phone always, `0` means unlimited. If your address should not
+appear next to your videos anywhere, choose **Always through a bridge**.
+
+**With an open port.** Open **TCP 5555** (videos) and **UDP 5557** (DHT) in the router, or let the node ask the router (UPnP, NAT-PMP). On a server
+set up with the script above it is UDP 4444. Every 10 minutes a bridge calls back to check whether the port is open. If it is,
+everyone downloads straight from you and sees your IP address; **Always through a bridge** avoids that.
 
 **Windows Firewall [in test].** Even with an open router, Windows by itself lets nobody through. Under **Network → Iroh → Ways** the switch
 **Windows Firewall** allows the node, this program only and nothing else. Windows asks for your permission. If you tapped “Cancel” at the first
@@ -108,14 +123,15 @@ most 126 MB of memory on the seeder. It has not been tried with real disks yet.
 
 **Reflector.** Under **Network → Reflector** you set how many GB you reserve for others, and make **TCP 5566** reachable from outside.
 
-**Phones** never list themselves in the network and accept no connections from outside. As seeders they share only through a bridge.
+**Phones** list nothing in the network and share nothing on their own. If you allow sharing what you watch, other LBRY Oxide nodes download
+straight from your phone, but only on Wi-Fi and at most 2 GB a day. If you choose the seeder role there, the other LBRY apps are added through a bridge.
 
 ## 3. Watching and collecting
 
 ![Home page with new videos](../assets/screenshots/en/start.webp)
 
 - **Plays while loading:** the video starts as soon as the first piece is there. If you jump, the node fetches the part you want to see first.
-- **Keep a video:** **Load** under a video fetches all of it to your node. The button shows how far it is, and **Done** at the end. If a part is missing
+- **Keep a video:** watching alone does not keep it. **Load** under a video fetches all of it to your node. The button shows how far it is, and **Done** at the end. If a part is missing
   right now, **Try again** continues where it stopped.
 - **Preserve long-term [in test]:** tap the shield under a video. The node downloads all of it, never deletes it automatically, checks it every 30 days and shows
   how many other nodes still have it. Everything is listed under **Library → Preserved**, the rarest first. The count covers nodes that announce themselves in the
@@ -127,7 +143,8 @@ most 126 MB of memory on the seeder. It has not been tried with real disks yet.
   photos and software are under **Media**.
 - **A whole channel:** in the menu of a channel page, **Download all videos** fetches one video after the other, even with the page closed. Set the storage
   limit first, large channels have many hundreds of GB.
-- **Viewer mode:** watched videos are deleted after 6 hours without use, and you offer nothing. What was there before stays.
+- **Viewer mode:** watched videos are deleted after 6 hours without use, and you offer nothing. What was there before stays. If you share what you
+  watch, they stay for one day and are offered for that long.
 - **Guest link:** under **Settings → Access** you create a link that lets others browse and watch on your node. Wallet, settings and administration
   stay locked.
 
@@ -257,6 +274,7 @@ without this release.
 Under **Node → Storage**. Everything is stored as files in the `blobs` folder, there is no database.
 
 - **Limit:** once it is reached, the node downloads nothing new. It deletes the oldest videos if you want it to. Videos preserved long-term and your own uploads stay.
+  What you only watched always goes first, starting with what you have not watched for the longest time.
 - **External drives [in test]:** use a hard disk, SSD, USB stick, SD card or network drive as storage. The node copies everything, checks the copy and keeps running
   meanwhile. One drive is in use at a time. If you unplug it, the node waits and carries on later.
 - **Many terabytes [in test]:** from one million blobs on, the node spreads new ones over subfolders, because a single folder on ordinary Linux disks holds only about
@@ -342,7 +360,7 @@ the file `lbry-oxide`. On the server:
 |---|---|
 | The page on 5580 does not load | Is the node running? On a server: is the SSH tunnel open? |
 | No contacts in the network | Wait a few minutes, then check the UDP port in router and firewall |
-| Others cannot find me | Is the port open from outside? On Windows, first look at **Network → Iroh → Ways → Windows Firewall**. Otherwise choose the role **Seeder**, then it goes through a bridge |
+| Others cannot find me | Is the port open from outside? On Windows, first look at **Network → Iroh → Ways → Windows Firewall**. Otherwise choose the role **Seeder**: other LBRY Oxide nodes then download from you without an open port, too, and a bridge helps the other LBRY apps |
 | The seeder reports nothing | Is the bridge running, is its ID right (exactly 64 characters, 0–9 and a–f), are both nodes up to date? |
 | Search and channels stay empty | The wallet server does not answer. **Settings → Server** shows which one is used and whether there is a spare |
 | No trading pair appears | KDF must be running. More coins can be added under **Pairs** |

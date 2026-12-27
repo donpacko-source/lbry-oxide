@@ -233,7 +233,7 @@ fn room() -> Result<u64, &'static str> {
         return Err("Tagesmenge erreicht, morgen geht es weiter");
     }
     let lim = crate::config::NodeConfig::limit_gb() * GB;
-    let used = crate::network::Network::used_bytes();
+    let used = crate::seen::used_by_others();
     let free = (lim - lim / 100).saturating_sub(used);
     if free < 64 << 20 || !crate::resources::room_for(free.min(GB)) {
         return Err("Speicher ist voll. Es wird nichts anderes dafür gelöscht");

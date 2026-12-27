@@ -126,7 +126,7 @@ object Early {
         if (at.size >= 6 || !done.add(x.sd)) return
         at.addLast(now)
         Lib.know(x)
-        work { Api.post("/api/get/" + x.sd) }
+        work { Api.post("/api/get/" + x.sd + "?watch=pre") }
     }
 }
 

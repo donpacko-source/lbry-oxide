@@ -218,13 +218,23 @@ object Shorts {
         Lib.know(x)
         Store.scope.launch {
             try {
-                val j = Api.post("/api/get/" + x.sd)
+                val j = Api.post("/api/get/" + x.sd + "?watch=pre")
                 if (!j.optBoolean("ok")) {
                     got.remove(x.sd)
                     if (items.getOrNull(cur)?.sd == x.sd && open) Store.say(j.optString("error", "Fehler"))
                 }
             } catch (e: Exception) {
                 got.remove(x.sd)
+            }
+        }
+    }
+
+    /** Jetzt wird es wirklich angesehen, bis dahin war es nur vorgeladen. */
+    private fun seen(x: Item) {
+        if (!x.local) Store.scope.launch {
+            try {
+                Api.post("/api/get/" + x.sd + "?watch=1")
+            } catch (e: Exception) {
             }
         }
     }
@@ -344,6 +354,7 @@ object Shorts {
             two.filter { it !== t }.forEach { it.exo.pause() }
             t.exo.volume = if (muted) 0f else 1f
             t.exo.play()
+            seen(x)
             val n = items.getOrNull(i + 1) ?: return
             if (Store.hold() && !n.local && n.sd !in got) return
             val o = two.firstOrNull { it !== t } ?: make()

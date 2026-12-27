@@ -165,7 +165,8 @@ pub fn route_allowed(method: &str, path: &str) -> bool {
                 || p == "/api/profile"
                 || p.starts_with("/api/thumb?")
                 || p.starts_with("/file/")
-                || p == "/ui/leser.js" || p.strip_prefix("/ui/leser.js?v=").map(|v| v.len() < 60 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"-&=".contains(&b))).unwrap_or(false) // Datei- und Buch-Ansicht, nachgeladener Teil der Oberfläche
+                // Skripte der Seite, auch mit Kennung in der Adresse
+                || ["/ui/kern.js", "/ui/leser.js", "/i18n-en.js"].iter().filter_map(|n| p.strip_prefix(n)).any(|r| r.is_empty() || r.strip_prefix("?v=").is_some_and(|v| v.len() < 60 && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"-&=".contains(&b))))
         }
         "POST" => p.starts_with("/api/get/"),
         _ => false,

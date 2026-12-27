@@ -17,14 +17,15 @@
 Geschrieben in Rust, bedient im Browser oder als App. LBRY Oxide spricht die Protokolle des LBRY-Netzes. Vorhandene Wallets, Kanäle und Videos
 bleiben nutzbar, und LBRY-Apps können bei dir laden.
 
-> **Frühe Version (0.7.9).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was unten **im Test** heißt, haben noch nicht viele
+> **Frühe Version (0.8.0).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was unten **im Test** heißt, haben noch nicht viele
 > Menschen ausprobiert. Halte Wallet-Beträge klein und hebe die 12 Wörter auf.
 
 ## Was neu ist
 
 **Das Netz mittragen**
 
-- **Ohne offenen Port:** Handy, Laptop oder NAS hinter jedem Router helfen mit. Eine Brücke macht sie erreichbar.
+- **Weitergeben, was du schaust** *(im Test)*: Wer ein Video schaut, hat es ohnehin geladen. Mit deinem Ja holen es andere LBRY Oxide direkt bei dir, ohne großen Server dazwischen. Ohne Ja passiert nichts.
+- **Ohne offenen Port:** Handy, Laptop oder NAS hinter jedem Router helfen mit. Andere LBRY Oxide laden direkt bei ihnen **[im Test]**, für die übrigen LBRY-Apps macht eine Brücke sie erreichbar.
 - **Home-Seeding** *(im Test)*: Viele Terabyte zu Hause anbieten, über den eigenen kleinen Server.
 - **Langfristig sichern** *(im Test)*: Ein Tipp auf das Schild, und der Node behält ein Video oder einen ganzen Kanal dauerhaft, prüft ihn und zeigt, wie viele andere ihn noch haben. Auf Wunsch sucht er selbst nach seltenen Videos.
 
@@ -66,7 +67,8 @@ Die Dateien kommen nicht aus einem Store, deshalb fragen Windows, macOS und Andr
    Mal hält macOS die App an, [so erlaubst du sie](docs/HANDBUCH.md#1-starten). Unter Linux das Archiv entpacken und `./lbry-oxide` starten. Unter Android die Datei öffnen
    und dem Browser erlauben, Apps zu installieren.
 2. **Öffnen.** Die Apps für Windows, macOS und Android zeigen die Oberfläche selbst, sonst im Browser **http://127.0.0.1:5580** aufrufen.
-3. **Ansehen.** Dafür brauchst du kein Konto. Willst du mithelfen, tippe unter **Netzwerk** auf **Seeder**, der Node findet den Weg selbst.
+3. **Ansehen.** Dafür brauchst du kein Konto. Der Node fragt einmal, ob er weitergeben darf, was du schaust. Willst du mehr mithelfen, tippe unter
+   **Netzwerk** auf **Seeder**, er findet den Weg selbst.
 
 Zum Veröffentlichen und Kommentieren legst du unter **Wallet** ein Konto an oder übernimmst dein altes mit den 12 Wörtern.
 

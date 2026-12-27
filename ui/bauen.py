@@ -7,6 +7,8 @@
 Zeilenformat in teile.txt:  <art> <datei> [<abstand>]
   art: html (roh), css (in <style>), js (in <script>),
        js+ (Fortsetzung des vorigen js-Teils im selben <script>-Block, nahtlos angehaengt),
+       js@<name> (wie js, der ganze Block kommt aber als eigene Datei nach src/assets/ui-<name>.js und wird an dieser Stelle geladen.
+       Der Browser kann die Seite davor schon zeigen und behaelt das fertig uebersetzte Skript),
        extern <datei> <ziel> (eigene Datei: wird nach src/<ziel> kopiert, steht nicht in ui.html)
        lazy <datei> <gruppe> (erst bei Bedarf geladen: alle Teile einer Gruppe kommen nach src/assets/ui-<gruppe>.js)
   abstand: 0 = nichts, n = ein Zeilenumbruch nach dem Teil (Standard: n bei css/js)
@@ -45,12 +47,15 @@ def bauen():
         sep = f[2] if len(f) > 2 else ('n' if art != 'html' else '0')
         i += 1
         # js+ : Fortsetzung des vorigen Skript-Blocks (kein eigener <script>-Block, Inhalt wird nahtlos angehaengt)
-        while art == 'js' and i < len(zeilen) and zeilen[i][0] == 'js+':
+        while art.startswith('js') and i < len(zeilen) and zeilen[i][0] == 'js+':
             t += lesen(zeilen[i][1])
             sep = zeilen[i][2] if len(zeilen[i]) > 2 else 'n'
             i += 1
         if art == 'css':
             t = '<style>' + t + '</style>'
+        elif art.startswith('js@'):
+            extern['assets/ui-%s.js' % art[3:]] = t
+            t = '<script src="/ui/%s.js?v={{UIV}}"></script>' % art[3:]
         elif art == 'js':
             t = '<script>' + t + '</script>'
         out.append(t + ('\n' if sep == 'n' else ''))

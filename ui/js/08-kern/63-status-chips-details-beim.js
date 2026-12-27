@@ -25,8 +25,9 @@ async function ldPaint(){const s=cur;if(!s)return;const t=s.traffic||{},r=s.reac
   else if(st==='aus')h+='<div class="hint">Du bist unsichtbar. Du kannst Inhalte holen, aber andere können dich nicht finden. Einstellbar unter Einstellungen.</div>';
   else if(st==='keine_sd')h+='<div class="hint">Es gibt noch nichts, das dein Node anbieten könnte. Lade etwas herunter oder hoch, dann startet die Prüfung.</div>';
   else if(st==='bruecke')h+='<div class="hint">LBRY-Apps bekommen deine Videos über die Brücke. Ein offener Port ist dafür nicht nötig.</div>';
+  else if(st==='mesh')h+=s.way&&s.way.giving==='share'?'<div class="hint">Andere LBRY Oxide laden direkt bei dir, ein offener Port ist dafür nicht nötig. Ausschalten kannst du das unter „Mitmachen“.</div>':'<div class="hint">Andere LBRY Oxide laden direkt bei dir, ein offener Port ist dafür nicht nötig. Für die übrigen LBRY-Apps sucht dein Node noch eine Brücke.</div>';
   else if(st==='suche')h+='<div class="hint">Dein Node sucht eine Brücke. Bis eine verbunden ist, kann niemand bei dir laden.</div>';
-  else if(st==='zu')h+='<div class="hint bad">Von außen kommt niemand zu dir durch, deshalb trägt sich dein Node nicht als Anbieter ein. Öffne den Port am Router oder wähle unter „Netz“ die Rolle „Seeder“, dann geht es über eine Brücke.</div>';
+  else if(st==='zu')h+='<div class="hint bad">Von außen kommt niemand zu dir durch, deshalb trägt sich dein Node nicht als Anbieter ein. Öffne den Port am Router oder wähle unter „Netz“ die Rolle „Seeder“, dann geht es auch ohne.</div>';
   else if(st!=='ok'&&st!=='prueft')h+='<div class="hint">Die Prüfung startet, sobald dein Node zum ersten Mal etwas angekündigt hat. Das dauert meist wenige Minuten.</div>';
   $('ld2').innerHTML=h}
  // 3 Abrufe

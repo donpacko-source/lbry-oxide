@@ -12,7 +12,7 @@ let after=null;function openDlg(cb){after=cb||null;chk.checked=false;okb.disable
 async function brAsk(cb){let set=false;try{const j=await (await fetch('/api/capabilities')).json();set=!!(j&&j.way&&j.way.access)}catch(e){}if(set&&acked())cb();else openDlg(cb)}
 window.brAsk=brAsk;
 /*Die Haken zeigen, was der Node wirklich tut, auch wenn die Rolle an anderer Stelle gewechselt wurde*/
-let touched=0;window.rlSync=w=>{if(!w||Date.now()-touched<15000)return;const v=w.giving==='viewer',n={view:v,se:!v&&w.role!=='plain',br:!v&&w.role==='serve'};if(['view','se','br'].some(k=>!!st[k]!==n[k])){Object.assign(st,n);if(v)st.cr=false;save();apply()}};
+let touched=0;window.rlSync=w=>{if(!w||Date.now()-touched<15000)return;const v=w.viewer===undefined?w.giving==='viewer':!!w.viewer,n={view:v,se:!v&&w.role!=='plain',br:!v&&w.role==='serve'};if(['view','se','br'].some(k=>!!st[k]!==n[k])){Object.assign(st,n);if(v)st.cr=false;save();apply()}};
 function closeDlg(){dlg.classList.remove('on')}
 chk.addEventListener('change',()=>{okb.disabled=!chk.checked});
 document.getElementById('br_no').addEventListener('click',closeDlg);
@@ -33,12 +33,15 @@ function apply(){
  all.checked=showall;warn.hidden=!st.br;
  try{const T=x=>window.tr?window.tr(x):x;let vb=document.getElementById('vband');
   if(st.view&&!(typeof GUEST!=='undefined'&&GUEST)){if(!vb){vb=document.createElement('div');vb.id='vband';vb.className='sm mut';vb.style.cssText='margin:6px 12px;padding:8px 12px;border-radius:12px;background:var(--soft);display:flex;gap:10px;align-items:center;justify-content:space-between';
-    const t=document.createElement('span');t.textContent=T('Zuschauer-Modus: Gesehenes wird nach 6 Stunden ohne Nutzung gelöscht. Was vorher schon da war, bleibt.');const b=document.createElement('button');b.className='alt';b.textContent=T('Ändern');b.onclick=()=>{if(window.showTab)showTab('mitmachen')};vb.appendChild(t);vb.appendChild(b);const top=document.querySelector('.top');if(top)top.insertAdjacentElement('afterend',vb)}}
-  else if(vb)vb.remove()}catch(e){}
+    const t=document.createElement('span');t.id='vband_t';const b=document.createElement('button');b.className='alt';b.textContent=T('Ändern');b.onclick=()=>{if(window.showTab)showTab('mitmachen')};vb.appendChild(t);vb.appendChild(b);const top=document.querySelector('.top');if(top)top.insertAdjacentElement('afterend',vb)}}
+  else if(vb)vb.remove();vbT()}catch(e){}
  const cur=document.querySelector('section[data-tab]:not([hidden])');
  if(cur&&hiddenTabs().indexOf(cur.dataset.tab)>=0&&window.showTab)showTab('mitmachen');
 }
-function vis(v){try{const a=fetch('/api/settings',{method:'POST',body:JSON.stringify({viewer_mode:v?'0':'1'})}).catch(()=>{});fetch('/api/visible/'+v,{method:'POST'}).then(async()=>{await a;msg.textContent=(window.tr||function(x){return x})(v?'Sichtbarkeit wird eingeschaltet, der Node startet neu.':'Sichtbarkeit wird ausgeschaltet, der Node startet neu.');if(!(typeof GUEST!=='undefined'&&GUEST))nodeRestart()}).catch(()=>{})}catch(e){}}
+/*Der Text hängt davon ab, ob Gesehenes weitergegeben wird*/
+function vbT(){const t=document.getElementById('vband_t');if(!t)return;const x=(window.tr||(z=>z))(typeof shareOn==='function'&&shareOn()?'Zuschauer-Modus: Gesehenes wird nach einem Tag ohne Nutzung gelöscht. Was vorher schon da war, bleibt.':'Zuschauer-Modus: Gesehenes wird nach 6 Stunden ohne Nutzung gelöscht. Was vorher schon da war, bleibt.');if(t.textContent!==x)t.textContent=x}
+setInterval(vbT,3000);
+function vis(v){try{const a=fetch('/api/settings',{method:'POST',body:JSON.stringify({viewer_mode:v?'0':'1'})}).catch(()=>{});fetch('/api/visible/'+v,{method:'POST'}).then(async()=>{await a;msg.textContent=(window.tr||function(x){return x})('Gespeichert, gilt sofort.')}).catch(()=>{})}catch(e){}}
 card.querySelectorAll('input[data-r]').forEach(i=>i.addEventListener('change',()=>{
  const k=i.dataset.r,on=i.checked,was=!!st.view;touched=Date.now();
 if(k==='br'&&on){i.checked=false;brAsk(brOn);return}

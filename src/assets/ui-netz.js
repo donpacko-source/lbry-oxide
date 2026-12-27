@@ -221,6 +221,7 @@ function nodeHead(){const s=cur;if(!s||!s.rr)return;const r=s.rr,up='Läuft seit
  else if(!s.dht_contacts){t='Keine Verbindung zum Netz';x='Dein Node findet gerade keinen anderen Node. Prüfe die Internetverbindung.';c='bad'}
  else if(s.dht_contacts<5){t='Verbindet sich noch';x=s.dht_contacts+' Kontakte, Netz wird noch erkundet';c='warn'}
  else if(r.state==='bruecke')x=up+', erreichbar über eine Brücke';
+ else if(r.state==='mesh')x=up+', erreichbar ohne offenen Port';
  else if(r.state==='suche'){t='Noch keine Brücke verbunden';x='Bis dahin kann niemand bei dir laden, dein Node sucht weiter';c='warn'}
  else if(r.state!=='handy'&&(!s.visible||r.state==='aus')){t='Läuft, bietet nichts an';x='Sichtbarkeit ist aus, es wird nichts angekündigt'}
  else if(r.state==='zu'){t='Von außen nicht erreichbar';x='Dein Node gibt nichts ab. Port '+s.tcp_port+' öffnen oder unter „Netz“ die Rolle „Seeder“ wählen';c='bad'}
@@ -232,8 +233,8 @@ function nodeHead(){const s=cur;if(!s||!s.rr)return;const r=s.rr,up='Läuft seit
  $('n_state').textContent=t;$('n_state').className=c;$('n_sub').textContent=x}
 /*Die Zeilen, nach jedem Status*/
 function nodePaint(){const s=cur;if(!s||!s.rr)return;const r=s.rr,t=s.traffic,dy=t.day,a=s.announce,rf=s.reflector||{},dot=(id,c)=>{$(id).className='nd '+c},unk=s.way&&s.way.reach==='unknown';
- const rc=r.state==='ok'&&!unk||r.state==='bruecke'||r.state==='handy'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn',
-  rt=r.state==='ok'?(unk?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
+ const rc=r.state==='ok'&&!unk||r.state==='bruecke'||r.state==='mesh'||r.state==='handy'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn',
+  rt=r.state==='ok'?(unk?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='mesh'?'ohne offenen Port':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
  $('no_ret').textContent=r.state==='handy'?'Verbunden':rc==='ok'?'Erreichbar':'Erreichbarkeit';
  $('no_res').textContent=(r.state==='handy'?'':rt+', ')+npN(s.dht_contacts)+' Kontakte';npIc('no_re',s.dht_running?rc:'warn');
  dot('nd_dht',s.dht_running?'ok':'bad');$('nv_dht').textContent=s.dht_running?(s.dht_contacts>=5?'verbunden':s.dht_contacts>0?'schwach':'keine Kontakte'):'aus';$('nw_c').textContent=npN(s.dht_contacts);
@@ -251,7 +252,11 @@ function nodePaint(){const s=cur;if(!s||!s.rr)return;const r=s.rr,t=s.traffic,dy
  $('no_anv').textContent=a.wanted?npN(a.wanted):'';
  $('no_ans').textContent=!s.visible||r.state==='aus'?'ausgeschaltet':a.open?'noch '+npN(a.open)+' offen':a.ago<0?'noch nichts gemeldet':'alles gemeldet, zuletzt '+ago(a.ago);
  npIc('no_an',s.visible&&r.state!=='aus'?'ok':'off');
- nodeHead();nodeDev()}
+ nodeMesh(s.way);nodeHead();nodeDev()}
+/*Abgeben an andere LBRY Oxide, auch wenn der Router zu ist (mesh.rs)*/
+function nodeMesh(w){const m=w&&w.mesh,on=!!m&&m.on,ro=$('nr_mesh'),sd=!!w&&w.role==='seed';ro.hidden=!m||!sd&&!(w.role==='plain'&&shareOn());if(ro.hidden)return;
+ $('nd_mesh').className='nd '+(on&&m.entered>=m.videos?'ok':on?'warn':'off');$('nv_mesh').textContent=on?(m.entered>=m.videos?'an':'trägt ein …'):!sd?(w.mobile?'erst im WLAN':m.allowed?'nicht nötig':'aus'):!m.asked?'noch nicht gewählt':m.allowed?'nicht nötig':'aus';
+ $('ns_mesh').textContent=on?npN(m.entered)+' von '+npN(m.videos)+' Videos eingetragen'+(m.guests?', '+npN(m.guests)+' verbunden':'')+(m.given?', '+npSz(m.given)+' abgegeben':''):''}
 /*Stunden und Gegenstellen: nur, solange sie aufgeklappt sind*/
 function nodeOut(){const s=cur;if(!s||!$('no_out').open)return;const t=s.traffic;
  const ch=$('chart');ch.textContent='';const mx=Math.max(1,...t.hours.map(h=>h[0]));
@@ -272,7 +277,7 @@ function nodeDev(){const j=lastRes;if(!j)return;const nv=typeof NV!=='undefined'
 nodePaint();
 /* ---- Brücke (iroh) ---- */
 function brSync(){const sd=$('br_o_seed').checked,sv=$('br_o_dir').checked||$('br_o_onr').checked;const m=!sd&&!sv?'aus':sd&&!sv?'seed':!sd&&sv?'serve':'mix';const e=$('br_mode');if(!e)return;if(document.activeElement!==e)e.value=m;e.querySelector('option[value=mix]').hidden=m!=='mix';
- const n={aus:'Dein Node gibt nur direkt ab, ohne Brücke.',seed:'Dein Node gibt direkt ab, wenn er von außen erreichbar ist, sonst über eine Brücke.',serve:'Seeder melden sich bei dir, deine Brücke liefert ihre Blobs an LBRY-Apps aus.',mix:'Die Einzelschalter passen zu keiner der drei Rollen. Du kannst sie unter „Einzelne Funktionen“ ändern.'};const t=$('br_modenote');if(t)t.textContent=T0(n[m])}
+ const n={aus:'Dein Node gibt nur direkt ab, ohne Brücke.',seed:'Dein Node gibt ab, auch ohne offenen Port.',serve:'Seeder melden sich bei dir, deine Brücke liefert ihre Blobs an LBRY-Apps aus.',mix:'Die Einzelschalter passen zu keiner der drei Rollen. Du kannst sie unter „Einzelne Funktionen“ ändern.'};const t=$('br_modenote');if(t)t.textContent=T0(n[m])}
 function brPaint(){$('br_seed').hidden=!$('br_o_seed').checked;$('br_onr').hidden=!$('br_o_onr').checked;$('br_srv').hidden=!($('br_o_dir').checked||$('br_o_onr').checked);$('br_adv2').hidden=false;{const no=$('br_srv').hidden&&$('br_onr').hidden;$('br_opno').hidden=!no;$('brtb_op').hidden=no;if(no&&typeof brPane==='function')brPane()}brSync();try{brVis();brTiles()}catch(e){}}
 function mbit(k){return k>=1000?(k/1000).toFixed(k>=10000?0:1)+' Mbit/s':k+' kbit/s'}
 async function brLine(){const e=$('br_line');if(!e)return;try{const j=await (await fetch('/api/line')).json();
@@ -413,7 +418,7 @@ async function brCan(st,g,has,lm){const box0=$('br_can');if(!box0)return;const b
     const dl=el('div');dl.style.cssText='display:flex;gap:6px;font-size:11px;margin-top:2px';const dn=['So','Mo','Di','Mi','Do','Fr','Sa'];stt.week.forEach((v,ix)=>{const d=new Date(Date.now()-(6-ix)*86400000);const x=el('span','mut',ix===6?T0('Heute'):dn[d.getDay()]);x.style.cssText='flex:1;text-align:center';dl.appendChild(x)});sp.appendChild(dl);box.appendChild(sp)}}
   // Was ist möglich? (automatisch erkannt)
   {const P=brPoss();const rec=el('div','sm');rec.style.cssText='margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(227,169,63,.10);border:1px solid rgba(227,169,63,.35);font-size:13px';
-   const want=P.serve?T0('Dein Node ist von außen erreichbar: Er kann direkt abgeben.'):T0('Dein Node ist von außen nicht erreichbar: Abgeben geht über eine Brücke.');
+   const want=P.serve?T0('Dein Node ist von außen erreichbar: Er kann direkt abgeben.'):T0('Von außen kommt niemand zu dir durch. Als Seeder gibst du trotzdem ab.');
    const cur=st.mode==='serve'?'Brücke':st.mode==='seed'?'Seeder':'aus';
    rec.textContent='💡 '+want+' '+T0('Aktuell')+': '+T0(cur)+'.'+((st.mode==='off'||!st.mode)?' '+T0('Empfehlung')+': '+T0('Seeder')+' '+T0('(unter Einstellungen wählen)')+'.':'');
    box.appendChild(rec)}
@@ -424,10 +429,10 @@ function brPoss(){const st=window.BRST||{},pm=window.BRPM||null,cp=window.BRCAP;
  return{serve:st.mode==='serve'||(cp?!!cp.serve.ok:st.mode==='serve'||!!(pm&&(pm.local_public||pm.v4==='ok'))||!!(st.reach&&st.reach.ok)),
   router:!!pm&&pm.v4!=='aus'&&pm.v4!=='suche'&&((!!pm.v4&&pm.v4!=='kein_router')||(!!pm.v6&&pm.v6!=='kein_router'))}}
 function brVis(){const e=$('br_mode');if(!e)return;const v=e.value,P=brPoss();const sh=(i,b)=>{$(i).style.display=b?'block':'none'};
- sh('brl_pm',P.router);sh('brl_seed',v==='mix');sh('brl_dir',v==='serve'||v==='mix');sh('brl_onr',v==='serve'||v==='mix');sh('brl_direct',v==='seed'||v==='mix');sh('brl_dcl',v==='seed'||v==='mix');
- $('br_adv1').hidden=!['brl_pm','brl_seed','brl_dir','brl_onr','brl_direct','brl_dcl'].some(i=>$(i).style.display!=='none')}
+ sh('brl_pm',P.router);sh('brl_seed',v==='mix');sh('brl_dir',v==='serve'||v==='mix');sh('brl_onr',v==='serve'||v==='mix');
+ $('br_adv1').hidden=!['brl_pm','brl_seed','brl_dir','brl_onr'].some(i=>$(i).style.display!=='none')}
 function brTiles(){const box=$('br_roles'),e=$('br_mode');if(!box||!e)return;const v=e.value,P=brPoss();
- const defs=[['aus',T0('Nur direkt'),T0('Ohne Brücke. Geht nur mit offenem Port.')],['seed',T0('Seeder'),T0('Direkt, wenn ich erreichbar bin, sonst über eine Brücke.')]];
+ const defs=[['aus',T0('Nur direkt'),T0('Ohne Brücke. Geht nur mit offenem Port.')],['seed',T0('Seeder'),T0('Geht auch ohne offenen Port.')]];
  if(P.serve||v==='serve')defs.push(['serve',T0('Brücke'),T0('Freiwillig: Ich reiche auch Daten anderer weiter.')]);
  const sig=v+'|'+defs.length;if(box.__s===sig)return;box.__s=sig;
  box.textContent='';const lb=el('div','sm mut',T0('Deine Rolle'));lb.style.cssText='font-weight:600;margin-bottom:6px';box.appendChild(lb);
@@ -452,8 +457,7 @@ async function brLoad(){if(!$('br_card'))return;
   const g=k=>{const x=((se&&se.settings)||[]).find(y=>y.key===k);return x?(x.value!==''&&x.value!=null?x.value:x.default):''};
   const lm=g('bridge_mode'),has=['offer_seed','offer_dir','offer_onramp'].some(k=>g(k)!=='');
   const on=(k,leg)=>has?g(k)==='1':leg;
-  [['br_o_seed','offer_seed',lm==='seed'],['br_o_dir','offer_dir',lm==='serve'],['br_o_onr','offer_onramp',lm==='serve'],['br_o_direct','offer_direct_ok',false]].forEach(([i,k,l])=>{if(!window.BRDIRTY&&document.activeElement!==$(i))$(i).checked=k==='offer_direct_ok'?g(k)==='1':on(k,l)});
-  if(!window.BRDIRTY&&document.activeElement!==$('br_dcl'))$('br_dcl').checked=g('direct_client')==='1';
+  [['br_o_seed','offer_seed',lm==='seed'],['br_o_dir','offer_dir',lm==='serve'],['br_o_onr','offer_onramp',lm==='serve']].forEach(([i,k,l])=>{if(!window.BRDIRTY&&document.activeElement!==$(i))$(i).checked=on(k,l)});
   if(!window.BRDIRTY&&document.activeElement!==$('br_o_pm'))$('br_o_pm').checked=g('portmap')!=='0';
   if(!window.BRDIRTY&&document.activeElement!==$('br_omb'))$('br_omb').value=g('onramp_mb_day')||'20480';
   [['br_bwp','bridge_bw_pct','0'],['br_sbwp','bridge_seed_bw_pct','0'],['br_ms','bridge_max_seeders','256'],['br_cap','bridge_cap_hashes','1000000'],['br_bw','bridge_bw_kbit','0'],['br_sbw','bridge_seed_bw_kbit','0']].forEach(([i,k,d])=>{if(!window.BRDIRTY&&document.activeElement!==$(i)){const v=g(k)||d;/*20000 war die alte Voreinstellung*/$(i).value=k==='bridge_cap_hashes'&&v==='20000'?d:v}});
@@ -542,7 +546,7 @@ async function brLoad(){if(!$('br_card'))return;
 })();
 (function(){if(!$('br_card'))return;$('br_meas').onclick=async()=>{await fetch('/api/line/measure',{method:'POST'});brLine();const t=setInterval(async()=>{await brLine();if(!$('br_meas').disabled)clearInterval(t)},3000)};brLine();['br_o_seed','br_o_dir','br_o_onr'].forEach(i=>$(i).onchange=brPaint);$('br_mode').onchange=()=>{const v=$('br_mode').value;if(v==='mix')return;window.BRDIRTY=1;const set=(i,b)=>{$(i).checked=b};set('br_o_seed',v==='seed');set('br_o_dir',v==='serve');set('br_o_onr',v==='serve');brPaint();if(v==='seed'||v==='aus'){const cur=(window.BRST&&window.BRST.mode)||'off';if((v==='aus'?'off':v)===cur){window.BRDIRTY=0;return}const g=$('br_go');if(g&&!g.disabled&&g.onclick)g.onclick()}};
  $('br_card').addEventListener('input',()=>{window.BRDIRTY=1});$('br_card').addEventListener('change',()=>{window.BRDIRTY=1});
- $('br_go').onclick=async()=>{const m=$('br_msg'),sd=$('br_o_seed').checked;const B=x=>x?'1':'0';const body={offer_seed:B(sd),offer_dir:B($('br_o_dir').checked),offer_onramp:B($('br_o_onr').checked),offer_direct_ok:B($('br_o_direct').checked),direct_client:B($('br_dcl').checked),portmap:B($('br_o_pm').checked),onramp_mb_day:String(Math.max(0,parseInt($('br_omb').value,10)||0)),onramp_keep:$('br_keep').value,onramp_cache_days:String(Math.max(0,parseInt($('br_cdays').value,10)||0)),onramp_cache_gb:String(Math.max(0,parseInt($('br_cgb').value,10)||0)),bridge_max_seeders:String(Math.max(1,parseInt($('br_ms').value,10)||256)),bridge_cap_hashes:String(Math.max(1,parseInt($('br_cap').value,10)||20000)),bridge_bw_pct:$('br_bwp').value,bridge_seed_bw_pct:$('br_sbwp').value,bridge_bw_kbit:String(Math.max(0,parseInt($('br_bw').value,10)||0)),bridge_seed_bw_kbit:String(Math.max(0,parseInt($('br_sbw').value,10)||0))};
+ $('br_go').onclick=async()=>{const m=$('br_msg'),sd=$('br_o_seed').checked;const B=x=>x?'1':'0';const body={offer_seed:B(sd),offer_dir:B($('br_o_dir').checked),offer_onramp:B($('br_o_onr').checked),portmap:B($('br_o_pm').checked),onramp_mb_day:String(Math.max(0,parseInt($('br_omb').value,10)||0)),onramp_keep:$('br_keep').value,onramp_cache_days:String(Math.max(0,parseInt($('br_cdays').value,10)||0)),onramp_cache_gb:String(Math.max(0,parseInt($('br_cgb').value,10)||0)),bridge_max_seeders:String(Math.max(1,parseInt($('br_ms').value,10)||256)),bridge_cap_hashes:String(Math.max(1,parseInt($('br_cap').value,10)||20000)),bridge_bw_pct:$('br_bwp').value,bridge_seed_bw_pct:$('br_sbwp').value,bridge_bw_kbit:String(Math.max(0,parseInt($('br_bw').value,10)||0)),bridge_seed_bw_kbit:String(Math.max(0,parseInt($('br_sbw').value,10)||0))};
   body.seed_scope=$('br_scope').value;
   if(sd){const id=$('br_id').value.trim().toLowerCase();if(id&&!/^[0-9a-f]{64}$/.test(id)){m.textContent=T0('Die ID hat 64 Zeichen (0-9, a-f)');return}body.bridge_id=id;body.seed_mb_day=String(Math.max(0,parseInt($('br_mb').value,10)||0))}
   m.textContent=T0('speichere …');$('br_go').disabled=true;
@@ -577,8 +581,8 @@ async function brLoad(){if(!$('br_card'))return;
  async function pull(){if(busy)return;try{const [st,se]=await Promise.all([fetch('/api/bridge').then(r=>r.json()),fetch('/api/settings').then(r=>r.json())]);
   const row=$('nr_iroh');if(!st.available||(typeof GUEST!=='undefined'&&GUEST)){row.hidden=true;return}row.hidden=false;
   const run=st.mode==='serve'?'serve':st.mode==='seed'?'seed':'aus',want=cfg(se),on=want!=='aus';
-  const diff=run!==want,gv=((typeof cur!=='undefined'&&cur&&cur.way)||{}).giving||'',dir=/^direct/.test(gv),zu=run==='serve'&&gv==='serve_closed';$('no_bri').className='noi '+(run==='aus'&&!diff?'off':diff||zu||run==='seed'&&!st.connected&&!dir?'warn':'ok');
-  $('ns_iroh').textContent=note||(diff?T0('schaltet um: gewählt ist')+' '+name(want):zu?'dein Port ist zu, so hilft sie niemandem':run==='serve'?'hilft Nodes ohne offenen Port':run==='seed'?(dir?'gerade nicht nötig, du gibst direkt ab':st.connected?'gibt deine Videos über eine Brücke ab':'sucht eine Brücke'):'aus');
+  const diff=run!==want,gv=((typeof cur!=='undefined'&&cur&&cur.way)||{}).giving||'',dir=/^direct/.test(gv),me=!!((cur&&cur.way&&cur.way.mesh)||{}).on,zu=run==='serve'&&gv==='serve_closed';$('no_bri').className='noi '+(run==='aus'&&!diff?'off':diff||zu||run==='seed'&&!st.connected&&!dir&&!me?'warn':'ok');
+  $('ns_iroh').textContent=note||(diff?T0('schaltet um: gewählt ist')+' '+name(want):zu?'dein Port ist zu, so hilft sie niemandem':run==='serve'?'hilft Nodes ohne offenen Port':run==='seed'?(dir?'gerade nicht nötig, du gibst direkt ab':st.connected?'gibt deine Videos über eine Brücke ab':me?'keine verbunden, andere LBRY Oxide laden direkt bei dir':'sucht eine Brücke'):'aus');
   sw.textContent=on?T0('An'):T0('Aus');sw.setAttribute('aria-checked',on?'true':'false');sw.dataset.want=want;sw.dataset.run=name(run);
  }catch(e){}}
  sw.onclick=async()=>{busy=true;sw.disabled=true;try{const se=await (await fetch('/api/settings')).json();const cur=cfg(se);let body;
@@ -876,9 +880,9 @@ window.FW={load,
 (function(){
 const $=id=>document.getElementById(id),T=x=>window.tr?window.tr(x):x;
 const ROWS=[
- {k:'direct_client',n:'Direkt holen',t:'Du holst Blobs selbst bei einem Seeder, wenn du ihn erreichen kannst. Die Brücke nennt nur den Seeder.',w:'Der Seeder sieht deine IP-Adresse',roles:['seed'],def:'0',why:'Nur in der Rolle Seeder'},
- {k:'direct_first',n:'Direkt zuerst (Test)',t:'Zum Prüfen: Blöcke zuerst direkt bei dem Seeder holen, der auf „Wer hat das noch?“ geantwortet hat, erst danach über Brücke und Peers. Wirkt nur mit „Direkt holen“ und nach „Wer hat das noch?“.',w:'Der Seeder sieht deine IP-Adresse',roles:['seed'],def:'0',why:'Nur in der Rolle Seeder'},
- {k:'offer_direct_ok',n:'Direkt verbinden',t:'Andere LBRY-Oxide-Nodes holen Blobs über iroh direkt bei dir, auch wenn dein Port zu ist. Schneller und entlastet die Brücke.',w:'Andere sehen deine IP-Adresse',roles:['seed'],def:'0',why:'Nur in der Rolle Seeder'},
+ {k:'load_direct',n:'Direkt holen',t:'Gibt ein anderes LBRY Oxide ein Video von zu Hause ab, lädt dein Node direkt bei ihm, auch wenn beide Router zu sind.',w:'Der Seeder sieht deine IP-Adresse',roles:['aus','seed','serve'],def:'1'},
+ {k:'seed_direct',n:'Direkt abgeben',t:'Andere LBRY Oxide laden direkt bei dir, auch wenn dein Port zu ist. Dein Node trägt dafür deine vollständigen Videos ins LBRY-Netz ein.',w:'Deine IP-Adresse steht dort dabei',roles:['seed'],def:'0',why:'Nur in der Rolle Seeder'},
+ {k:'share_watched',n:'Weitergeben, was ich schaue',t:'Gesehenes bleibt auf deinem Node, bis er den Platz braucht, und andere LBRY Oxide laden es direkt bei dir, auch ohne offenen Port.',w:'Deine IP-Adresse steht öffentlich bei diesen Videos',roles:['aus','seed','serve'],def:'0'},
  {k:'portmap',n:'Ports automatisch freigeben',t:'Dein Node bittet den Router, den Port zu öffnen (UPnP, NAT-PMP, IPv6). Klappt das, gibst du direkt ab, ohne Brücke. Von Hand geöffnete Ports gehen genauso.',w:'',roles:['aus','seed','serve'],def:'1',why:'Wähle zuerst im Reiter „Netz“ eine Rolle.'}];
 let role='aus',roleAt=0,cfg={},pm=null;
 function sw(on,dis,fn,label){const b=document.createElement('button');b.type='button';b.className='wg-sw';b.setAttribute('role','switch');b.setAttribute('aria-checked',on?'true':'false');b.setAttribute('aria-label',label);b.disabled=!!dis;if(!dis)b.onclick=fn;return b}
@@ -891,10 +895,10 @@ function row(n,t,w,on,dis,why,fn){const d=document.createElement('div');d.classN
 function router(){return !pm||pm.local_public||pm.v4==='aus'?'':pm.v4==='ok'||pm.v6==='ok'?'Freigegeben':pm.v4==='suche'?'Der Node fragt deinen Router …':'Keine Freigabe'}
 function paint(){
  const box=$('wg_rows'),dir=$('wg_dir');if(!box||!dir)return;
- const sig=role+document.documentElement.classList.contains('phone')+JSON.stringify(cfg)+router()+FW.sig;if(paint.s===sig)return;paint.s=sig;
+ const sig=role+!!(window.szWay?szWay():{}).always+document.documentElement.classList.contains('phone')+JSON.stringify(cfg)+router()+FW.sig;if(paint.s===sig)return;paint.s=sig;
  box.textContent='';dir.textContent='';
- ROWS.forEach(R=>{if(R.k==='portmap'&&document.documentElement.classList.contains('phone'))return;const ok=R.roles.indexOf(role)>=0,on=val(R.k,R.def)==='1';
-  box.appendChild(row(R.n,R.t,R.k==='portmap'&&on?router():R.w,on,!ok,role==='aus'?'Wähle zuerst im Reiter „Netz“ eine Rolle.':R.why,()=>{const b={};b[R.k]=on?'0':'1';fetch('/api/settings',{method:'POST',body:JSON.stringify(b)}).then(()=>{cfg[R.k]=on?'0':'1';paint.s='';paint()})}))});
+ ROWS.forEach(R=>{if(R.k==='portmap'&&document.documentElement.classList.contains('phone')||R.k==='seed_direct'&&role!=='seed')return;const br=R.k==='seed_direct'&&role==='seed'&&!!(window.szWay?szWay():{}).always,ok=R.roles.indexOf(role)>=0&&!br,on=val(R.k,R.def)==='1'&&!br;
+  box.appendChild(row(R.n,R.t,R.k==='portmap'&&on?router():R.w,on,!ok,br?'Du nutzt immer eine Brücke.':role==='aus'?'Wähle zuerst im Reiter „Netz“ eine Rolle.':R.why,()=>{const b={};b[R.k]=on?'0':'1';fetch('/api/settings',{method:'POST',body:JSON.stringify(b)}).then(()=>{cfg[R.k]=on?'0':'1';paint.s='';paint()})}))});
  if(FW.win)box.appendChild(row('Windows-Firewall',FW.text(),FW.note(),FW.on,!FW.can,FW.note(),()=>FW.set(!FW.on)));
  const isb=role==='serve';
  dir.appendChild(row('Verzeichnis','Du merkst dir, welcher Seeder welche Blobs hat, und sagst anderen, wo sie fragen sollen. Bei einer Brücke ist das immer an.','',true,!isb,'Nur in der Rolle Brücke',null));
@@ -976,10 +980,10 @@ var T=function(x){return window.tr?window.tr(x):x};
 var AC=(getComputedStyle(document.documentElement).getPropertyValue('--ac')||'').trim()||'#19c9b8';var COL={aus:AC,seed:AC,serve:AC,onr:AC,dir:AC};
 var show=true;
 var css=document.createElement('style');
-css.textContent='.sz{margin-top:10px}.sz-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--mut)}.sz-h b{font-weight:600}.sz canvas{width:100%;height:230px;display:block}.sz.sv canvas{height:300px;touch-action:manipulation;cursor:pointer}.sz-cap{font-size:14px;line-height:1.5;color:var(--fg);min-height:44px}.sz-cap em{font-style:normal;font-weight:600}.sz-sw{padding:4px 10px;min-height:32px;font-size:12px}.sz-rl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 8px}.sz-rl button{display:flex;flex-direction:column;gap:2px;align-items:center;padding:10px 4px;min-height:52px;--rc:var(--ac)}.sz-rl small{font-size:11px;color:var(--mut)}.sz-rl button.on{border-color:var(--rc);box-shadow:0 0 0 1px var(--rc) inset}.sz-rl button.lock{opacity:.55;border-style:dashed}.sz-op{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}.sz-op button{min-height:40px;padding:6px 12px;border-radius:999px;--oc:#fff}.sz-op button.on{border-color:var(--oc);box-shadow:0 0 0 1px var(--oc) inset}.sz-op button.lock{opacity:.5;border-style:dashed}.sz-ck{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:0 0 8px}.sz-ck button{padding:2px 10px;min-height:28px;font-size:12px}.sz-fw{display:none;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;line-height:1.45;margin:0 0 10px}.sz-fw button{padding:4px 14px;min-height:32px;font-size:13px;border:1px solid var(--ac);border-radius:10px}.sz-why{font-size:13px;line-height:1.45;color:var(--warn,#c98a1a);min-height:0;margin:0 0 6px}.sz-ex{font-size:13px;line-height:1.5;color:var(--mut)}.sz-ex b{color:var(--fg);font-weight:600}.sz-on #br_roles,.sz-on #br_modebox,.sz-on #brl_seed,.sz-on #brl_dir,.sz-on #brl_onr,.sz-on #brl_direct,.sz-on #brl_dcl,.sz-on #brl_pm,.sz-on #br_adv1{display:none!important}';
+css.textContent='.sz{margin-top:10px}.sz-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--mut)}.sz-h b{font-weight:600}.sz canvas{width:100%;height:230px;display:block}.sz.sv canvas{height:300px;touch-action:manipulation;cursor:pointer}.sz-cap{font-size:14px;line-height:1.5;color:var(--fg);min-height:44px}.sz-cap em{font-style:normal;font-weight:600}.sz-sw{padding:4px 10px;min-height:32px;font-size:12px}.sz-rl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 8px}.sz-rl button{display:flex;flex-direction:column;gap:2px;align-items:center;padding:10px 4px;min-height:52px;--rc:var(--ac)}.sz-rl small{font-size:11px;color:var(--mut)}.sz-rl button.on{border-color:var(--rc);box-shadow:0 0 0 1px var(--rc) inset}.sz-rl button.lock{opacity:.55;border-style:dashed}.sz-op{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}.sz-op button{min-height:40px;padding:6px 12px;border-radius:999px;--oc:#fff}.sz-op button.on{border-color:var(--oc);box-shadow:0 0 0 1px var(--oc) inset}.sz-op button.lock{opacity:.5;border-style:dashed}.sz-ck{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:0 0 8px}.sz-ck button{padding:2px 10px;min-height:28px;font-size:12px}.sz-fw{display:none;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;line-height:1.45;margin:0 0 10px}.sz-fw button{padding:4px 14px;min-height:32px;font-size:13px;border:1px solid var(--ac);border-radius:10px}.sz-why{font-size:13px;line-height:1.45;color:var(--warn,#c98a1a);min-height:0;margin:0 0 6px}.sz-ex{font-size:13px;line-height:1.5;color:var(--mut)}.sz-ex b{color:var(--fg);font-weight:600}.sz-on #br_roles,.sz-on #br_modebox,.sz-on #brl_seed,.sz-on #brl_dir,.sz-on #brl_onr,.sz-on #brl_pm,.sz-on #br_adv1{display:none!important}';
 document.head.appendChild(css);
 var box=document.createElement('div');box.id='nz_scene';box.className='sz';
-box.innerHTML='<div class="sz-h"><span id="sz_role"></span></div><canvas id="sz_c" role="img"></canvas><div id="sz_cap" class="sz-cap" aria-live="polite"></div><div id="sz_ctl"><div class="sz-rl" id="sz_rl"></div><div class="sz-why" id="sz_why"></div><div class="sz-ck" id="sz_ck"></div><div class="sz-fw" id="sz_fw"></div><div class="sz-op" id="sz_op"></div><div class="sz-ex" id="sz_ex"></div></div>';
+box.innerHTML='<div class="sz-h"><span id="sz_role"></span></div><canvas id="sz_c" role="img"></canvas><div id="sz_cap" class="sz-cap" aria-live="polite"></div><div id="sz_ctl"><div class="mq" hidden></div><div class="sz-rl" id="sz_rl"></div><div class="sz-why" id="sz_why"></div><div class="sz-ck" id="sz_ck"></div><div class="sz-fw" id="sz_fw"></div><div class="sz-op" id="sz_op"></div><div class="sz-ex" id="sz_ex"></div></div>';
 host.parentNode.insertBefore(box,host);
 var cv=document.getElementById('sz_c'),cx=cv.getContext('2d'),cap=document.getElementById('sz_cap');
 var W=0,H=0,DPR=Math.min(2,window.devicePixelRatio||1),last=0,acc=0;
@@ -1003,14 +1007,15 @@ function sync(){box.querySelector('canvas').style.display=cap.style.display=docu
 function vis(){return show&&!document.hidden&&box.offsetParent!==null}
 function j(u){return fetch(u).then(function(r){return r.json()}).catch(function(){return null})}
 async function poll(){
- if(!vis())return;
- var r=await Promise.all([j('/api/bridge'),j('/api/traffic'),j('/api/settings'),j('/api/status'),j('/api/capabilities'),FW.load()]);var nc=r[4];if(nc&&nc.ok){var pc=S.cap;if(pc&&pc.ok){['seed','serve'].forEach(function(k){if(nc[k]&&nc[k].why==='checking'&&pc[k]&&pc[k].why!=='checking'){nc[k]=pc[k]}})}S.cap=nc;S.way=nc.way||null}
+ if(!vis()||poll.on)return;poll.on=1;try{await pull()}finally{poll.on=0}}
+async function pull(){
+ var r=await Promise.all([j('/api/bridge'),j('/api/traffic'),j('/api/settings'),j('/api/status'),j('/api/capabilities'),FW.load()]);var nc=r[4];if(nc&&nc.ok){var pc=S.cap;if(pc&&pc.ok){['seed','serve'].forEach(function(k){if(nc[k]&&nc[k].why==='checking'&&pc[k]&&pc[k].why!=='checking'){nc[k]=pc[k]}})}S.cap=nc;S.way=nc.way||null}S.dir=me();
  var b=r[0],tr=r[1],se=r[2],s=r[3];if(!b)return;
  S.ok=true;S.mode=b.mode||'off';S.links=b.links||[];S.found=b.found||[];S.seeders=b.seeders||0;S.hashes=b.hashes||0;S.videos=b.videos||0;S.cache=b.cache||null;
  S.today=b.stats?b.stats.today:0;S.limit=b.stats?b.stats.limit:0;S.lastGet=b.stats?b.stats.last_get:-1;S.hashes=b.mode==='seed'&&b.stats?b.stats.offered:S.hashes;
  if(tr&&tr.rate){S.tx=tr.rate.tx||0;S.rx=tr.rate.rx||0;S.peers=tr.peer_n||0}
  var g=function(k){var x=((se&&se.settings)||[]).find(function(y){return y.key===k});return x?x.value:''};
- S.onr=g('offer_onramp')==='1';S.dir=g('offer_direct_ok')==='1';S.vz=g('offer_dir')==='1';S.keep=g('onramp_keep')==='1';S.dc=g('direct_client')==='1';
+ S.onr=g('offer_onramp')==='1';S.vz=g('offer_dir')==='1';S.keep=g('onramp_keep')==='1';
  if(s&&s.netsize)S.net=s.netsize;
  if(S.lastGet>=0&&prevGet>=0&&S.lastGet<prevGet+0&&S.lastGet<4)burst(2);
  prevGet=S.lastGet;
@@ -1019,22 +1024,24 @@ async function poll(){
  text();ctl();draw.done=false;
 }
 
-var RL=[{k:'seed',n:'Seeder',s:'wählt den Weg selbst'},{k:'aus',n:'Nur direkt',s:'ohne Brücke'},{k:'serve',n:'Brücke',s:'freiwillig'}];
-var WY={no_iroh:'Geht hier nicht: dieses Programm wurde ohne iroh gebaut.',checking:'Dein Anschluss wird geprüft …',android:'Geht hier nicht: ein Handy hat keine feste öffentliche Adresse.',no_bridge:'Aktuell ist keine Brücke zu finden, und von außen kommt niemand zu dir durch. Du kannst „Seeder“ trotzdem wählen: Dein Node sucht weiter, oder du trägst die ID einer Brücke ein.',unverified:'Eine Brücke ist hier ungeprüft: Von außen konnte niemand testen, ob du erreichbar bist.',shared_address:'Eine Brücke betreiben geht hier nicht: dein Anschluss teilt sich die Adresse mit anderen, von außen kommt niemand an.',router_blocks:'Eine Brücke betreiben geht hier nicht: dein Router lässt keine Verbindungen von außen durch. Mit einer Portfreigabe geht es.',unreachable:'Eine Brücke betreiben geht hier nicht: dein Gerät ist von außen nicht erreichbar.'};
-var SOFT={unverified:1,no_bridge:1};
+var RL=[{k:'seed',n:'Seeder',s:'wählt den Weg selbst'},{k:'aus',n:'Nur direkt',s:'mit offenem Port'},{k:'serve',n:'Brücke',s:'freiwillig'}];
+var WY={no_iroh:'Geht hier nicht: dieses Programm wurde ohne iroh gebaut.',checking:'Dein Anschluss wird geprüft …',android:'Geht hier nicht: ein Handy hat keine feste öffentliche Adresse.',unverified:'Eine Brücke ist hier ungeprüft: Von außen konnte niemand testen, ob du erreichbar bist.',shared_address:'Eine Brücke betreiben geht hier nicht: dein Anschluss teilt sich die Adresse mit anderen, von außen kommt niemand an.',router_blocks:'Eine Brücke betreiben geht hier nicht: dein Router lässt keine Verbindungen von außen durch. Mit einer Portfreigabe geht es.',unreachable:'Eine Brücke betreiben geht hier nicht: dein Gerät ist von außen nicht erreichbar.'};
+var SOFT={unverified:1};
 function whyc(k){var c=S.cap;return c?(k==='serve'?c.serve.why:k==='seed'?c.seed.why:''):''}
 function roleOk(k){var c=S.cap;if(!c||k===role())return true;if(SOFT[whyc(k)])return true;return k==='serve'?!!c.serve.ok:k==='seed'?!!c.seed.ok:true}
 function why(k){var w=whyc(k);return w&&(SOFT[w]||!roleOk(k))?T(WY[w]||''):''}
-var OP={seed:[],serve:[]};
 /*Zu jeder Lage (way.rs) genau ein Satz. Was hier steht, tut der Node auch*/
-var GT={phone:'Dein Handy gibt nichts ab und trägt sich nicht ins LBRY-Netz ein. Mit „Seeder“ gibt eine Brücke deine Videos weiter.',viewer:'Zuschauer-Modus: Dein Node gibt nichts ab. Ändern kannst du das unter „Mitmachen“.',off:'Der Node ist ausgeschaltet und gibt nichts ab.',hidden:'Die Sichtbarkeit ist aus: Dein Node trägt sich nicht als Anbieter ein.',direct:'Du bist von außen erreichbar und gibst direkt ab, ohne Brücke. Wer bei dir lädt, sieht deine IP-Adresse.',direct_unknown:'Du gibst direkt ab, sofern dein Port von außen offen ist. Das konnte noch niemand prüfen.',closed:'Von außen kommt niemand zu dir durch, deshalb gibst du gerade nichts ab. Öffne den Port am Router oder wähle „Seeder“, dann geht es über eine Brücke.',bridge:'Eine Brücke gibt deine Videos weiter. Sie sieht, was du anbietest, und deine IP-Adresse. Wer dein Video lädt, sieht nur die Adresse der Brücke.',search:'Noch keine Brücke verbunden. Bis dahin kann niemand bei dir laden.',serve:'Du reichst Daten deiner Seeder weiter, nach außen mit deiner IP-Adresse. Deine eigenen Videos gibst du direkt ab.',serve_closed:'Achtung: Von außen kommt niemand zu dir durch. So erreicht auch niemand deine Seeder. Prüfe Port und Firewall.'};
+var GT={phone:'Dein Handy gibt nichts ab und trägt sich nicht ins LBRY-Netz ein. Mit „Seeder“ gibt es ab, was vollständig bei dir liegt.',viewer:'Zuschauer-Modus: Dein Node gibt nichts ab. Ändern kannst du das unter „Mitmachen“.',off:'Der Node ist ausgeschaltet und gibt nichts ab.',hidden:'Die Sichtbarkeit ist aus: Dein Node trägt sich nicht als Anbieter ein.',direct:'Du bist von außen erreichbar und gibst direkt ab, ohne Brücke. Wer bei dir lädt, sieht deine IP-Adresse.',direct_unknown:'Du gibst direkt ab, sofern dein Port von außen offen ist. Das konnte noch niemand prüfen.',closed:'Von außen kommt niemand zu dir durch, deshalb gibst du gerade nichts ab. Öffne den Port am Router oder wähle „Seeder“, dann geht es auch ohne.',share:'Andere LBRY Oxide laden direkt bei dir, auch ohne offenen Port, und sehen dabei deine IP-Adresse. Die übrigen LBRY-Apps erreichen dich nur mit offenem Port, oder als „Seeder“ über eine Brücke.',share_phone:'Im WLAN laden andere LBRY Oxide direkt von deinem Handy, was vollständig darauf liegt. Sie sehen dabei deine IP-Adresse.',share_viewer:'Zuschauer-Modus: Gesehenes bleibt einen Tag. Bis dahin laden es andere LBRY Oxide direkt bei dir und sehen dabei deine IP-Adresse.',share_wait:'Du bist gerade im Mobilfunknetz. Dein Handy gibt erst im WLAN wieder ab.',bridge:'Eine Brücke gibt deine Videos weiter. Sie sieht, was du anbietest, und deine IP-Adresse. Wer dein Video lädt, sieht nur die Adresse der Brücke.',mesh:'Andere LBRY Oxide laden direkt bei dir, auch ohne offenen Port, und sehen dabei deine IP-Adresse. Für die übrigen LBRY-Apps sucht dein Node noch eine Brücke.',both:'Andere LBRY Oxide laden direkt bei dir und sehen dabei deine IP-Adresse. Für die übrigen LBRY-Apps gibt eine Brücke deine Videos weiter, sie sehen nur die Adresse der Brücke.',search:'Noch keine Brücke verbunden. Bis dahin kann niemand bei dir laden.',serve:'Du reichst Daten deiner Seeder weiter, nach außen mit deiner IP-Adresse. Deine eigenen Videos gibst du direkt ab.',serve_closed:'Achtung: Von außen kommt niemand zu dir durch. So erreicht auch niemand deine Seeder. Prüfe Port und Firewall.'};
 window.szWay=function(){return S.way||{}};
 function ph(){return !!(S.way&&S.way.phone)}
-function rlab(x){return !ph()?x:x.k==='aus'?{k:x.k,n:'Nichts abgeben',s:'nur nutzen'}:x.k==='seed'?{k:x.k,n:x.n,s:'über eine Brücke'}:x}
+function rlab(x){return !ph()?x:x.k==='aus'?(shr()?{k:x.k,n:'Beim Schauen',s:'nur im WLAN'}:{k:x.k,n:'Nichts abgeben',s:'nur nutzen'}):x.k==='seed'?{k:x.k,n:x.n,s:'gibt Videos ab'}:x}
 function giv(){var w=S.way;return w?w.giving:''}
-function dirNow(){var x=giv();return x==='direct'||x==='direct_unknown'}
-function rtxt(r){var x=giv(),o=[GT[x]||''],w=S.way||{};
- if(r==='seed'&&x==='direct')o.push('Geht der Port später zu, übernimmt von selbst eine Brücke.');
+function me(){return !!(S.way&&S.way.mesh&&S.way.mesh.on)}
+/*Weitergeben, was man schaut (seen.rs): ohne Rolle, im Zuschauer-Modus und auf dem Handy*/
+function shr(){var w=S.way||{};return !!(w.share&&w.share.set==='1')}
+function dirNow(){var x=giv();return x==='direct'||x==='direct_unknown'||x==='share'}
+function rtxt(r){var x=giv(),w=S.way||{},o=[GT[x==='bridge'&&me()?'both':x==='share'?(w.viewer?'share_viewer':ph()?'share_phone':x):x==='phone'&&shr()&&w.mobile?'share_wait':x]||''];
+ if(r==='seed'&&x==='direct')o.push('Geht der Port später zu, gibt dein Node von selbst auf anderem Weg ab.');
  if(r==='seed'&&w.always&&(!ph()||w.pinned))o.push(w.pinned?'Du nutzt immer eine Brücke, zuerst die fest eingetragene.':'Du nutzt immer eine Brücke, auch wenn dein Port offen ist.');
  if(r==='serve')o.push(w.access==='invited'?'Zugang: nur Eingeladene.':'Zugang: offen für alle. Ändern kannst du das im Reiter „Brücke“.');return o.filter(Boolean)}
 /*Seeder: Weg selbst wählen lassen oder immer eine Brücke nehmen*/
@@ -1042,13 +1049,12 @@ function setWay(v){hold(role());fetch('/api/settings',{method:'POST',body:JSON.s
 var KT=[{v:'0',n:'Durchreichen',col:COL.onr,txt:'Du speicherst nichts. Ein Blob geht vom Seeder durch deine Brücke zum Client, höchstens ein paar Minuten im Arbeitsspeicher.'},{v:'1',n:'Selber speichern',lowdisk:true,col:COL.serve,txt:'Du behältst die ausgelieferten Blobs auf der Platte, mit Ablauf und Größenlimit. Der Seeder wird entlastet, aber du hältst dann fremde Inhalte.'}];
 function ctl(){
  var rl=document.getElementById('sz_rl'),r=role();
- var sg=[r,S.vz,S.onr,S.dir,S.dc,S.keep,giv(),S.way&&S.way.always,S.way&&S.way.access,S.way&&S.way.pinned,ph(),roleOk('seed'),roleOk('serve'),whyc('seed'),whyc('serve'),!!S.cap,document.documentElement.lang].join('|');
+ var sg=[r,S.vz,S.onr,S.dir,S.keep,giv(),S.way&&S.way.always,S.way&&S.way.access,S.way&&S.way.pinned,ph(),shr(),!!(S.way&&S.way.mobile),!!(S.way&&S.way.viewer),roleOk('seed'),roleOk('serve'),whyc('seed'),whyc('serve'),!!S.cap,document.documentElement.lang].join('|');
  if(ctl._s===sg){tidy(r);return}ctl._s=sg;
  if(!rl.children.length){RL.forEach(function(x){var b=document.createElement('button');b.type='button';b.dataset.k=x.k;b.style.setProperty('--rc',COL[x.k]);b.onclick=function(){pick(x.k)};rl.appendChild(b)})}
- Array.prototype.forEach.call(rl.children,function(b,i){var x=rlab(RL[i]),ok=roleOk(x.k);b.className=(r===x.k?'on':'')+(ok?'':' lock');b.innerHTML='<span>'+(ok?'':'\u{1F512} ')+T(x.n)+'</span><small>'+T(ok?(SOFT[whyc(x.k)]&&r!==x.k?(whyc(x.k)==='no_bridge'?'keine Brücke':'ungeprüft'):x.s):'gesperrt')+'</small>'});
+ Array.prototype.forEach.call(rl.children,function(b,i){var x=rlab(RL[i]),ok=roleOk(x.k);b.className=(r===x.k?'on':'')+(ok?'':' lock');b.innerHTML='<span>'+(ok?'':'\u{1F512} ')+T(x.n)+'</span><small>'+T(ok?(SOFT[whyc(x.k)]&&r!==x.k?'ungeprüft':x.s):'gesperrt')+'</small>'});
  var w=[];RL.forEach(function(x){if(x.k!==r&&(!roleOk(x.k)||SOFT[whyc(x.k)]))w.push(why(x.k))});document.getElementById('sz_why').textContent=w.filter(function(v,i){return v&&w.indexOf(v)===i}).join(' ');
- var op=document.getElementById('sz_op'),list=OP[r]||[],ex=rtxt(r);op.textContent='';
- list.forEach(function(o){var b=document.createElement('button');b.type='button';b.className=o.on()?'on':'';b.style.setProperty('--oc',o.col);b.textContent=(o.on()?'● ':'○ ')+T(o.n);b.onclick=function(){opt(o)};op.appendChild(b);if(o.on())ex.push(o.txt)});
+ var op=document.getElementById('sz_op'),ex=rtxt(r);op.textContent='';
  if(r==='seed'&&!ph()){[['auto','Weg selbst wählen'],['bridge','Immer über eine Brücke']].forEach(function(o){var on=(S.way&&S.way.always?'bridge':'auto')===o[0],b=document.createElement('button');b.type='button';b.className=on?'on':'';b.setAttribute('aria-pressed',String(on));b.style.setProperty('--oc',COL.seed);b.textContent=(on?'● ':'○ ')+T(o[1]);b.onclick=function(){if(!on)setWay(o[0])};op.appendChild(b)})}
  if(r==='serve'){KT.forEach(function(o){var low=o.lowdisk&&S.cap&&S.cap.check&&S.cap.check.disk_free_gb>0&&S.cap.check.disk_free_gb<2;if(low){var lb=document.createElement('button');lb.type='button';lb.className='lock';lb.textContent='\u{1F512} '+T(o.n);lb.onclick=function(){document.getElementById('sz_why').textContent=T('Zu wenig freier Platz (unter 2 GB).')};op.appendChild(lb);return}var on=(S.keep?'1':'0')===o.v,b=document.createElement('button');b.type='button';b.className=on?'on':'';b.style.setProperty('--oc',o.col);b.textContent=(on?'● ':'○ ')+T(o.n);b.onclick=function(){keep(o.v)};op.appendChild(b);if(on)ex.push(o.txt)});if(!S.vz||!S.onr){fetch('/api/settings',{method:'POST',body:JSON.stringify({offer_dir:'1',offer_onramp:'1'})}).then(function(){setTimeout(poll,1200)})}}
  document.getElementById('sz_ex').innerHTML=ex.map(function(t){return T(t)}).join('<br><br>');
@@ -1080,27 +1086,23 @@ function fwPaint(){var e=document.getElementById('sz_fw'),x=giv(),c=S.cap||{},w=
  var sp=document.createElement('span');sp.textContent=h[0];e.appendChild(sp);
  if(h[1]){var b=document.createElement('button');b.type='button';b.textContent=T('Firewall freigeben');b.onclick=function(){FW.set(true)};e.appendChild(b)}}
 document.addEventListener('fw',fwPaint);
-function pick(k,go){if(!roleOk(k)){document.getElementById('sz_why').textContent=why(k);return}if(giv()==='viewer'){document.getElementById('sz_why').textContent=T('Du bist im Zuschauer-Modus. Schalte ihn zuerst unter „Mitmachen“ aus.');return}if(k===role())return;
+function pick(k,go){if(!roleOk(k)){document.getElementById('sz_why').textContent=why(k);return}if((S.way||{}).viewer){document.getElementById('sz_why').textContent=T('Du bist im Zuschauer-Modus. Schalte ihn zuerst unter „Mitmachen“ aus.');return}if(k===role())return;
  if(k==='serve'&&window.brAsk&&!go){brAsk(function(){pick(k,1)});return}hold(k);
  document.getElementById('sz_ex').textContent=T('Rolle wird umgeschaltet …');
  if(window.brRoleApply)brRoleApply(k);else{var b=k==='serve'?{offer_seed:'0',offer_dir:'1',offer_onramp:'1'}:k==='seed'?{offer_seed:'1',offer_dir:'0',offer_onramp:'0'}:{offer_seed:'0',offer_dir:'0',offer_onramp:'0'};fetch('/api/settings',{method:'POST',body:JSON.stringify(b)})}
  [1500,3500,7000].forEach(function(t){setTimeout(poll,t)})}
 function keep(v){hold(role());fetch('/api/settings',{method:'POST',body:JSON.stringify({onramp_keep:v})}).then(function(){S.keep=v==='1';var e=document.getElementById('br_keep');if(e)e.value=v;ctl();setTimeout(poll,1200)})}
-function opt(o){var on=o.on(),b={};hold(role());
- if(role()==='serve'&&on){var other=o.k==='offer_dir'?S.onr:S.vz;if(!other){document.getElementById('sz_why').textContent=T('Mindestens Verzeichnis oder Onramp muss an bleiben, sonst ist die Brücke aus.');return}}
- b[o.k]=on?(o.k==='offer_direct_ok'||o.k==='direct_client'?'0':''):'1';
- fetch('/api/settings',{method:'POST',body:JSON.stringify(b)}).then(function(){S.dir=o.k==='offer_direct_ok'?!on:S.dir;if(o.k==='direct_client'){S.dc=!on;var cb=document.getElementById('br_dcl');if(cb)cb.checked=!on}S.vz=o.k==='offer_dir'?!on:S.vz;S.onr=o.k==='offer_onramp'?!on:S.onr;ctl();setTimeout(poll,1200)})}
 function pts(){
  var r=role(),me={x:.5*W,y:(r==='serve'?.42:.7)*H};
  var hubs=[],seeders=[],cl=[];
- if(r==='seed'&&!dirNow()){var n=Math.max(1,Math.min(3,S.links.length||1));for(var i=0;i<n;i++){var l=S.links[i]||{},f=S.found.find(function(z){return z.id===l.id});hubs.push({x:W*(n===1?.5:.3+i*.2),y:H*.36,ok:!!l.connected,ms:f?f.ms:null})}}
+ if(r==='seed'&&!dirNow()){var n=Math.max(1,Math.min(3,S.links.length||1));for(var i=0;i<n;i++){var l=S.links[i]||{},f=S.found.find(function(z){return z.id===l.id});hubs.push({x:W*(S.dir?[.24,.76,.5][i]:n===1?.5:.3+i*.2),y:H*.36,ok:!!l.connected,ms:f?f.ms:null})}}
  if(r==='serve'&&window.brSeed)seeders=brSeed.place(W,H,me);
  var nc=r==='aus'&&!dirNow()?0:Math.max(1,Math.min(5,S.peers||1));for(var c=0;c<nc;c++)cl.push({x:W*(nc===1?.5:.18+c*.64/(nc-1)),y:H*(.1+(c%2)*.05)});
  return {me:me,hubs:hubs,seeders:seeders,cl:cl,r:r};
 }
 function burst(n){for(var i=0;i<n;i++)spawn(null)}
 function spawn(){var P=pts();if(P.r!=='serve'&&dirNow()&&P.cl.length&&(P.r==='seed'||S.tx>S.rx)){parts.push({a:P.me,b:P.cl[(Math.random()*P.cl.length)|0],t:0,sp:.7,col:COL.seed});return}
- if(P.r==='seed'){var h=P.hubs.filter(function(x){return x.ok})[0]||P.hubs[0];if(!h)return;var c=P.cl[(Math.random()*P.cl.length)|0];if(S.dir&&c&&Math.random()<.5)parts.push({a:P.me,b:c,t:0,sp:.9,col:COL.dir});else{parts.push({a:P.me,b:h,t:0,sp:.5,col:COL.seed,nx:c?{b:c,col:COL.serve}:null,hub:h})}}
+ if(P.r==='seed'){var h=P.hubs.filter(function(x){return x.ok})[0]||P.hubs[0];if(!h)return;var c=P.cl[(Math.random()*P.cl.length)|0];if(S.dir&&c&&(!h.ok||Math.random()<.5))parts.push({a:P.me,b:c,t:0,sp:.9,col:COL.dir});else{parts.push({a:P.me,b:h,t:0,sp:.5,col:COL.seed,nx:c?{b:c,col:COL.serve}:null,hub:h})}}
  else if(P.r==='serve'){var s=window.brSeed?brSeed.source(P.seeders):null,c2=P.cl[(Math.random()*P.cl.length)|0];if(s&&c2)parts.push({a:s,b:P.me,t:0,sp:.55,col:COL.seed,nx:{b:c2,col:COL.serve},hub:P.me});else if(c2)parts.push({a:P.me,b:c2,t:0,sp:.7,col:COL.serve})}
  else{var d=dots[(Math.random()*dots.length)|0];if(d)parts.push({a:{x:d.x*W,y:d.y*H},b:P.me,t:0,sp:.35,col:AC})}}
 function resize(){var r=cv.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*DPR;cv.height=H*DPR;cx.setTransform(DPR,0,0,DPR,0,0)}
@@ -1152,12 +1154,12 @@ function text(){
  var up=tx>1000?'<em>'+mbs(tx)+'</em>':T('gerade ruhig');
  if(r!=='serve'&&dirNow()){h=T('Du gibst direkt ab')+': '+up+(r==='seed'&&S.today?' · '+T('heute')+' '+gb(S.today)+(S.limit?' / '+gb(S.limit):''):'')}
  else if(r==='seed'){var n=S.links.filter(function(l){return l.connected}).length;
-  h=(n?T('Du gibst ab')+': ':T('Noch keine Verbindung zu einer Brücke'))+(n?up:'')+(n&&S.today?' · '+T('heute')+' '+gb(S.today)+(S.limit?' / '+gb(S.limit):''):'')+(S.dir?' · '+T('direkte Wege erlaubt'):'')}
+  h=(n?T('Du gibst ab')+': ':S.dir?T('Du gibst direkt ab')+': ':T('Noch keine Verbindung zu einer Brücke'))+(n||S.dir?up:'')+((n||S.dir)&&S.today?' · '+T('heute')+' '+gb(S.today)+(S.limit?' / '+gb(S.limit):''):'')}
  else if(r==='serve'){h='<em>'+S.seeders+'</em> '+(document.documentElement.lang==='en'?(S.seeders===1?'seeder':'seeders'):T('Seeder'))+' · '+(S.videos?nf(S.videos)+' '+T('Videos im Verzeichnis'):nf(S.hashes)+' '+T('Teile im Verzeichnis'))+' · '+T('Abgabe')+': '+up+(S.onr&&S.cache?' · '+T('Zwischenspeicher')+' '+gb(S.cache.bytes):'')}
- else{h=T(giv()==='viewer'?'Du schaust zu':giv()==='phone'?'Dein Handy gibt nichts ab':'Du gibst gerade nichts ab')+(S.net?' · ≈ <em>'+nf(S.net)+'</em> '+T('Nodes im Netz'):'')+(S.rx>1000?' · '+T('Empfang')+' <em>'+mbs(S.rx)+'</em>':'')}
+ else{h=T((S.way||{}).viewer?'Du schaust zu':giv()==='phone'?'Dein Handy gibt nichts ab':'Du gibst gerade nichts ab')+(S.net?' · ≈ <em>'+nf(S.net)+'</em> '+T('Nodes im Netz'):'')+(S.rx>1000?' · '+T('Empfang')+' <em>'+mbs(S.rx)+'</em>':'')}
  var tk=r+'|'+h;if(text._k===tk)return;text._k=tk;
  cap.innerHTML=h;box.style.setProperty('--c',C);cap.querySelectorAll('em').forEach(function(e){e.style.color=C});
- var rn=document.getElementById('sz_role');rn.innerHTML='<b style="color:'+C+'">● '+(giv()==='viewer'?T('Zuschauen'):{aus:T(ph()?'Nichts abgeben':'Nur direkt'),seed:T('Seeder')+(dirNow()?' · '+T('direkt'):giv()==='bridge'?' · '+T('über eine Brücke'):''),serve:T('Brücke')}[r])+'</b>'+(S.ok?'':'');
+ var rn=document.getElementById('sz_role');rn.innerHTML='<b style="color:'+C+'">● '+((S.way||{}).viewer?T('Zuschauen'):{aus:T(ph()?(shr()?'Beim Schauen':'Nichts abgeben'):'Nur direkt'),seed:T('Seeder')+(dirNow()||giv()==='mesh'?' · '+T('direkt'):giv()==='bridge'?' · '+T(S.dir?'direkt und über eine Brücke':'über eine Brücke'):''),serve:T('Brücke')}[r])+'</b>'+(S.ok?'':'');
  cv.setAttribute('aria-label',cap.textContent);
 }
 function loop(ts){var am=animNow(),rd=reduce||am==='aus',dt=Math.min(.06,(ts-last)/1000);last=ts;if(vis()){if(!rd)tick(dt);if(!rd||!draw.done||am==='aus'){draw();draw.done=rd}}if(am==='voll')requestAnimationFrame(loop);else setTimeout(function(){requestAnimationFrame(loop)},am==='dezent'?250:1000)}

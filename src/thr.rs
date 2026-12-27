@@ -117,6 +117,37 @@ pub fn start_sampler() {
     });
 }
 
+/// Räumt auf, solange es etwas aufzuräumen gibt, und endet dann. `f` sagt, ob nichts mehr da ist.
+pub struct Sweeper {
+    on: std::sync::atomic::AtomicBool,
+    every: std::time::Duration,
+    f: fn() -> bool,
+}
+
+impl Sweeper {
+    pub const fn new(every: std::time::Duration, f: fn() -> bool) -> Self {
+        Sweeper { on: std::sync::atomic::AtomicBool::new(false), every, f }
+    }
+
+    /// Es kam etwas dazu.
+    pub fn wake(&'static self) {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.on.swap(true, SeqCst) {
+            return;
+        }
+        spawn(move || loop {
+            std::thread::sleep(self.every);
+            if (self.f)() {
+                self.on.store(false, SeqCst);
+                // Kam im selben Augenblick noch etwas dazu, geht es weiter
+                if (self.f)() || self.on.swap(true, SeqCst) {
+                    return;
+                }
+            }
+        });
+    }
+}
+
 /// CPU-Ticks (Benutzer + System) des aufrufenden Threads; 0, wo es /proc nicht gibt.
 pub fn thread_ticks() -> u64 {
     let Ok(stat) = std::fs::read_to_string("/proc/thread-self/stat") else { return 0 };

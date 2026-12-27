@@ -30,8 +30,8 @@ fn request(method: &str, params: &str) -> String {
 }
 
 fn rpc(method: &str, params: &str) -> Result<Json, String> {
-    let text = crate::web::post_json(&server(), &request(method, params))?;
-    parse_result(&text)
+    let send = if method.ends_with(".List") { crate::web::ask_json } else { crate::web::post_json };
+    parse_result(&send(&server(), &request(method, params))?)
 }
 
 /// Wertet eine JSON-RPC-Antwort aus: "result" oder die Fehlermeldung des Servers.

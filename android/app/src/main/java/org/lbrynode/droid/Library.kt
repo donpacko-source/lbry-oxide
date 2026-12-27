@@ -96,7 +96,7 @@ object Kind {
 
 /** Alles, was der Node geladen hat, mit den gemerkten Angaben (Titel, Bild, Kanal). */
 object Lib {
-    class S(val sd: String, val file: String, val size: Long, val have: Int, val total: Int, val complete: Boolean, val offer: Boolean, val pin: Boolean = false) {
+    class S(val sd: String, val file: String, val size: Long, val have: Int, val total: Int, val complete: Boolean, val offer: Boolean, val pin: Boolean = false, val seen: Boolean = false) {
         val pct: Int get() = if (total > 0) Math.round(100f * have / total) else 0
     }
 
@@ -167,7 +167,7 @@ object Lib {
                     val a = JSONArray(s)
                     (0 until a.length()).map { i ->
                         val j = a.getJSONObject(i)
-                        S(j.optString("sd"), j.optString("title"), j.optLong("size"), j.optInt("have"), j.optInt("total"), j.optBoolean("complete"), j.optBoolean("offer", true), j.optBoolean("pin"))
+                        S(j.optString("sd"), j.optString("title"), j.optLong("size"), j.optInt("have"), j.optInt("total"), j.optBoolean("complete"), j.optBoolean("offer", true), j.optBoolean("pin"), j.optBoolean("seen"))
                     }
                 }
                 last = s
@@ -290,6 +290,19 @@ object Lib {
         }
     }
 
+    /** Nur angesehen, soll aber bleiben. */
+    fun hold(s: S) {
+        Store.scope.launch {
+            try {
+                Api.post("/api/get/" + s.sd)
+                all = all.map { x -> if (x.sd == s.sd) S(x.sd, x.file, x.size, x.have, x.total, x.complete, x.offer, x.pin) else x }
+                Store.say(tr("Bleibt auf deinem Node"))
+            } catch (e: Exception) {
+                Store.say("Node nicht erreichbar")
+            }
+        }
+    }
+
     fun byHash(h: String): String {
         val x = h.trim().lowercase()
         if (!Regex("[0-9a-f]{96}").matches(x)) return "Der Hash muss 96 Hex-Zeichen haben"
@@ -327,7 +340,7 @@ object Lib {
                 Store.say("Node nicht erreichbar")
             }
             // Der Node merkt sich die Liste vier Sekunden lang
-            all = all.map { x -> if (l.any { it.sd == x.sd }) S(x.sd, x.file, x.size, x.have, x.total, x.complete, on, x.pin) else x }
+            all = all.map { x -> if (l.any { it.sd == x.sd }) S(x.sd, x.file, x.size, x.have, x.total, x.complete, on, x.pin, x.seen) else x }
             delay(4_200)
             again()
         }
@@ -884,7 +897,7 @@ private fun Tile(s: Lib.S) {
             Column(Modifier.weight(1f)) {
                 T(x.head, 16f, 500, ls = -.01f, lh = 20f, max = 2, raw = true, modifier = Modifier.tap { hit() })
                 val sub = listOf(
-                    Fmt.size(s.size), if (s.complete) "" else "${s.have} " + tr("von") + " ${s.total} Blobs", Fmt.ago(x.release),
+                    Fmt.size(s.size), if (s.complete) "" else "${s.have} " + tr("von") + " ${s.total} Blobs", if (s.seen) tr("nur angesehen") else "", Fmt.ago(x.release),
                     if (x.amount > 0) tr("Einsatz") + " " + Fmt.lbc(x.amount) else "",
                 ).filter { it.isNotEmpty() }.joinToString(" · ")
                 BasicText(
@@ -905,6 +918,7 @@ private fun Tile(s: Lib.S) {
             MenuButton(true) {
                 buildList {
                     if (s.complete) add(Pop.I(if (Kind.TEXT.containsMatchIn(s.file)) "Lesen" else "Abspielen") { Lib.open(s) }) else add(Pop.I("Fehlende Blobs nachladen") { Lib.fetch(s) })
+                    if (s.seen) add(Pop.I("Behalten") { Lib.hold(s) })
                     add(if (s.pin) Pop.I("Nicht mehr sichern") { Pins.drop(s.sd) } else Pop.I("Langfristig sichern") { Pins.add(listOf(x)) })
                     if (s.complete) add(Pop.I("An Reflector senden") { Lib.reflect(s) })
                     if (x.channelId.isNotEmpty()) add(Pop.I(tr("Zum Kanal") + " " + x.channel, raw = true) { Store.channel(x.channelId, x.channel) })

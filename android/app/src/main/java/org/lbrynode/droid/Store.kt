@@ -21,7 +21,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Zustand der App. Lebt so lange wie der Prozess, damit beim Zurückkommen alles steht wie vorher. */
 object Store {
@@ -68,6 +70,8 @@ object Store {
         Subs.sort = sp.getString("subsort", "new") ?: "new"
         Own.init(c)
         Shorts.init(c, sp.getString("shmode", "disc") ?: "disc")
+        Chans.init()
+        Feed.recall(c)
         scope.launch {
             while (isActive && !ready) {
                 try {
@@ -78,7 +82,7 @@ object Store {
                     delay(250)
                 }
             }
-            Feed.reload()
+            Feed.reload(true)
             refresh()
             while (isActive) {
                 delay(5_000)
@@ -123,7 +127,17 @@ object Store {
         }
     }
 
-    fun channel(id: String, name: String) = Chan.open(id, name)
+    fun channel(id: String, name: String) = soon { Chan.open(id, name) }
+
+    /** Sobald der Node antwortet: Die Liste vom letzten Mal steht nach dem Öffnen schon vorher da. */
+    fun soon(f: () -> Unit) {
+        if (ready) return f()
+        say("Der Node startet …")
+        scope.launch {
+            while (!ready && waited < 120) delay(100)
+            if (ready) f()
+        }
+    }
 
     /** Laden auf den Node, mit der eingestellten Rückfrage. */
     fun load(x: Item) {
@@ -188,6 +202,48 @@ object Feed {
     private var offset = 0
     private var phase = 1
     private val seen = HashSet<String>()
+
+    /** Noch die Liste vom letzten Mal. Sie bleibt stehen, bis die neue da ist. */
+    private var old = false
+    private var snap: File? = null
+    private val count: Int get() = if (old) 0 else items.size
+
+    /** Die letzte Abfrage ging schief */
+    private var broken = false
+
+    private fun key() = listOf(mode, order, days, lang(), tags.joinToString(","), len, hide).joinToString("|")
+
+    /** Gleich beim Öffnen die Liste vom letzten Mal zeigen, noch bevor der Node antwortet. */
+    fun recall(c: Context) {
+        val f = File(c.filesDir, "start_list.json").also { snap = it }
+        if (order == "mix" && mode == "disc") return
+        try {
+            val j = JSONObject(f.readText())
+            if (j.optString("k") != key()) return
+            items.addAll(Item.list(j.optJSONArray("items")).distinctBy { it.claim + it.sd })
+            old = items.isNotEmpty()
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun keep() {
+        val f = snap ?: return
+        if (old || items.isEmpty() || query.isNotEmpty() || mode == "resume") return
+        val s = JSONObject().put("k", key()).put("items", JSONArray().also { a -> items.take(12).forEach { a.put(it.card()) } }).toString()
+        Store.scope.launch(Dispatchers.IO) {
+            try {
+                f.writeText(s)
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    private fun put(l: List<Item>) {
+        if (l.isEmpty()) return
+        if (old) items.clear()
+        old = false
+        items.addAll(l)
+    }
     private var job: Job? = null
     private var mix = Triple("top", 30, 0)
 
@@ -231,9 +287,12 @@ object Feed {
         reload()
     }
 
-    fun reload() {
+    fun reload(first: Boolean = false) {
         job?.cancel()
-        items.clear()
+        if (!first || !old) {
+            old = false
+            items.clear()
+        }
         seen.clear()
         offset = 0
         phase = 1
@@ -249,7 +308,10 @@ object Feed {
             if (items.isEmpty()) msg = "Hier erscheinen Videos, die du angefangen hast."
             return
         }
-        job = Store.scope.launch { next(0) }
+        job = Store.scope.launch {
+            next(0)
+            keep()
+        }
     }
 
     fun loadMore() {
@@ -259,11 +321,17 @@ object Feed {
 
     private suspend fun next(round: Int) {
         busy = true
+        broken = false
         try {
             when {
                 query.isNotEmpty() -> found()
                 mode == "abos" -> subs()
                 else -> discover(round)
+            }
+            // Geantwortet, aber nichts gefunden: Dann gilt auch die alte Liste nicht mehr
+            if (old && !broken) {
+                old = false
+                items.clear()
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -279,6 +347,7 @@ object Feed {
         val path = if (q.startsWith("lbry://") || q.startsWith("@")) "/api/resolve?u=" + Api.enc(q) else "/api/search?type=stream&order=&q=" + Api.enc(q)
         val j = Api.get(path)
         if (!j.optBoolean("ok")) {
+            broken = true
             msg = j.optString("error", "Fehler")
             return
         }
@@ -298,24 +367,25 @@ object Feed {
         }
         val j = Api.get("/api/discover?order=$o&days=$d&lang=$l&tags=" + Api.enc(tagQuery(l)) + "&kind=video&offset=$off")
         if (!j.optBoolean("ok")) {
+            broken = true
             msg = j.optString("error", "Fehler")
             more = false
             return
         }
         val all = Item.list(j.optJSONArray("items"))
         val add = all.filter { it.kind != "channel" && it.claim.isNotEmpty() && fits(it, len) && !Acc.hidden(it) && !(hide && (it.local || Resume.done(it.sd))) && seen.add(it.claim) }
-        items.addAll(add)
+        put(add)
         offset += 12
         more = all.isNotEmpty()
         if (!more && phase == 1 && l.isNotEmpty()) {
             phase = 2
             offset = 0
             more = true
-            if (items.size < 6 && round < 6) return discover(round + 1)
+            if (count < 6 && round < 6) return discover(round + 1)
         } else if (more && add.isEmpty() && round < 6) {
             return discover(round + 1)
         }
-        if (items.isEmpty()) msg = "Nichts gefunden. Probiere andere Themen oder ändere den Filter."
+        if (count == 0) msg = "Nichts gefunden. Probiere andere Themen oder ändere den Filter."
     }
 
     private suspend fun subs() {
@@ -325,7 +395,7 @@ object Feed {
             return
         }
         val all = l.filter { seen.add(it.claim) }
-        items.addAll(all)
+        put(all)
         if (all.isEmpty()) msg = "Keine Videos gefunden."
     }
 
@@ -390,11 +460,40 @@ object Resume {
     fun items(): List<Item> = m.values.filter { it.pos > 5_000 && !near(it) }.map { it.item }.reversed()
 }
 
-/** Kanalbilder: einmal je Kanal beim Node erfragt und gemerkt, höchstens zwei Anfragen zugleich. */
+/** Kanalbilder. Meist stehen sie schon in den Listen des Nodes. Sonst einmal je Kanal erfragt, höchstens zwei Anfragen zugleich. */
 object Chans {
     val img = mutableStateMapOf<String, String>()
-    private val asked = HashSet<String>()
-    private val gate = Semaphore(2)
+    private val asked = ConcurrentHashMap.newKeySet<String>()
+
+    /** Kanal und Adresse seines Bildes (leer: keins), auch vom letzten Mal */
+    private val known = LinkedHashMap<String, String>()
+    private var job: Job? = null
+
+    fun init() {
+        try {
+            val j = JSONObject(Store.get("chthumb").ifEmpty { "{}" })
+            j.keys().forEach { learn(it, j.optString(it), false) }
+        } catch (e: Exception) {
+        }
+    }
+
+    fun learn(id: String, t: String, keep: Boolean = true) {
+        if (id.isEmpty()) return
+        asked.add(id)
+        synchronized(known) {
+            if (known[id] == t) return
+            known.remove(id)
+            known[id] = t
+            while (known.size > 400) known.remove(known.keys.first())
+        }
+        thumbUrl(t)?.let { img[id] = it }
+        if (!keep) return
+        job?.cancel()
+        job = Store.scope.launch {
+            delay(2_000)
+            Store.put("chthumb", synchronized(known) { JSONObject(known as Map<*, *>) }.toString())
+        }
+    }
 
     fun want(id: String, name: String) {
         if (id.isEmpty() || name.isEmpty() || !asked.add(id)) return
@@ -402,11 +501,12 @@ object Chans {
             gate.withPermit {
                 try {
                     val j = Api.get("/api/resolve?u=" + Api.enc("lbry://@$name#$id"), 30_000)
-                    val c = Item.list(j.optJSONArray("items")).firstOrNull { it.kind == "channel" }
-                    c?.let { thumbUrl(it.thumb) }?.let { img[id] = it }
+                    Item.list(j.optJSONArray("items")).firstOrNull { it.kind == "channel" }?.let { learn(id, it.thumb) }
                 } catch (e: Exception) {
                 }
             }
         }
     }
+
+    private val gate = Semaphore(2)
 }

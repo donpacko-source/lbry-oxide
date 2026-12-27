@@ -26,7 +26,7 @@ fn call_many_ordnet_antworten_zu() {
         }
     });
     let st = TcpStream::connect(addr).unwrap();
-    let mut c = Conn { s: st, buf: Vec::new(), id: 0 };
+    let mut c = Conn { s: st, buf: Vec::new(), id: 0, old: false };
     let rs = c.call_many("m", &["[1]".to_string(), "[2]".to_string(), "[3]".to_string()]).unwrap();
     t.join().unwrap();
     assert_eq!(rs.len(), 3);
@@ -42,4 +42,64 @@ fn tx_zwischenspeicher_begrenzt() {
     assert_eq!(txc_get("t-fehlt"), None);
     txc_put("t-riesig", &vec![0u8; (1 << 20) + 1]);
     assert_eq!(txc_get("t-riesig"), None);
+}
+
+/// Hub, der nach `per` Antworten auflegt. Zählt Verbindungen und merkt sich die Fragen in der Reihenfolge, in der sie kamen.
+fn short_hub(per: usize) -> (String, std::sync::Arc<std::sync::Mutex<Vec<(usize, String)>>>) {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let out = log.clone();
+    std::thread::spawn(move || {
+        for (n, s) in l.incoming().flatten().enumerate() {
+            let log = log.clone();
+            std::thread::spawn(move || {
+                let mut w = s.try_clone().unwrap();
+                for line in BufReader::new(s).lines().map_while(Result::ok).take(per + 1) {
+                    let v = parse_json(&line).unwrap();
+                    let (id, m) = (v.get("id").and_then(|x| x.as_f64()).unwrap(), v.get("method").and_then(|x| x.as_str()).unwrap().to_string());
+                    log.lock().unwrap().push((n, m.clone()));
+                    let r = if m == "server.version" { "[\"x\",\"1.2\"]" } else { "\"ja\"" };
+                    let _ = w.write_all(format!("{{\"id\":{id},\"result\":{r}}}\n").as_bytes());
+                }
+                let _ = w.shutdown(std::net::Shutdown::Both);
+            });
+        }
+    });
+    (addr, out)
+}
+
+fn one(addr: &str) -> [(Vec<String>, bool); 4] {
+    [(vec![addr.to_string()], false), (vec![], true), (vec![], false), (vec![], true)]
+}
+
+#[test]
+fn verbindung_bleibt_fuer_die_naechste_frage() {
+    let q = |c: &mut Conn, _: &str| c.call("frage", "[]").map(|j| j.as_str() == Some("ja"));
+    let (addr, log) = short_hub(usize::MAX - 1);
+    for _ in 0..4 {
+        assert_eq!(ask(one(&addr), true, q), Ok(true));
+    }
+    let seen: Vec<(usize, String)> = std::mem::take(&mut log.lock().unwrap());
+    assert_eq!(seen.iter().map(|x| x.0).max(), Some(0), "nur eine Verbindung: {seen:?}");
+    assert_eq!(seen.iter().filter(|x| x.1 == "server.version").count(), 1);
+    // Was nicht zweimal ankommen darf, bekommt eine eigene Verbindung
+    assert_eq!(ask(one(&addr), false, q), Ok(true));
+    assert_eq!(log.lock().unwrap()[0], (1, "server.version".to_string()));
+}
+
+#[test]
+fn getrennte_verbindung_faellt_nicht_auf() {
+    let q = |c: &mut Conn, _: &str| c.call("frage", "[]").map(|j| j.as_str() == Some("ja"));
+    let (addr, log) = short_hub(1); // legt nach jeder Antwort auf
+    for _ in 0..3 {
+        assert_eq!(ask(one(&addr), true, q), Ok(true));
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    assert_eq!(log.lock().unwrap().iter().filter(|x| x.1 == "frage").count(), 3);
+    assert!(!hub_state().down.iter().any(|d| d.addr == addr), "der Hub gilt nicht als ausgefallen");
+    // Reißt eine neue Verbindung ab, ist es ein Ausfall
+    let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+    assert!(ask(one(&dead), true, q).is_err());
+    assert!(hub_state().down.iter().any(|d| d.addr == dead));
 }

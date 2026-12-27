@@ -43,7 +43,7 @@ async function upPost(u){try{return await (await fetch(u,{method:'POST'})).json(
 async function upLoad(){try{upRender(await (await fetch('/api/upload')).json())}catch(e){}}
 
 function showTab(n){if(loOn()&&['kanal','upload','wallet','subs'].indexOf(n)>=0)n='abos';if(tabNow==='shorts'&&n!=='shorts'){try{shStop();shCloseSheet()}catch(e){}}tabNow=n;document.body.dataset.tab=n;if($('playbox').style.display!=='none')playMini(true);
- if(n==='abos'&&!GUEST)loadFeed();
+ if(n==='abos'&&!GUEST&&modeInit&&feedMode==='abos')loadFeed();
  document.querySelectorAll('section[data-tab]').forEach(s=>{s.hidden=s.dataset.tab!==n});
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===(n==='pc'?'medien':n)));
  {const gn=(n==='speicher'||n==='blobs'||n==='traffic')?'node':n;document.querySelectorAll('#side [data-go]').forEach(b=>b.classList.toggle('on',b.dataset.go===gn))}
@@ -52,8 +52,8 @@ function showTab(n){if(loOn()&&['kanal','upload','wallet','subs'].indexOf(n)>=0)
  if(n==='upload'){upLoad();loadChannels();loadPublished();if(window.crCur&&window.crCur()==='pub')contentsOpen(true)}
  if(n==='kanal'){loadChannels();loadPublished()}
  if(n==='blobs'){blStart();if(window.biLoad)biLoad()}
- if(n==='speicher'||n==='node'||n==='netz')loadRes();if(n==='speicher'){smLoad();volLoad(true);if(window.scLoad)scLoad();if(window.kpLoad)kpLoad(true)}if(n==='netz'){plLoad();if(window.brLoad)brLoad()}if(n==='netz'||n==='blobs')rnLoad();if(n==='netz')nlLoad();if(n==='traffic'&&window.trafficLoad)window.trafficLoad();
- if(n==='subs'||n==='abos')loadSubs();
+ if(n==='speicher'||n==='node'||n==='netz')loadRes();if(n==='speicher'){smLoad();volLoad(true);if(window.scLoad)scLoad();if(window.kpLoad)kpLoad(true)}if(n==='netz'){plLoad();if(window.brLoad)brLoad();if(window.__scene)__scene.poll()}if(n==='netz'||n==='blobs')rnLoad();if(n==='netz')nlLoad();if(n==='traffic'&&window.trafficLoad)window.trafficLoad();
+ if(n==='subs'&&subsLast)showSubs(subsLast);if(n==='subs'||n==='abos')loadSubs();
  if(n==='shorts')shOpen();
  if(n==='feed'&&window.fdOpen)window.fdOpen();
  if(n==='pc')pcTab();

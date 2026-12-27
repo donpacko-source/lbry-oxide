@@ -289,7 +289,7 @@ async function load(){try{const j=await (await fetch('/api/status')).json();load
  if(++loadFail<2){setTimeout(load,2500);return}
  light(1,'bad','Node nicht erreichbar','keine Antwort, Verbindung oder Node prüfen (läuft der Tunnel noch?)')}}
 let srvMeta=null,metaSent={};
-async function metaPull(){try{const j=await (await fetch('/api/meta')).json();if(!j.ok)return;srvMeta=j.meta||{};let ch=false;
+async function metaPull(){try{const j=await (await fetch('/api/meta')).json();if(!j.ok)return;srvMeta=j.meta||{};let ch=false;for(const sd in srvMeta){const m=srvMeta[sd];if(m.ch)m.ch=cleanName(m.ch)}/*überall ohne @, wie auf den Karten*/
  for(const sd in srvMeta){if(!metaMap[sd]){metaMap[sd]=srvMeta[sd];ch=true}else{const o=metaMap[sd],n=srvMeta[sd];for(const k in n){if(!o[k]&&n[k]){o[k]=n[k];ch=true}}}}
  if(ch){try{localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}libSig='';showStreams()}}catch(e){}}
 /* Verglichen und geschickt werden nur die Felder, die der Server speichert (der Browser hat zusätzlich z. B. "am"; sonst gälte jeder Eintrag bei jedem Laden als geändert) */
@@ -311,7 +311,7 @@ async function fillClaims(list){if(GUEST)return;const need=[],by={};
    try{localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}libSig='';showStreams()}catch(e){}}}
 async function loadStreams(){try{const l=await (await fetch('/api/streams')).json();if(!Array.isArray(l))return;showStreams(l);fillClaims(l);
  if(srvMeta===null)await metaPull();metaPush(l.map(x=>x.sd))}catch(e){}}
-$('set_vis').onchange=async()=>{const r=await fetch('/api/visible/'+(cur.visible?0:1),{method:'POST'});show(await r.json());$('msg').textContent='Wirkt nach Neustart des Nodes.'};
+$('set_vis').onchange=async()=>{const r=await fetch('/api/visible/'+(cur.visible?0:1),{method:'POST'});show(await r.json());$('msg').textContent='Gespeichert, gilt sofort.'};
 
 
 

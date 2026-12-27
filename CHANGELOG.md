@@ -1,5 +1,19 @@
 # Changes
 
+## 0.8.0
+
+- Share what you watch: the node asks once, at the first start. With a Yes, watched videos stay until the space is needed, and other LBRY Oxide nodes download them straight from you, even with a closed port. Phones share on Wi-Fi only, at most 2 GB a day. Without a Yes nothing changes: what you only watched is deleted afterwards and never offered. Your IP address is public next to what you share
+- Much faster: lists, channels, years and search need far fewer round trips to the wallet server, the home page is there at once with its last picture, nothing jumps while pages open, and going back is instant. The phone app starts with its last list, too
+- Preview pictures no longer stay empty when many are needed at once
+- Deleting a video while it is still downloading now stops the download
+- Your visibility in the network and viewer mode apply at once, without a restart
+- The daily limit for sharing keeps counting after a restart
+- Guests with English as their language now see the interface in English
+- Seeders work without an open port and without a bridge: other LBRY Oxide nodes download straight from them, even if both routers are closed. The seeder lists its complete videos in the LBRY network with its IP address, like every LBRY seeder. If you were a seeder before, the node asks you once. Several devices behind the same router work side by side
+- Every download also looks for such seeders. Relay servers only help to connect, no video data passes through them. If no direct path can be made, as in some mobile networks without IPv6, the node downloads elsewhere
+- Network → Iroh → Ways: two switches, "Fetch directly" and "Share directly", replace the three test switches
+- A node whose second address gets no answers, for example in a mobile network after many requests, no longer loses its contacts for two hours
+
 ## 0.7.9
 
 - Mac app: node, trading and studio for macOS 13 or later, one file for Apple and Intel processors. macOS stops the first start because the app is not registered with Apple, the handbook shows how to allow it

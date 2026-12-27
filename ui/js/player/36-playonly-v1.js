@@ -1,52 +1,24 @@
 /*PLAYONLY-V1*/
-/* Abspielen loescht danach: ein Video, das vor dem Abspielen nicht auf dem Node lag, wird nach dem Ansehen geloescht.
-   "Laden" (Karte) oder "Behalten" (Player) hebt das auf. Was schon da war, wird nie geloescht. */
+/* Abspielen loescht danach: Was nur angesehen wurde, geht wieder, sobald es zu Ende ist oder der Player zugeht. Der Node weiss, was das ist
+   (seen.rs): Was schon da war, geladen, behalten oder gesichert wurde, fasst er dabei nicht an. Gibt der Nutzer weiter, was er schaut, bleibt es. */
 (function(){
 const P=document.getElementById('player');if(!P)return;
-const H=document.documentElement,K='tmpplay',ok=h=>/^[0-9a-f]{96}$/i.test(h||'');
-const T=x=>window.tr?window.tr(x):x;
-let cur='',inLoad=false,busy={};
-function rd(){try{return JSON.parse(localStorage.getItem(K)||'{}')||{}}catch(e){return{}}}
-function wr(o){try{localStorage.setItem(K,JSON.stringify(o))}catch(e){}}
-function mark(h){const o=rd();o[h]=Date.now();wr(o)}
-function unmark(h){const o=rd();if(o[h]){delete o[h];wr(o)}}
-function marked(h){return !!rd()[h]}
-window.tmpPlay=marked;window.tmpKeep=h=>{unmark(h);btn()};
-function btn(){const b=document.getElementById('pkeep');if(b)b.style.display=(cur&&marked(cur))?'':'none'}
-async function purge(h,beacon){
- if(!ok(h)||busy[h])return;
- if(beacon&&navigator.sendBeacon){navigator.sendBeacon('/api/streams/del/'+h);return}
- busy[h]=1;
- try{for(let i=0;i<20;i++){
-  if(!marked(h))return;
-  try{if((await (await fetch('/api/streams/del/'+h,{method:'POST',keepalive:true})).json()).pinned){unmark(h);return}}catch(e){}/*langfristig gesichert: bleibt*/
-  await new Promise(r=>setTimeout(r,i?20000:4000));
-  if(!marked(h))return;
-  let l=[];try{const j=await (await fetch('/api/streams')).json();l=Array.isArray(j)?j:(j.streams||[])}catch(e){}
-  const m=l.find(z=>(z.sd||z.sd_hash)===h);
-  if(!m||!(m.have>0||m.complete)){unmark(h);try{if(window.loadStreams)loadStreams()}catch(e){}return}
- }}finally{delete busy[h]}
-}
-function flush(beacon){if(cur&&marked(cur)){const h=cur;cur='';btn();purge(h,beacon)}else{cur='';btn()}}
+const H=document.documentElement,ok=h=>/^[0-9a-f]{96}$/i.test(h||''),T=x=>window.tr?window.tr(x):x,now=new Set();/*in dieser Sitzung zum Ansehen geladen*/
+let cur='';
+function seen(h){if(now.has(h))return true;try{const x=(allStreams||[]).find(z=>z.sd===h);return !!(x&&x.seen)}catch(e){return false}}
+function btn(){const b=document.getElementById('pkeep');if(b)b.style.display=cur&&seen(cur)?'':'none'}
+window.tmpPlay=seen;window.tmpMark=h=>{now.add(h);btn()};
+window.tmpKeep=h=>{now.delete(h);try{(allStreams||[]).forEach(z=>{if(z.sd===h)delete z.seen})}catch(e){}btn()};
+function done(h,beacon){if(!ok(h)||typeof GUEST!=='undefined'&&GUEST)return;const u='/api/streams/del/'+h+'?seen=1';
+ if(beacon&&navigator.sendBeacon){navigator.sendBeacon(u);return}
+ fetch(u,{method:'POST',keepalive:true}).then(r=>r.json()).then(j=>{if(!j.kept)now.delete(h);if(window.loadStreams)loadStreams()}).catch(()=>{})}
+function flush(beacon){const h=cur;cur='';btn();if(h&&seen(h))done(h,beacon)}
 const op=window.play;
-if(typeof op==='function')window.play=function(sd){
- if(cur&&cur!==sd&&marked(cur)){const h=cur;purge(h)}
- cur=sd||'';
- if(ok(sd)&&!H.classList.contains('rl-vo')){
-  let have=null,kn=false;try{kn=!!(allStreams&&allStreams.length)}catch(e){}try{have=(typeof allStreams!=='undefined'&&allStreams||[]).find(z=>z.sd===sd)}catch(e){}
-  if(have&&(have.have>0||have.complete)){unmark(sd)}else if(kn&&!marked(sd)){mark(sd)}/*Liste noch nicht geladen: lieber behalten*/
- }
- const r=op.apply(this,arguments);btn();return r};
-const os=window.start;
-if(typeof os==='function')window.start=function(h){if(inLoad)unmark(h);const r=os.apply(this,arguments);btn();return r};
-const oa=window.askLoad;
-if(typeof oa==='function')window.askLoad=function(t,s,fn,sub){return oa.call(this,t,s,function(){inLoad=true;try{return fn&&fn()}finally{inLoad=false}},sub)};
+if(typeof op==='function')window.play=function(sd){if(cur&&cur!==sd)flush(false);cur=sd||'';const r=op.apply(this,arguments);btn();return r};
 const kb=document.getElementById('pkeep');
-if(kb)kb.onclick=function(){if(cur){unmark(cur);btn();try{rToast('<span class="x">'+T('Bleibt auf deinem Node')+'</span>')}catch(e){}}};
+if(kb)kb.onclick=function(){if(!cur)return;tmpKeep(cur);fetch('/api/get/'+cur,{method:'POST'}).catch(()=>{});try{rToast('<span class="x">'+T('Bleibt auf deinem Node')+'</span>')}catch(e){}};
 P.addEventListener('ended',()=>setTimeout(()=>flush(false),400));
 const pc=document.getElementById('playclose');if(pc)pc.addEventListener('click',()=>setTimeout(()=>flush(false),500));
 window.addEventListener('pagehide',()=>flush(true));
-P.addEventListener('timeupdate',()=>{if(cur&&marked(cur)&&(!P._tp||Date.now()-P._tp>60000)){P._tp=Date.now();mark(cur)}});
-function sweep(){const o=rd(),n=Date.now();Object.keys(o).forEach(h=>{if(h!==cur&&n-o[h]>30*60000)purge(h)})}
-setTimeout(sweep,4000);setInterval(sweep,60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&P.paused&&P.ended)flush(true)});
 })();

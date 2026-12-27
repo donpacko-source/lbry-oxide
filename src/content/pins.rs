@@ -243,7 +243,7 @@ fn pause(tries: u32) -> u64 {
 fn free(hand: bool) -> u64 {
     let lim = crate::config::NodeConfig::limit_gb() << 30;
     let keep = if hand { lim / 100 } else { (lim / 20).min(20 << 30) };
-    (lim - keep).saturating_sub(crate::network::Network::used_bytes())
+    (lim - keep).saturating_sub(crate::seen::used_by_others())
 }
 
 /// Passt das noch? Was jemand von Hand sichert, darf wie jeder andere Download Platz schaffen lassen, wenn das eingeschaltet ist.

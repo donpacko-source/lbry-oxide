@@ -17,7 +17,7 @@ function watch(x,forced){
  playInfo={sd:x.sd_hash,title:title,claim_id:x.claim_id,size:x.size,name:x.name,thumb:x.thumbnail||'',desc:x.description,chan:{id:x.channel_id||x._chanId||'',name:chanOfUrl(x.url)||cleanName(x._chan)||''}};
   if(!GUEST&&!forced&&lsGet('askwatch','0')==='1'){const have0=(allStreams||[]).find(s=>s.sd===x.sd_hash);if(!(have0&&have0.complete)){askLoadWatch(title,x.size,()=>watch(x,true));return}}
  const have=(allStreams||[]).find(s=>s.sd===x.sd_hash);const done=!!(have&&have.complete);
- if(!done)start(x.sd_hash);
+ if(!done)start(x.sd_hash,1);
  play(x.sd_hash,title,x.claim_id,x.size,!done);
  nextLoad(x);
  if(!done)rToast('<span class="x">Startet gleich:</span> '+esc(title)+' wird geladen und läuft, sobald die ersten Teile da sind.');

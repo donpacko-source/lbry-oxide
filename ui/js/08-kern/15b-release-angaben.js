@@ -49,7 +49,7 @@ async function relSources(cid,project){return(await relChan(cid)).filter(z=>/^so
 /* Zählt dieser Eintrag als Projekt? READMEs allein nicht */
 const relShow=z=>!z.r.type||/^source$/i.test(z.r.type);
 /* Text einer Datei holen, der Node lädt ihn vorher */
-async function relText(x){if((x.size||0)>8388608)throw new Error('big');await pcPrep(x);try{await fetch('/api/get/'+x.sd_hash,{method:'POST'})}catch(e){}const ac=new AbortController(),t=setTimeout(()=>ac.abort(),120000);try{const r=await fetch('/file/'+x.sd_hash+'?live=1'+(x.size>0?'&size='+Math.round(x.size):''),{signal:ac.signal});if(!r.ok)throw new Error('laden');return await r.text()}finally{clearTimeout(t)}}
+async function relText(x){if((x.size||0)>8388608)throw new Error('big');await pcPrep(x);try{await fetch('/api/get/'+x.sd_hash+'?watch=1',{method:'POST'})}catch(e){}const ac=new AbortController(),t=setTimeout(()=>ac.abort(),120000);try{const r=await fetch('/file/'+x.sd_hash+'?live=1'+(x.size>0?'&size='+Math.round(x.size):''),{signal:ac.signal});if(!r.ok)throw new Error('laden');return await r.text()}finally{clearTimeout(t)}}
 /* Neuere Version zu einer geladenen Datei: gleiches Projekt, gleicher Kanal, gleiches System. null = keine */
 async function relNewer(cid,claim){try{const all=await relChan(cid,1800000),me=all.find(z=>z.x.claim_id===claim);if(!me||me.r.type)return null;
   const l=all.filter(z=>!z.r.type&&!relDead(z.r)&&relKey(z.r.project)===relKey(me.r.project)&&z.r.os===me.r.os&&z.r.cpu===me.r.cpu&&relCmp(z.r.version,me.r.version)>0&&(/-/.test(me.r.version)||!/-/.test(z.r.version))).sort((a,b)=>relCmp(b.r.version,a.r.version));

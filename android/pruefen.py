@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 PKG = "org.lbryoxide.app"
 PORT = "5780"
 # Der Prüflauf ist auf drei Rechner verteilt (siehe android.yml). NUR: von Hand gewählte Teile, dann nur auf einem
-TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("bereiche", "studio", "kdf", "laden", "sichern"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
+TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("tempo", "bereiche", "studio", "kdf", "laden", "sichern"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
 NUR = os.environ.get("NUR", "").strip()
 MEINE = tuple(NUR.split()) if NUR else TEILE.get(os.environ.get("TEIL", ""), sum(TEILE.values(), ()))
 
@@ -1709,6 +1709,10 @@ def wallet():
     crash()
 
 
+def frage():
+    return [z["value"] for z in api("/api/settings").get("settings", []) if z["key"] == "share_watched"]
+
+
 def system():
     """Node, Speicher, Datenverkehr, Blobs, Netzwerk, Mitmachen und Einstellungen."""
     area("node", 9)
@@ -1780,6 +1784,10 @@ def system():
     adb("shell", "input", "keyevent", "4")
     area("mitmachen", 6)
     shot("x1_mitmachen")
+    if press("I share what I watch", 2, up=False):  # gleich wieder aus: Der Prüflauf soll im echten Netz nichts anbieten
+        print("  WEITERGEBEN an", frage())
+        press("I share what I watch", 3, up=False)
+        print("  WEITERGEBEN aus", frage())
     if press("Watch only", 5):
         shot("x2_zuschauer")
         print("  ZUSCHAUER", [z for z in api("/api/settings").get("settings", []) if z["key"] == "viewer_mode"])
@@ -1999,6 +2007,46 @@ def medien():
     crash()
 
 
+def tempo():
+    """Zweiter Start: Die Liste vom letzten Mal steht gleich da. Ein Kanal, der eben offen war, ist beim zweiten Mal sofort da."""
+    def folge(name, *los, n=7):
+        t0, b = time.time(), []
+        adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity", *los)
+        for _ in range(n):
+            t = time.time() - t0
+            b.append((t, adb("exec-out", "screencap", "-p", raw=True)))
+            time.sleep(.15)
+        ims = [Image.open(io.BytesIO(x)).convert("RGB") for _, x in b if x]
+        ims = [im.resize((im.width // 4, im.height // 4), Image.LANCZOS) for im in ims]
+        z = Image.new("RGB", (sum(im.width + 6 for im in ims), ims[0].height))
+        for i, im in enumerate(ims):
+            z.paste(im, (i * (im.width + 6), 0))
+        print("FOLGE", name, "Sekunden nach dem Antippen:", ["%.1f" % t for t, _ in b])
+        show(name, z)
+
+    area("abos", 12)
+    adb("shell", "am", "force-stop", PKG)
+    time.sleep(3)
+    folge("t1_neustart", n=9)
+    time.sleep(25)
+    r = next((x for x in api("/api/resolve?u=" + urllib.parse.quote("lbry://@RT")).get("items", []) if x.get("kind") == "channel"), None)
+    if r:
+        auf = ("--es", "bell", "video", "--es", "chan", r["claim_id"], "--es", "title", "RT")
+        folge("t2_kanal", *auf)
+        time.sleep(12)
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(3)
+        folge("t3_kanal_noch_einmal", *auf)
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1)
+    for w in ("/api/discover?order=trend&days=30&lang=&tags=&kind=video&offset=%d", "/api/resolve?u=lbry%%3A%%2F%%2F%%40Bitcoin&x=%d"):
+        for i in (0, 0, 12, 24):
+            t = time.time()
+            j = api(w % i)
+            print("SUCHSERVER %5.2f s" % (time.time() - t), len(j.get("items", [])), "Einträge", w.split("?")[0], i, j.get("error", ""))
+    crash()
+
+
 def abos():
     """Ein Kanal wird abonniert, dann Abos, Menü, Listen und das Fenster „Tip“."""
     c = api("/api/discover?order=trend&days=30&lang=&tags=&kind=video&offset=0").get("items", [])
@@ -2204,6 +2252,11 @@ for w in ("/api/status", "/api/wallet/state", "/"):
     except Exception as e:
         print("OHNE SCHLÜSSEL", w, e)
 print("MIT SCHLÜSSEL", str(api("/api/status"))[:160], flush=True)
+# Die eine Frage beim ersten Start. Hier heißt die Antwort Nein: Der Prüflauf soll im echten Netz nichts anbieten
+print("FRAGE steht da:", bool(find("Share what you watch, too\\?")), frage())
+press("No, just watch", 4)
+shot("b2_frage_weg")
+print("  nach Nein weg:", not find("Share what you watch, too\\?"), frage(), flush=True)
 if NUR:
     # Kurzer Lauf, solange an einem Teil gebaut wird
     adb("root")

@@ -21,7 +21,6 @@ pub struct Caps {
 /// Ergebnis der Selbstprüfung für die Entscheidung.
 pub struct Probe {
     pub checked: bool,
-    pub bridges: usize,
     /// None = nicht messbar
     pub reach: Option<bool>,
 }
@@ -32,13 +31,8 @@ pub fn decide(iroh: bool, android: bool, facts: Option<(bool, String, String)>, 
     // Die Probe zählt mehr als das, was Router oder Netzkarte melden: Auch ein Server mit öffentlicher Adresse kann hinter einer Firewall stehen.
     let public = pr.reach.unwrap_or(local_public || v4 == "ok");
     let checking = pr.reach.is_none() && !public && (!pr.checked || facts.is_none() || v4 == "suche");
-    let seed_why = if !iroh {
-        "no_iroh"
-    } else if pr.checked && pr.bridges == 0 && !public {
-        "no_bridge" // wer von außen erreichbar ist, braucht keine
-    } else {
-        ""
-    };
+    // Ein Seeder braucht weder einen offenen Port noch eine Brücke: Andere LBRY Oxide laden auch so bei ihm (mesh.rs)
+    let seed_why = if iroh { "" } else { "no_iroh" };
     let serve_why = if !iroh {
         "no_iroh"
     } else if public {
@@ -61,7 +55,7 @@ pub fn decide(iroh: bool, android: bool, facts: Option<(bool, String, String)>, 
 pub fn json() -> String {
     let ck = crate::selfcheck::get();
     let known = crate::way::reach();
-    let pr = Probe { checked: ck.at.is_some() && ck.dht, bridges: ck.bridges, reach: known };
+    let pr = Probe { checked: ck.at.is_some() && ck.dht, reach: known };
     let c = decide(true, crate::limits::is_android(), crate::portmap::facts(), &pr);
     let age = ck.at.map(|t| t.elapsed().as_secs() as i64).unwrap_or(-1);
     let reach = match known {
@@ -82,69 +76,69 @@ mod tests {
     fn f(lp: bool, v4: &str, kind: &str) -> Option<(bool, String, String)> {
         Some((lp, v4.to_string(), kind.to_string()))
     }
-    fn p(checked: bool, bridges: usize, reach: Option<bool>) -> Probe {
-        Probe { checked, bridges, reach }
+    fn p(checked: bool, reach: Option<bool>) -> Probe {
+        Probe { checked, reach }
     }
 
     #[test]
     fn oeffentlicher_server_darf_bruecke() {
-        let c = decide(true, false, f(true, "aus", ""), &p(true, 1, None));
+        let c = decide(true, false, f(true, "aus", ""), &p(true, None));
         assert!(c.public && c.serve_why.is_empty() && c.seed_why.is_empty());
     }
 
     #[test]
     fn handy_im_mobilfunk_keine_bruecke() {
-        let c = decide(true, true, f(false, "kein_router", ""), &p(true, 1, Some(false)));
+        let c = decide(true, true, f(false, "kein_router", ""), &p(true, Some(false)));
         assert_eq!(c.serve_why, "android");
         assert!(c.seed_why.is_empty());
     }
 
     #[test]
     fn cgnat_und_router_gruende() {
-        assert_eq!(decide(true, false, f(false, "abgelehnt", "cgnat"), &p(true, 1, None)).serve_why, "shared_address");
-        assert_eq!(decide(true, false, f(false, "unwirksam", "privat"), &p(true, 1, Some(false))).serve_why, "router_blocks");
-        assert_eq!(decide(true, false, f(false, "abgelehnt", ""), &p(true, 1, Some(false))).serve_why, "unreachable");
+        assert_eq!(decide(true, false, f(false, "abgelehnt", "cgnat"), &p(true, None)).serve_why, "shared_address");
+        assert_eq!(decide(true, false, f(false, "unwirksam", "privat"), &p(true, Some(false))).serve_why, "router_blocks");
+        assert_eq!(decide(true, false, f(false, "abgelehnt", ""), &p(true, Some(false))).serve_why, "unreachable");
     }
 
     #[test]
     fn nicht_messbar_ist_ungeprueft_nicht_gesperrt() {
         // Handfreigabe am Router, keine Brücke konnte zurückrufen: die Sackgasse soll es nicht geben.
-        assert_eq!(decide(true, false, f(false, "unwirksam", "privat"), &p(true, 0, None)).serve_why, "unverified");
-        assert_eq!(decide(true, false, f(false, "kein_router", ""), &p(true, 2, None)).serve_why, "unverified");
+        assert_eq!(decide(true, false, f(false, "unwirksam", "privat"), &p(true, None)).serve_why, "unverified");
+        assert_eq!(decide(true, false, f(false, "kein_router", ""), &p(true, None)).serve_why, "unverified");
     }
 
     #[test]
     fn die_probe_zaehlt_mehr_als_die_adresse() {
-        let c = decide(true, false, f(true, "aus", "oeffentlich"), &p(true, 1, Some(false)));
+        let c = decide(true, false, f(true, "aus", "oeffentlich"), &p(true, Some(false)));
         assert!(!c.public);
         assert_eq!(c.serve_why, "unreachable");
-        assert!(decide(true, false, f(false, "abgelehnt", ""), &p(true, 1, Some(true))).public);
+        assert!(decide(true, false, f(false, "abgelehnt", ""), &p(true, Some(true))).public);
     }
 
     #[test]
     fn pruefung_laeuft_noch() {
-        assert_eq!(decide(true, false, None, &p(false, 0, None)).serve_why, "checking");
-        assert_eq!(decide(true, false, f(false, "suche", ""), &p(true, 1, None)).serve_why, "checking");
-        assert_eq!(decide(true, false, f(false, "kein_router", ""), &p(false, 0, None)).serve_why, "checking");
+        assert_eq!(decide(true, false, None, &p(false, None)).serve_why, "checking");
+        assert_eq!(decide(true, false, f(false, "suche", ""), &p(true, None)).serve_why, "checking");
+        assert_eq!(decide(true, false, f(false, "kein_router", ""), &p(false, None)).serve_why, "checking");
     }
 
     #[test]
     fn rueckruf_probe_zaehlt_laufende_bruecke_nicht() {
-        assert!(decide(true, false, f(false, "kein_router", ""), &p(true, 1, Some(true))).serve_why.is_empty());
-        assert_eq!(decide(true, false, f(false, "kein_router", ""), &p(true, 1, None)).serve_why, "unverified");
+        assert!(decide(true, false, f(false, "kein_router", ""), &p(true, Some(true))).serve_why.is_empty());
+        assert_eq!(decide(true, false, f(false, "kein_router", ""), &p(true, None)).serve_why, "unverified");
     }
 
     #[test]
-    fn seeder_ohne_offenen_port_braucht_eine_bruecke() {
-        assert_eq!(decide(true, false, f(false, "abgelehnt", ""), &p(true, 0, None)).seed_why, "no_bridge");
-        assert_eq!(decide(true, false, f(false, "abgelehnt", ""), &p(false, 0, None)).seed_why, "");
-        assert_eq!(decide(true, false, f(false, "ok", ""), &p(true, 0, None)).seed_why, "", "erreichbar: braucht keine Brücke");
-        assert!(decide(true, false, f(false, "ok", ""), &p(true, 2, None)).seed_why.is_empty());
+    fn seeder_geht_ohne_offenen_port_und_ohne_bruecke() {
+        for reach in [None, Some(false), Some(true)] {
+            assert_eq!(decide(true, false, f(false, "abgelehnt", ""), &p(true, reach)).seed_why, "");
+        }
+        assert_eq!(decide(false, false, None, &p(true, None)).seed_why, "no_iroh");
     }
 
     #[test]
     fn ohne_iroh_weder_seeder_noch_bruecke() {
-        let c = decide(false, false, f(true, "ok", "oeffentlich"), &p(true, 1, None));
+        let c = decide(false, false, f(true, "ok", "oeffentlich"), &p(true, None));
         assert_eq!((c.seed_why, c.serve_why), ("no_iroh", "no_iroh"));
     }
 }

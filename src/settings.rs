@@ -60,9 +60,11 @@ pub const SPECS: &[Spec] = &[
     Spec { key: "seed_scope", default: "angeboten" },
     Spec { key: "seed_way", default: "" },
     Spec { key: "offer_seed", default: "" },
-    Spec { key: "offer_direct_ok", default: "0" },
-    Spec { key: "direct_client", default: "0" },
-    Spec { key: "direct_first", default: "0" },
+    // Direkt von Haus zu Haus (mesh.rs): selbst abgeben (leer = noch nicht gefragt) und bei solchen Seedern laden
+    Spec { key: "seed_direct", default: "" },
+    Spec { key: "load_direct", default: "1" },
+    // Was jemand schaut, auch weitergeben (seen.rs)? Leer = noch nicht gefragt
+    Spec { key: "share_watched", default: "" },
     Spec { key: "offer_dir", default: "" },
     Spec { key: "offer_onramp", default: "" },
     Spec { key: "onramp_mb_day", default: "20480" },
@@ -220,7 +222,7 @@ pub fn validate(key: &str, val: &str) -> Result<String, String> {
             crate::bridge_iroh::split_pinned(v)?;
             Ok(v.trim().to_ascii_lowercase())
         }
-        "offer_seed" | "offer_direct_ok" | "offer_dir" | "offer_onramp" | "direct_client" | "direct_first" => match v {
+        "offer_seed" | "offer_dir" | "offer_onramp" | "seed_direct" | "load_direct" | "share_watched" => match v {
             "0" | "1" => Ok(v.to_string()),
             _ => Err("Angebot: 0 (aus) oder 1 (an)".into()),
         },
@@ -545,12 +547,18 @@ pub fn set_many_at(file: &str, pairs: &[(String, String)]) -> Result<(), String>
         checked.push((k.clone(), validate(k, v)?));
     }
     let mut m = std::fs::read_to_string(file).map(|t| parse(&t)).unwrap_or_default();
+    let seeder = |m: &BTreeMap<String, String>| m.get("offer_seed").is_some_and(|v| v == "1");
+    let was = seeder(&m);
     for (k, v) in checked {
         if v.is_empty() {
             m.remove(&k);
         } else {
             m.insert(k, v);
         }
+    }
+    // Wer die Rolle Seeder jetzt wählt, gibt auch direkt ab, das steht dabei. Wer sie schon hatte, wird vorher gefragt.
+    if !was && seeder(&m) {
+        m.entry("seed_direct".into()).or_insert_with(|| "1".into());
     }
     let tmp = format!("{file}.tmp");
     std::fs::write(&tmp, to_text(&m)).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))?;
@@ -570,6 +578,27 @@ pub fn json() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wer_seeder_wird_gibt_auch_direkt_ab() {
+        let f = std::env::temp_dir().join(format!("lbry-seed-{}.tsv", std::process::id()));
+        let f = f.to_str().unwrap();
+        let set = |k: &str, v: &str| set_many_at(f, &[(k.into(), v.into())]).unwrap();
+        let get = |k: &str| parse(&std::fs::read_to_string(f).unwrap()).get(k).cloned();
+        set("offer_seed", "1");
+        assert_eq!(get("seed_direct").as_deref(), Some("1"));
+        // Ausgeschaltet bleibt ausgeschaltet, auch wenn die Rolle wechselt
+        set("seed_direct", "0");
+        set("offer_seed", "0");
+        set("offer_seed", "1");
+        assert_eq!(get("seed_direct").as_deref(), Some("0"));
+        // Wer schon Seeder war, bekommt es nicht untergeschoben
+        std::fs::write(f, "offer_seed\t1\n").unwrap();
+        set("offer_seed", "1");
+        set("portmap", "1");
+        assert_eq!(get("seed_direct"), None);
+        std::fs::remove_file(f).unwrap();
+    }
 
     #[test]
     fn werte_pruefen() {

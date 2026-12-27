@@ -92,6 +92,12 @@ async function ownSize(id,st,info,alive){
    row.textContent=pre+chSzFmt(by)+' '+T0('aller Inhalte')+(sv.cnt?' · '+nf(sv.cnt)+' '+T0(chLabel(id)):'')+(sv.local?' · '+chSzFmt(sv.local)+' '+T0('auf deinem Node'):'')+(sv.counting?' · '+T0('aktualisiere …'):'');
    if(sv.upd&&!sv.counting)return}
   await new Promise(r=>setTimeout(r,k<3?2500:6000))}}
+/*Nur neu zeichnen, wenn sich etwas geändert hat oder der Stand älter als drei Minuten ist. Sonst baute sich die Seite bei jedem Öffnen zweimal auf*/
+let mySig='',myAt=0;
+function mychSoft(){const s=JSON.stringify([(chans||[]).map(c=>[c.claim_id,c.name,c.bid]),mySel,LANG]);
+ if(!GUEST&&tabNow!=='kanal'&&!$('mych').childElementCount){clearTimeout(mychSoft.t);mychSoft.t=setTimeout(()=>{if(!$('mych').childElementCount)mychSoft.now()},4000);return}
+ if(s===mySig&&$('mych').childElementCount&&Date.now()-myAt<180000)return;mychSoft.now()}
+mychSoft.now=()=>{mySig=JSON.stringify([(chans||[]).map(c=>[c.claim_id,c.name,c.bid]),mySel,LANG]);myAt=Date.now();mychPaint()};
 async function mychPaint(){
  const box=$('mych');if(!box)return;const tok=++myTok;box.textContent='';
  if(CHM&&!GUEST&&(!chans||!chans.length)){CHM.classList.add('card');const h=CHM.querySelector('h2');if(h)h.hidden=false;CHM.hidden=false;box.appendChild(CHM)}

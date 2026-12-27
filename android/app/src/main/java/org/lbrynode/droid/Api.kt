@@ -126,11 +126,17 @@ data class Item(
         .put("url", url).put("sd_hash", sd).put("size", size).put("media_type", media).put("duration", duration)
         .put("release_time", release).put("thumbnail", thumb).put("channel_id", channelId)
 
+    /** Alles, was eine Karte zeigt, für die Liste vom letzten Mal. */
+    fun card(): JSONObject = json().put("amount", amount).put("effective_amount", amount + support).put("file_name", file).put("local", local).also {
+        if (fee) it.put("fee", JSONObject())
+    }
+
     companion object {
         fun of(j: JSONObject, chan: String = "", chanId: String = ""): Item {
             val url = j.optString("url")
             val bare = url.removePrefix("lbry://")
             val fromUrl = if (bare.indexOf('/') > 0) clean(bare.substringBefore('/')) else ""
+            if (j.has("channel_thumb")) Chans.learn(j.optString("channel_id"), j.optString("channel_thumb"))
             return Item(
                 claim = j.optString("claim_id"),
                 name = j.optString("name"),

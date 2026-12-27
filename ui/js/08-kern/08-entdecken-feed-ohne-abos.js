@@ -11,17 +11,18 @@ function discLangCode(){let c=disc.lp;if(c==='auto'){try{c=String((navigator.lan
 async function discLoad(more){
  if(disc.busy)return;
  const g=$('discgrid'),msg=$('discmsg');
- if(!more){disc.offset=0;disc.items=[];disc.seen=new Set();disc.phase=1;g.textContent='';
+ if(!more){disc.offset=0;disc.items=[];disc.seen=new Set();disc.phase=1;
   const sn=disc.kind==='video'?snapGet(discSnapKey()):null;
-  if(sn&&sn.length){try{sn.slice(0,12).forEach(x=>g.appendChild(vTile(x)));g.classList.add('stale')}catch(e){g.textContent='';skel(g,3)}}else skel(g,3)}
+  if(sn&&sn.length){try{vCards(g,sn.slice(0,12));g.classList.add('stale')}catch(e){g.textContent='';skel(g,3)}}else{g.textContent='';skel(g,3)}}
  disc.busy=true;msg.textContent='';$('discmore').disabled=true;let add=0;if(!more)disc._auto=0;
  let qo=disc.order,qd=disc.days,qoff=disc.offset;
  if(disc.order==='mix'){if(!more||!disc.mix){const P=[['top',7],['top',30],['top',90],['top',365],['trend',0]];const pk=P[Math.floor(Math.random()*P.length)];disc.mix={o:pk[0],d:pk[1],base:Math.floor(Math.random()*(pk[0]==='trend'?15:40))*12};disc._mr=0}qo=disc.mix.o;qd=disc.mix.d;qoff=disc.mix.base+disc.offset}
  const q='/api/discover?order='+qo+'&days='+qd+'&lang='+(disc.kind==='video'&&disc.phase!==2?discLangCode():'')+'&tags='+encodeURIComponent(disc.kind==='video'?topicQ(disc.tags||'',disc.phase!==2?discLangCode():''):(disc.ptags||''))+'&kind='+encodeURIComponent(disc.kind||'video')+'&offset='+qoff;
  try{const j=await (await fetch(q)).json();
-  if(!more&&j.ok){g.textContent='';g.classList.remove('stale')}else g.querySelectorAll('.skel').forEach(x=>x.remove());
+  g.classList.remove('stale');g.querySelectorAll('.skel').forEach(x=>x.remove());
   if(!j.ok){msg.textContent=j.error||'Fehler';disc.more=false}
-  else{add=0;(j.items||[]).forEach(x=>{if(x.kind==='channel'||!x.claim_id||disc.seen.has(x.claim_id)||isHidden(x)||!lenOk(x))return;if(disc.kind==='video'&&disc.hideSeen&&(x.local||seenState(x.sd_hash)==='done'))return;disc.seen.add(x.claim_id);disc.items.push(x);g.appendChild(disc.kind==='video'?vTile(x):pcTile(x));add++});
+  else{add=0;(j.items||[]).forEach(x=>{if(x.kind==='channel'||!x.claim_id||disc.seen.has(x.claim_id)||isHidden(x)||!lenOk(x))return;if(disc.kind==='video'&&disc.hideSeen&&(x.local||seenState(x.sd_hash)==='done'))return;disc.seen.add(x.claim_id);disc.items.push(x);add++});
+   vCards(g,disc.items,disc.kind==='video'?vTile:pcTile);
    if(!more&&disc.kind==='video'&&disc.items.length>=6&&disc.phase===1)snapPut(discSnapKey(),disc.items);
    disc.offset+=12;disc.more=(j.items||[]).length>=1;
    if(!disc.items.length)msg.textContent=disc.kind==='video'?'Nichts gefunden. Probiere andere Themen oder schalte „nur Deutsch“ aus.':'Hier gibt es noch nichts. Tipp: Veröffentliche selbst etwas mit passender Kategorie, oder suche nach einem anderen Tag.'}

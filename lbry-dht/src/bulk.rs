@@ -196,6 +196,16 @@ impl Node {
         Some(NetMap { nodes: nodes.into_values().collect(), dead, built: Instant::now() })
     }
 
+    /// Karte aus der Liste, die für die direkte Suche ohnehin da ist, ohne Rundfrage. `None`, solange sie dafür nicht reicht.
+    /// Wer inzwischen weg ist, fällt beim Eintragen auf, dann rückt der nächste nach.
+    pub fn net_map_listed(&self) -> Option<NetMap> {
+        if !self.listed() {
+            return None;
+        }
+        let nodes = self.directory().into_iter().map(|c| BNode { c, token: None, fails: 0 }).collect();
+        Some(NetMap { nodes, dead: HashMap::new(), built: Instant::now() })
+    }
+
     /// Gegenprobe: Welcher Anteil der auf gewöhnlichem Weg gefundenen nächsten Nodes steht auch in unserer Rechnung vorn?
     pub fn net_map_check(&self, map: &NetMap, key: NodeId) -> Option<f64> {
         let k = self.inner.cfg.bucket_size;
@@ -210,7 +220,17 @@ impl Node {
     /// Trägt `keys` der Reihe nach ein. Nach `round` kommen keine neuen dazu, angefangene werden beendet
     /// (höchstens noch 40 s). Zurück kommen nur die bearbeiteten.
     pub fn announce_bulk(&self, map: &mut NetMap, keys: &[NodeId], round: Duration) -> Vec<Bulked> {
+        self.announce_bulk_as(map, keys, round, self.inner.cfg.node_id, self.inner.cfg.peer_port)
+    }
+
+    /// Wie `announce_bulk`, aber unter einer anderen Kennung und mit einem anderen Port im Eintrag. Die Kennung geht unverändert
+    /// an jeden, der den Schlüssel sucht, sie kann deshalb auch etwas anderes tragen als eine Node-ID. Braucht eigene Adressen
+    /// (`extra_sockets`): Über den eigenen Port ginge der Eintrag unter unserer Node-ID hinaus.
+    pub fn announce_bulk_as(&self, map: &mut NetMap, keys: &[NodeId], round: Duration, id: NodeId, port: u16) -> Vec<Bulked> {
         let inner = &self.inner;
+        if id != inner.cfg.node_id && !inner.cfg.extra_sockets {
+            return Vec::new();
+        }
         let (k, wait) = (inner.cfg.bucket_size, inner.slow_timeout());
         let (tx, rx) = mpsc::channel::<Message>();
         let mut lanes: Vec<Lane> = (0..map.nodes.len()).map(|_| Lane::default()).collect();
@@ -257,7 +277,10 @@ impl Node {
                 break;
             }
             let now = Instant::now();
-            let by = inner.sender();
+            let by = inner.sender_of(id);
+            if by.is_none() && id != inner.cfg.node_id {
+                break; // keine Adresse mehr frei, und unter der eigenen Kennung wäre der Eintrag falsch
+            }
             for (i, l) in lanes.iter_mut().enumerate() {
                 if l.q.is_empty() || l.fly >= IN_FLIGHT || l.at.map(|t| now < t).unwrap_or(false) || map.nodes[i].fails >= DEAD {
                     continue;
@@ -267,7 +290,7 @@ impl Node {
                     Some((t, at)) if at.elapsed() < TOKEN_AGE => {
                         let Some((j, a)) = l.q.pop_front() else { continue };
                         let Some(x) = jobs.get(&j) else { continue };
-                        let m = Method::Store { key: x.key, token: t.clone(), port: inner.cfg.peer_port, publisher: inner.cfg.node_id, age: 0 };
+                        let m = Method::Store { key: x.key, token: t.clone(), port, publisher: id, age: 0 };
                         (m, Some((j, a)))
                     }
                     _ if l.token_fly => continue,

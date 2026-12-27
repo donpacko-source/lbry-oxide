@@ -84,11 +84,14 @@ pub struct Request<'a> {
     pub pin: Option<Vec<SocketAddr>>,
     /// Klartext-http erlauben (nur für lokale Tests und ausdrücklich erlaubte Ziele).
     pub allow_http: bool,
+    /// Die Verbindung für die nächste Anfrage an denselben Server offen halten und eine offene benutzen. Verbinden und TLS kosten drei Wege hin
+    /// und zurück, bei zwölf Vorschaubildern einer Seite merkt man das. Nur für Anfragen, die man gefahrlos wiederholen kann.
+    pub keep: bool,
 }
 
 impl<'a> Request<'a> {
     pub fn get(url: &'a str) -> Self {
-        Request { method: "GET", url, headers: Vec::new(), body: Vec::new(), max_body: 1_000_000, timeout: Duration::from_secs(15), pin: None, allow_http: false }
+        Request { method: "GET", url, headers: Vec::new(), body: Vec::new(), max_body: 1_000_000, timeout: Duration::from_secs(15), pin: None, allow_http: false, keep: false }
     }
 }
 
@@ -159,8 +162,21 @@ pub fn send_stream(
     let left = |what: &str| -> Result<Duration, String> {
         req.timeout.checked_sub(t0.elapsed()).filter(|d| !d.is_zero()).ok_or_else(|| format!("Zeitlimit ({what})"))
     };
-    // Verbinden
     let anon = crate::anon::on();
+    let keep = req.keep && !anon && upload.is_none();
+    if let Some(conn) = keep.then(|| idle_take(&url)).flatten() {
+        let mut quiet = true;
+        match exchange(req, &url, conn, None, t0, true, OLD_WAIT, &mut |b| {
+            quiet = false;
+            sink(b)
+        }) {
+            // Der Server hatte sie inzwischen geschlossen: neu verbinden
+            Err(Fail::Gone(_)) if quiet => {}
+            Err(Fail::Gone(e) | Fail::Other(e)) => return Err(e),
+            Ok(h) => return Ok(h),
+        }
+    }
+    // Verbinden
     let addrs: Vec<SocketAddr> = if anon {
         Vec::new() // Anonym-Modus: kein lokales DNS, der Proxy löst den Namen auf
     } else {
@@ -189,9 +205,69 @@ pub fn send_stream(
     }
     let tcp = tcp.ok_or_else(|| format!("Server nicht erreichbar: {last}"))?;
     let _ = tcp.set_nodelay(true);
-    let mut conn = Conn::open(tcp, &url, left("TLS")?)?;
+    let conn = Conn::open(tcp, &url, left("TLS")?)?;
+    exchange(req, &url, conn, upload, t0, keep, Duration::from_secs(30), sink).map_err(|e| match e {
+        Fail::Gone(e) | Fail::Other(e) => e,
+    })
+}
 
-    // Anfrage
+/// Offene Verbindungen für Anfragen mit `keep`.
+static IDLE: std::sync::Mutex<Vec<(String, u16, bool, Instant, Conn)>> = std::sync::Mutex::new(Vec::new());
+const IDLE_MAX: usize = 8;
+const IDLE_FOR: Duration = Duration::from_secs(20);
+/// So lange wartet eine Anfrage auf einer offen gehaltenen Verbindung auf die Antwort. Sie kann tot sein, wenn das Gerät das Netz gewechselt hat.
+const OLD_WAIT: Duration = Duration::from_secs(4);
+
+fn idle() -> std::sync::MutexGuard<'static, Vec<(String, u16, bool, Instant, Conn)>> {
+    let mut g = IDLE.lock().unwrap_or_else(|e| e.into_inner());
+    g.retain(|x| x.3.elapsed() < IDLE_FOR);
+    g
+}
+
+fn idle_take(u: &Url) -> Option<Conn> {
+    let mut g = idle();
+    let i = g.iter().rposition(|x| x.0 == u.host && x.1 == u.port && x.2 == u.https)?;
+    Some(g.remove(i).4)
+}
+
+fn idle_put(u: &Url, c: Conn) {
+    let mut g = idle();
+    if g.len() >= IDLE_MAX {
+        g.remove(0);
+    }
+    g.push((u.host.clone(), u.port, u.https, Instant::now(), c));
+    drop(g);
+    static SWEEP: crate::thr::Sweeper = crate::thr::Sweeper::new(Duration::from_secs(10), || idle().is_empty());
+    SWEEP.wake();
+}
+
+enum Fail {
+    /// Es kam gar keine Antwort: Die Verbindung war schon zu.
+    Gone(String),
+    Other(String),
+}
+
+impl From<String> for Fail {
+    fn from(e: String) -> Self {
+        Fail::Other(e)
+    }
+}
+
+impl From<&str> for Fail {
+    fn from(e: &str) -> Self {
+        Fail::Other(e.into())
+    }
+}
+
+type Upload<'a> = Option<(u64, &'a mut dyn FnMut(&mut dyn Write) -> std::io::Result<()>)>;
+
+/// Eine Anfrage und ihre Antwort über eine stehende Verbindung. Mit `keep` bleibt sie danach offen, wenn der Server mitmacht.
+/// `first`: längste Zeit bis zum Anfang der Antwort.
+#[allow(clippy::too_many_arguments)]
+fn exchange(req: &Request, url: &Url, mut conn: Conn, upload: Upload, t0: Instant, keep: bool, first: Duration, sink: &mut dyn FnMut(&[u8]) -> Result<bool, String>) -> Result<Head, Fail> {
+    let left = |what: &str| -> Result<Duration, String> {
+        req.timeout.checked_sub(t0.elapsed()).filter(|d| !d.is_zero()).ok_or_else(|| format!("Zeitlimit ({what})"))
+    };
     let hostport = if (url.https && url.port == 443) || (!url.https && url.port == 80) {
         if url.host.contains(':') { format!("[{}]", url.host) } else { url.host.clone() }
     } else if url.host.contains(':') {
@@ -199,7 +275,7 @@ pub fn send_stream(
     } else {
         format!("{}:{}", url.host, url.port)
     };
-    let mut head = format!("{} {} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\nAccept-Encoding: identity\r\n", req.method, url.path);
+    let mut head = format!("{} {} HTTP/1.1\r\nHost: {hostport}\r\nConnection: {}\r\nAccept-Encoding: identity\r\n", req.method, url.path, if keep { "keep-alive" } else { "close" });
     if !req.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("user-agent")) {
         head.push_str(&format!("User-Agent: {USER_AGENT}\r\n"));
     }
@@ -216,18 +292,18 @@ pub fn send_stream(
     }
     head.push_str("\r\n");
     conn.limit(left("senden")?.min(Duration::from_secs(30)));
-    conn.write_all(head.as_bytes()).map_err(|e| format!("Senden: {e}"))?;
+    conn.write_all(head.as_bytes()).map_err(|e| Fail::Gone(format!("Senden: {e}")))?;
     match upload {
         Some((_, w)) => {
             let r = w(&mut conn);
             if let Err(e) = r {
-                return Err(format!("Senden: {e}"));
+                return Err(Fail::Other(format!("Senden: {e}")));
             }
         }
-        None if !req.body.is_empty() => conn.write_all(&req.body).map_err(|e| format!("Senden: {e}"))?,
+        None if !req.body.is_empty() => conn.write_all(&req.body).map_err(|e| Fail::Gone(format!("Senden: {e}")))?,
         None => {}
     }
-    conn.flush().map_err(|e| format!("Senden: {e}"))?;
+    conn.flush().map_err(|e| Fail::Gone(format!("Senden: {e}")))?;
 
     // Antwort: Kopf
     let mut buf: Vec<u8> = Vec::with_capacity(4096);
@@ -239,10 +315,11 @@ pub fn send_stream(
         if buf.len() > MAX_HEAD {
             return Err("Antwortkopf zu groß".into());
         }
-        conn.limit(left("Antwort")?.min(Duration::from_secs(30)));
-        let n = conn.read(&mut chunk).map_err(|e| format!("Empfangen: {e}"))?;
+        conn.limit(left("Antwort")?.min(if buf.is_empty() { first } else { Duration::from_secs(30) }));
+        let lost = |e: String| if buf.is_empty() { Fail::Gone(e) } else { Fail::Other(e) };
+        let n = conn.read(&mut chunk).map_err(|e| lost(format!("Empfangen: {e}")))?;
         if n == 0 {
-            return Err("Verbindung ohne Antwort beendet".into());
+            return Err(lost("Verbindung ohne Antwort beendet".into()));
         }
         buf.extend_from_slice(&chunk[..n]);
     };
@@ -253,11 +330,15 @@ pub fn send_stream(
     let no_body = req.method == "HEAD" || h.status == 204 || h.status == 304 || (100..200).contains(&h.status);
     let chunked = h.header("transfer-encoding").map(|v| v.to_ascii_lowercase().contains("chunked")).unwrap_or(false);
     let clen: Option<u64> = h.header("content-length").and_then(|v| v.trim().parse().ok());
+    // Offen bleiben kann sie nur, wenn die Antwort ein klares Ende hat und der Server es auch will
+    let stay = keep && (no_body || chunked || clen.is_some()) && !h.header("connection").is_some_and(|v| v.to_ascii_lowercase().contains("close"));
     if no_body {
+        if stay && rest.is_empty() {
+            idle_put(url, conn);
+        }
         return Ok(h);
     }
     let mut rd = BufReader::new(std::io::Cursor::new(rest).chain(Timed { conn: &mut conn, t0, total: req.timeout }));
-    let mut total: u64 = 0;
     let mut cont = true;
     if chunked {
         loop {
@@ -269,6 +350,14 @@ pub fn send_stream(
             let size_txt = line.trim().split(';').next().unwrap_or("");
             let size = u64::from_str_radix(size_txt, 16).map_err(|_| "ungültige Blockgröße".to_string())?;
             if size == 0 {
+                // Nachgestellte Kopfzeilen bis zur Leerzeile
+                loop {
+                    let mut l = String::new();
+                    let n = (&mut rd).take(1000).read_line(&mut l).map_err(|e| format!("Empfangen: {e}"))?;
+                    if n == 0 || l.trim().is_empty() {
+                        break;
+                    }
+                }
                 break;
             }
             let mut left_n = size;
@@ -279,7 +368,6 @@ pub fn send_stream(
                     return Err("Antwort abgebrochen".into());
                 }
                 left_n -= n as u64;
-                total += n as u64;
                 if !sink(&chunk[..n])? {
                     cont = false;
                     break;
@@ -309,13 +397,17 @@ pub fn send_stream(
             if let Some(r) = remaining.as_mut() {
                 *r -= n as u64;
             }
-            total += n as u64;
             if !sink(&chunk[..n])? {
+                cont = false;
                 break;
             }
         }
     }
-    let _ = total;
+    let clean = rd.buffer().is_empty();
+    drop(rd);
+    if stay && cont && clean {
+        idle_put(url, conn);
+    }
     Ok(h)
 }
 
@@ -338,6 +430,7 @@ pub fn send_follow(
             timeout: req.timeout,
             pin: pin.clone(),
             allow_http: req.allow_http,
+            keep: req.keep,
         };
         let resp = send(&r)?;
         if (300..400).contains(&resp.head.status) {
@@ -791,5 +884,63 @@ mod tests {
         assert!(!got.is_empty() && got.len() <= 10);
         let req_bytes = h.join().unwrap();
         assert!(req_bytes.len() >= 300_000);
+    }
+
+    /// Ein Server, der Verbindungen offen lässt und sie nach `per` Antworten schließt. Zählt Verbindungen.
+    fn lasting(per: usize, chunked: bool) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://127.0.0.1:{}/", l.local_addr().unwrap().port());
+        let n = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c = n.clone();
+        crate::thr::spawn(move || {
+            for s in l.incoming() {
+                let mut s = s.unwrap();
+                c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                crate::thr::spawn(move || {
+                    let mut buf = [0u8; 2048];
+                    for _ in 0..per {
+                        if !s.read(&mut buf).is_ok_and(|n| n > 0) {
+                            return;
+                        }
+                        let a: &[u8] = if chunked { b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n" } else { b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nabcde" };
+                        let _ = s.write_all(a);
+                    }
+                });
+            }
+        });
+        (url, n)
+    }
+
+    #[test]
+    fn verbindung_bleibt_offen() {
+        let conns = |n: &std::sync::atomic::AtomicUsize| n.load(std::sync::atomic::Ordering::SeqCst);
+        for chunked in [false, true] {
+            let (url, n) = lasting(usize::MAX, chunked);
+            let mut r = Request::get(&url);
+            (r.allow_http, r.keep) = (true, true);
+            for _ in 0..5 {
+                assert_eq!(send(&r).unwrap().body, b"abcde");
+            }
+            assert_eq!(conns(&n), 1, "chunked: {chunked}");
+            r.keep = false; // ohne Wunsch immer eine eigene
+            assert_eq!(send(&r).unwrap().body, b"abcde");
+            assert_eq!(conns(&n), 2);
+        }
+        // Der Server schließt nach zwei Antworten: Die dritte Anfrage merkt das und verbindet sich neu
+        let (url, n) = lasting(2, false);
+        let mut r = Request::get(&url);
+        (r.allow_http, r.keep) = (true, true);
+        for _ in 0..6 {
+            assert_eq!(send(&r).unwrap().body, b"abcde");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(conns(&n), 3);
+        // Abgebrochen gelesen: Die Verbindung ist mitten in der Antwort und darf nicht weiter benutzt werden
+        let (url, n) = lasting(usize::MAX, false);
+        let mut r = Request::get(&url);
+        (r.allow_http, r.keep) = (true, true);
+        send_stream(&r, None, &mut |_| Ok(false)).unwrap();
+        assert_eq!(send(&r).unwrap().body, b"abcde");
+        assert_eq!(conns(&n), 2);
     }
 }

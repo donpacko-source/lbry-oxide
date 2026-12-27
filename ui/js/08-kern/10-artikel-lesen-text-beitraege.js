@@ -84,7 +84,7 @@ async function readOpen(x){const b=$('rdbody'),mt=$('rdmeta');b.textContent='';m
  let tm=0,to=0;
  try{if(!(allStreams||[]).find(z=>z.sd===x.sd_hash))metaPush&&metaPush([x.sd_hash]);
   /* Erst dem Node sagen, dass er den Text aus dem Netz holen soll (sonst wartet /file/ nur, ohne dass etwas geladen wird) */
-  try{await pcPrep(x);await fetch('/api/get/'+x.sd_hash,{method:'POST'})}catch(e){}
+  try{await pcPrep(x);await fetch('/api/get/'+x.sd_hash+'?watch=1',{method:'POST'})}catch(e){}
   const t0=Date.now();tm=setInterval(()=>{if($('rddlg').hidden){clearInterval(tm);return}wait.textContent='lädt … '+Math.round((Date.now()-t0)/1000)+' s'},1000);
   const ac=new AbortController();to=setTimeout(()=>ac.abort(),120000);
   const r=await fetch('/file/'+x.sd_hash+'?live=1'+(x.size>0?'&size='+Math.round(x.size):''),{signal:ac.signal});clearTimeout(to);clearInterval(tm);if(!r.ok)throw 0;const t=await r.text();

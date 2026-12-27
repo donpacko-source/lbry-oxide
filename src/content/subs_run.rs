@@ -60,6 +60,13 @@ pub fn no_announce() -> HashSet<String> {
         .unwrap_or_default()
 }
 
+/// Alles, was der Node niemandem anbietet: das und was nur angesehen wurde, solange der Nutzer es nicht weitergibt.
+pub fn not_offered() -> HashSet<String> {
+    let mut v = no_announce();
+    v.extend(crate::seen::hidden());
+    v
+}
+
 /// Einzelnen Stream zum Anbieten freigeben (`on`) oder vom Ankündigen ausnehmen. `false`, wenn der Hash ungültig ist.
 pub fn set_offer(sd: &str, on: bool) -> bool {
     let sd = sd.trim().to_ascii_lowercase();
@@ -202,6 +209,9 @@ fn check_all() -> Result<(), String> {
             for cid in &fresh {
                 let Some(r) = ans.items.iter().find(|r| &r.claim_id == cid) else { continue };
                 let sd = r.info.sd_hash.to_ascii_lowercase();
+                if auto {
+                    crate::seen::forget(&sd); // schon angesehen: ab jetzt soll es bleiben
+                }
                 if auto && r.info.fee.is_none() && !crate::settings::viewer() && subs::is_hex96(&sd) && !network::Network::have(&sd) {
                     if downloaded >= MAX_DL_PER_CHECK || crate::droid::hold() {
                         continue; // bleibt ungesehen, nächste Runde

@@ -257,8 +257,10 @@ struct Inner {
     /// Einträge heran. Deshalb prüft diese Adresse jeden neuen Kontakt und fragt sich für die Liste aller Nodes durchs Netz.
     /// (Das Original wartet zu demselben Zweck 5 Minuten mit dem ersten Ping.)
     stranger: Option<Node>,
-    /// Der aktuelle Absender für Einträge.
-    sender: Mutex<Option<Arc<Sender>>>,
+    /// Seit wann die fremde Adresse nicht durchkommt, obwohl man uns antwortet.
+    deaf: Mutex<Option<Instant>>,
+    /// Die aktuellen Absender für Einträge, einer je Kennung (gewöhnlich nur unsere eigene).
+    senders: Mutex<Vec<Arc<Sender>>>,
     routing: Mutex<RoutingTable>,
     tokens: TokenManager,
     store: Mutex<StoreState>,
@@ -310,7 +312,8 @@ impl Node {
         let inner = Arc::new_cyclic(|me| Inner {
             me: me.clone(),
             stranger,
-            sender: Mutex::new(None),
+            deaf: Mutex::new(None),
+            senders: Mutex::new(Vec::new()),
             routing: Mutex::new(RoutingTable::new(cfg.node_id, cfg.bucket_size)),
             tokens: TokenManager::new(),
             store: Mutex::new(StoreState::default()),
@@ -597,11 +600,19 @@ impl Inner {
 
     /// Der Absender für die nächsten Einträge.
     fn sender(&self) -> Option<Arc<Sender>> {
-        let mut g = self.sender.lock().unwrap();
-        if g.as_ref().map_or(true, |s| s.born.elapsed() > SENDER_USE) {
-            *g = self.fresh(self.cfg.node_id);
+        self.sender_of(self.cfg.node_id)
+    }
+
+    /// Der Absender für Einträge unter der Kennung `id`. Nach `SENDER_USE` tritt ein neuer an seine Stelle.
+    fn sender_of(&self, id: NodeId) -> Option<Arc<Sender>> {
+        let mut g = self.senders.lock().unwrap();
+        if let Some(s) = g.iter().find(|s| s.id == id && s.born.elapsed() <= SENDER_USE) {
+            return Some(s.clone());
         }
-        g.clone()
+        g.retain(|s| s.id != id);
+        let s = self.fresh(id)?;
+        g.push(s.clone());
+        Some(s)
     }
 
     /// Nimmt die Bestätigungen eines Absenders entgegen, Fragen überhört er. Wer unseren eigenen Port kennt, bestätigt dorthin,
@@ -618,10 +629,7 @@ impl Inner {
                 _ => {}
             }
         }
-        let mut g = self.sender.lock().unwrap();
-        if g.as_ref().is_some_and(|x| std::ptr::eq(&**x, s)) {
-            *g = None;
-        }
+        self.senders.lock().unwrap().retain(|x| !std::ptr::eq(&**x, s));
     }
 
     fn reply(&self, req: &Request, result: Value) -> Message {

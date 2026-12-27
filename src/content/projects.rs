@@ -139,7 +139,7 @@ fn size(r: &[String]) -> u64 {
 /// Platz bis kurz vor das Speicher-Limit, damit dafür nie etwas anderes gelöscht wird.
 fn free() -> u64 {
     let lim = crate::config::NodeConfig::limit_gb() << 30;
-    (lim - lim / 100).saturating_sub(crate::network::Network::used_bytes())
+    (lim - lim / 100).saturating_sub(crate::seen::used_by_others())
 }
 
 fn complete(sd: &str) -> bool {

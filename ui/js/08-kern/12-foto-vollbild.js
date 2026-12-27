@@ -8,7 +8,7 @@ function lbShow(){const x=LB.list[LB.i];if(!x)return;const im=$('lbimg'),w=$('lb
  w.textContent='lädt …';w.style.display='';im.style.visibility='hidden';
  im.onload=()=>{w.style.display='none';im.style.visibility=''};im.onerror=()=>{w.textContent='Bild konnte nicht geladen werden'};
  /* Erst dem Node sagen, dass er das Bild holen soll, sonst wartet /file/ nur */
- const lbGet=async z=>{if(z.local||z._got||GUEST||!z.sd_hash)return;z._got=true;try{await pcPrep(z);await fetch('/api/get/'+z.sd_hash,{method:'POST'})}catch(e){z._got=false}};
+ const lbGet=async z=>{if(z.local||z._got||GUEST||!z.sd_hash)return;z._got=true;try{await pcPrep(z);await fetch('/api/get/'+z.sd_hash+'?watch=1',{method:'POST'})}catch(e){z._got=false}};
  lbGet(x).then(()=>{if(LB.list[LB.i]===x&&!$('lbdlg').hidden)im.src=lbUrl(x)});
  for(const k of [1,-1]){const n=LB.list[LB.i+k];if(n&&(n.local||n._got)&&(!n.size||n.size<8e6)){const p=new Image();p.src=lbUrl(n)}}
  $('lbprev').style.display=LB.i>0?'':'none';$('lbnext').style.display=LB.i<LB.list.length-1?'':'none';

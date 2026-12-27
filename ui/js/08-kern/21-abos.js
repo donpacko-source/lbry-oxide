@@ -1,5 +1,6 @@
+let subsLast=null;
 function showSubs(j){
- subList=j.subs||[];subIds=new Set(subList.map(x=>x.id));wiz.s=subList.length>0;
+ subsLast=j;subList=j.subs||[];subsKnown=true;subIds=new Set(subList.map(x=>x.id));wiz.s=subList.length>0;
  /* nur neu zeichnen, wenn sich wirklich etwas geändert hat: sonst blinken Kanalbilder und Abo-Leiste bei jedem Abruf (alle 8 s) */
  {const sg=JSON.stringify(subList.map(x=>[x.id,x.name]))+document.documentElement.lang;if(sg!==chipSig){chipSig=sg;renderChips()}}
  renderWiz();
@@ -20,7 +21,7 @@ function showSubs(j){
   if(x.last_new>0)l1.appendChild(el('span','sbadge',x.last_new+' '+T0('neu')));
   if(SUBLIVE[x.id])l1.appendChild(el('span','slive','● Live'));
   tx.appendChild(l1);
-  {const sz=el('div','sm mut');sz.dataset.szid=x.id;tx.appendChild(sz)}
+  {const sz=el('div','sm mut');sz.dataset.szid=x.id;sz.style.minHeight='1.4em';tx.appendChild(sz)}
   {const br=el('div','sbar');br.dataset.szbar=x.id;br.appendChild(document.createElement('i'));tx.appendChild(br);const r=window.SUBSZ&&SUBSZ[x.id];if(r&&r.bytes>0)br.firstChild.style.width=Math.min(100,Math.max(r.local>0?2:0,r.local*100/r.bytes))+'%'}
   const rule=subRuleOf(x),g=SUBGRP()[x.id];
   tx.appendChild(el('div','sm mut sl3',[T0(rule==='all'?'Alles sichern':rule==='new'?'Neue behalten':'Nur ansehen'),g?g:'',(x.last_check?T0('geprüft')+' '+ago(j.now-x.last_check):T0('noch nicht geprüft'))].filter(Boolean).join(' · ')));

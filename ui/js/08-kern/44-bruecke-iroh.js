@@ -1,6 +1,6 @@
 /* ---- Brücke (iroh) ---- */
 function brSync(){const sd=$('br_o_seed').checked,sv=$('br_o_dir').checked||$('br_o_onr').checked;const m=!sd&&!sv?'aus':sd&&!sv?'seed':!sd&&sv?'serve':'mix';const e=$('br_mode');if(!e)return;if(document.activeElement!==e)e.value=m;e.querySelector('option[value=mix]').hidden=m!=='mix';
- const n={aus:'Dein Node gibt nur direkt ab, ohne Brücke.',seed:'Dein Node gibt direkt ab, wenn er von außen erreichbar ist, sonst über eine Brücke.',serve:'Seeder melden sich bei dir, deine Brücke liefert ihre Blobs an LBRY-Apps aus.',mix:'Die Einzelschalter passen zu keiner der drei Rollen. Du kannst sie unter „Einzelne Funktionen“ ändern.'};const t=$('br_modenote');if(t)t.textContent=T0(n[m])}
+ const n={aus:'Dein Node gibt nur direkt ab, ohne Brücke.',seed:'Dein Node gibt ab, auch ohne offenen Port.',serve:'Seeder melden sich bei dir, deine Brücke liefert ihre Blobs an LBRY-Apps aus.',mix:'Die Einzelschalter passen zu keiner der drei Rollen. Du kannst sie unter „Einzelne Funktionen“ ändern.'};const t=$('br_modenote');if(t)t.textContent=T0(n[m])}
 function brPaint(){$('br_seed').hidden=!$('br_o_seed').checked;$('br_onr').hidden=!$('br_o_onr').checked;$('br_srv').hidden=!($('br_o_dir').checked||$('br_o_onr').checked);$('br_adv2').hidden=false;{const no=$('br_srv').hidden&&$('br_onr').hidden;$('br_opno').hidden=!no;$('brtb_op').hidden=no;if(no&&typeof brPane==='function')brPane()}brSync();try{brVis();brTiles()}catch(e){}}
 function mbit(k){return k>=1000?(k/1000).toFixed(k>=10000?0:1)+' Mbit/s':k+' kbit/s'}
 async function brLine(){const e=$('br_line');if(!e)return;try{const j=await (await fetch('/api/line')).json();
@@ -141,7 +141,7 @@ async function brCan(st,g,has,lm){const box0=$('br_can');if(!box0)return;const b
     const dl=el('div');dl.style.cssText='display:flex;gap:6px;font-size:11px;margin-top:2px';const dn=['So','Mo','Di','Mi','Do','Fr','Sa'];stt.week.forEach((v,ix)=>{const d=new Date(Date.now()-(6-ix)*86400000);const x=el('span','mut',ix===6?T0('Heute'):dn[d.getDay()]);x.style.cssText='flex:1;text-align:center';dl.appendChild(x)});sp.appendChild(dl);box.appendChild(sp)}}
   // Was ist möglich? (automatisch erkannt)
   {const P=brPoss();const rec=el('div','sm');rec.style.cssText='margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(227,169,63,.10);border:1px solid rgba(227,169,63,.35);font-size:13px';
-   const want=P.serve?T0('Dein Node ist von außen erreichbar: Er kann direkt abgeben.'):T0('Dein Node ist von außen nicht erreichbar: Abgeben geht über eine Brücke.');
+   const want=P.serve?T0('Dein Node ist von außen erreichbar: Er kann direkt abgeben.'):T0('Von außen kommt niemand zu dir durch. Als Seeder gibst du trotzdem ab.');
    const cur=st.mode==='serve'?'Brücke':st.mode==='seed'?'Seeder':'aus';
    rec.textContent='💡 '+want+' '+T0('Aktuell')+': '+T0(cur)+'.'+((st.mode==='off'||!st.mode)?' '+T0('Empfehlung')+': '+T0('Seeder')+' '+T0('(unter Einstellungen wählen)')+'.':'');
    box.appendChild(rec)}
@@ -152,10 +152,10 @@ function brPoss(){const st=window.BRST||{},pm=window.BRPM||null,cp=window.BRCAP;
  return{serve:st.mode==='serve'||(cp?!!cp.serve.ok:st.mode==='serve'||!!(pm&&(pm.local_public||pm.v4==='ok'))||!!(st.reach&&st.reach.ok)),
   router:!!pm&&pm.v4!=='aus'&&pm.v4!=='suche'&&((!!pm.v4&&pm.v4!=='kein_router')||(!!pm.v6&&pm.v6!=='kein_router'))}}
 function brVis(){const e=$('br_mode');if(!e)return;const v=e.value,P=brPoss();const sh=(i,b)=>{$(i).style.display=b?'block':'none'};
- sh('brl_pm',P.router);sh('brl_seed',v==='mix');sh('brl_dir',v==='serve'||v==='mix');sh('brl_onr',v==='serve'||v==='mix');sh('brl_direct',v==='seed'||v==='mix');sh('brl_dcl',v==='seed'||v==='mix');
- $('br_adv1').hidden=!['brl_pm','brl_seed','brl_dir','brl_onr','brl_direct','brl_dcl'].some(i=>$(i).style.display!=='none')}
+ sh('brl_pm',P.router);sh('brl_seed',v==='mix');sh('brl_dir',v==='serve'||v==='mix');sh('brl_onr',v==='serve'||v==='mix');
+ $('br_adv1').hidden=!['brl_pm','brl_seed','brl_dir','brl_onr'].some(i=>$(i).style.display!=='none')}
 function brTiles(){const box=$('br_roles'),e=$('br_mode');if(!box||!e)return;const v=e.value,P=brPoss();
- const defs=[['aus',T0('Nur direkt'),T0('Ohne Brücke. Geht nur mit offenem Port.')],['seed',T0('Seeder'),T0('Direkt, wenn ich erreichbar bin, sonst über eine Brücke.')]];
+ const defs=[['aus',T0('Nur direkt'),T0('Ohne Brücke. Geht nur mit offenem Port.')],['seed',T0('Seeder'),T0('Geht auch ohne offenen Port.')]];
  if(P.serve||v==='serve')defs.push(['serve',T0('Brücke'),T0('Freiwillig: Ich reiche auch Daten anderer weiter.')]);
  const sig=v+'|'+defs.length;if(box.__s===sig)return;box.__s=sig;
  box.textContent='';const lb=el('div','sm mut',T0('Deine Rolle'));lb.style.cssText='font-weight:600;margin-bottom:6px';box.appendChild(lb);

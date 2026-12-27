@@ -115,7 +115,7 @@ function libTile(x){
  const goCh=()=>{if(selMode||!m.ch)return;showTab('suchen');window.scrollTo(0,0);if(m.cid){$('chead').textContent='Kanal';loadChannel(m.cid,0,m.ch)}else doSearch('@'+m.ch,'channel')};
  const meta=el('div','meta');if(m.ch){const av=avatar(m.ch,'av',m.cid);av.style.cursor='pointer';av.title=m.ch;av.onclick=e=>{e.stopPropagation();goCh()};meta.appendChild(av)}
  const tx=el('div');tx.style.minWidth='0';const tt=el('div','tt');hlText(tt,title,libWords);tt.onclick=()=>{if(!selMode&&x.complete)libOpenItem(x,title,m)};tx.appendChild(tt);
- const sub=[];if(m.ch)sub.push(m.ch);sub.push(fmt(x.size));if(!x.complete)sub.push(x.have+' von '+x.total+' Blobs');if(m.rt)sub.push(relDate(m.rt));
+ const sub=[];if(m.ch)sub.push(m.ch);sub.push(fmt(x.size));if(!x.complete)sub.push(x.have+' von '+x.total+' Blobs');if(x.seen)sub.push(T0('nur angesehen'));if(m.rt)sub.push(relDate(m.rt));
  const sl=subLine(sub,m.am?['Einsatz ',lbcS(m.am),m.ea>m.am?T0('Einsatz mit Support: ')+lbcS(m.ea):'']:null);
  if(m.ch&&sl.firstChild&&sl.firstChild.nodeType===3){const t0=sl.firstChild,txt=t0.textContent,k=txt.indexOf(m.ch);if(k===0){const a=el('a','chlink',m.ch);a.href='#';a.onclick=e=>{e.preventDefault();e.stopPropagation();goCh()};t0.textContent=txt.slice(m.ch.length);sl.insertBefore(a,t0)}}
  tx.appendChild(sl);
@@ -127,6 +127,7 @@ function libTile(x){
  const dots=el('button','dots','⋯');dots.title='Mehr';
  dots.onclick=e=>{e.stopPropagation();const it=[];
   if(x.complete)it.push([/\.(md|markdown|txt)$/i.test(x.title||'')?'Lesen':'Abspielen',()=>libOpenItem(x,title,m)]);else it.push(['Fehlende Blobs nachladen',()=>start(x.sd)]);
+  if(x.seen)it.push([T0('Behalten'),()=>{delete x.seen;start(x.sd);libSig='';showStreams();rToast('<span class="x">'+T0('Bleibt auf deinem Node')+'</span>')}]);
   it.push(x.pin?[T0('Nicht mehr sichern'),()=>pnDel(x.sd)]:[T0('Langfristig sichern'),()=>pnAdd([x.sd])]);
   if(x.complete)it.push(['An Reflector senden',()=>reflectStart(x.sd,title)]);
   if(m.ch)it.push(['Zum Kanal '+m.ch,goCh]);
@@ -137,7 +138,7 @@ function libTile(x){
 function showStreams(list){
  if(list){allStreams=list;ldKeep(list)}
  const q=$('q').value.trim().toLowerCase();
- const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
+ const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')+(x.seen||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
  if(sig===libSig)return;libSig=sig;
  const box=$('streams');box.textContent='';box.classList.remove('mut');
  // Filterleiste mit Zahlen

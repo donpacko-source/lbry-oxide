@@ -3,7 +3,7 @@
 For everyone who wants to understand the node, talk to it or build on it. How to use it is described in [HANDBOOK.md](HANDBOOK.md). Deutsche
 Fassung: [TECHNIK.md](TECHNIK.md).
 
-As of version 0.7.9, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
+As of version 0.8.0, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
 nodes. What has been measured and what has not is in section 11.
 
 ## Contents
@@ -63,14 +63,15 @@ flowchart LR
 
 | Role | reachable | not reachable | cannot be checked |
 |---|---|---|---|
-| Direct only | direct | not at all | direct |
-| Seeder | direct, without a bridge | through a bridge | direct if the router confirmed the port, otherwise through a bridge |
+| Direct only | direct | not at all, with `share_watched` from node to node | direct, with `share_watched` also from node to node |
+| Seeder | direct, without a bridge | from node to node (2.7, item 4) and through a bridge | direct if the router confirmed the port, otherwise as if not reachable |
 | Seeder, “Always through a bridge” | bridge | bridge | bridge |
 | Bridge | direct | direct, with a warning | direct |
+| Viewer mode, phone without a role | not at all, with `share_watched` from node to node | the same | the same |
 
 Reachable means: a bridge was able to call back (every 10 minutes), or a connection from the internet really came in during the last half hour. Only three failed
-probes in a row switch over. A node that is not reachable does not list itself as a provider in the DHT. A phone never shares directly; for an old phone
-that runs at home as a server, `LBRY_DHT_ANNOUNCE=1` lifts that.
+probes in a row switch over. A node that is not reachable does not list itself as an ordinary provider in the DHT. A phone never does;
+for an old phone that runs at home as a server, `LBRY_DHT_ANNOUNCE=1` lifts that.
 
 **Compatibility.** DHT, blob exchange and reflector speak the same protocol as the LBRY SDK. An existing wallet (12 words or file) keeps its addresses, balance and
 channels.
@@ -174,10 +175,10 @@ parallel, 60 s per blob; buffered entries expire after 5 minutes; after the clie
 serving what was already requested for up to 90 s. Nothing is written to disk. With `onramp_keep` = 1 the blobs are
 kept in a cache instead (see section 7, item 6).
 
-For `WHO` an iroh node asks the bridge directly and gets endpoint IDs. (Direct node-to-node connections are in
-section 7.)
+For `WHO` an iroh node asks the bridge directly and gets endpoint IDs. (Connections from node to node are in
+2.7.)
 
-### 2.7 Discovery, direct connection and limits (built, not yet field-tested in the wild)
+### 2.7 Discovery, connection from node to node, and limits [in test]
 
 None of this changes the protocol `lbry-node/bridge/0`. New things have names of their own.
 
@@ -196,17 +197,25 @@ None of this changes the protocol `lbry-node/bridge/0`. New things have names of
      Addresses from `bridges.txt` may be private; addresses from DHT and exchange never.
 3. **Several bridges per seeder:** a seeder keeps up to 3 connections to different bridges. A connection gives up after
    5 consecutive strikes, then the seeder looks for a replacement. Without a configured ID it finds all by itself.
-4. **Direct connection:** only if the operator set "allow direct connection", the seeder accepts `GET` and `PING` from
-   other nodes too, on its own ALPN `lbry-node/direct/0` (no registration, same daily limit, at most 600 requests per
-   connection).
-   **Client:** if a node finds a blob at no TCP peer (or has none), it asks, only with setting `direct_client` = 1
-   (default off), a known bridge on the ALPN `lbry-node/dir/0` (only `WHO` and `PING`, no registration as seeder, at most
-   60 requests per connection, only if the bridge is a "directory"). The bridge names up to 8 seeder IDs. The client
-   connects to up to 3 of them on `lbry-node/direct/0`, fetches the blob with `GET`, checks the SHA-384 and stores it.
-   The bridge relays no data. If it fails, the client remembers the hash for 5 minutes and takes the usual path. The
-   client uses its own random key (not that of the bridge or seeder).
-   Privacy: the seeder sees the client's address (on a direct connection), so the feature is doubly voluntary: the
-   seeder must set `offer_direct_ok`, the client `direct_client`.
+4. **From node to node, without a bridge and without an open port** (`src/net/mesh.rs`):
+   - **Entry:** a seeder nobody can reach from outside lists every complete video in the LBRY DHT under the key
+     `SHA-384("lbry-oxide iroh-seeder v1" + SD hash)`, with the hash as 48 bytes. Under the ordinary key other LBRY programs would find it
+     too and dial its TCP port in vain. An entry there always has 54 bytes: IPv4 (set by the node that stores it), port, node ID. Instead
+     of the node ID it carries the iroh ID (32 bytes) and the IPv6 address (16 bytes, all zero: none), and as the port the UDP port of
+     iroh. It is renewed every 6 hours.
+   - **Search:** for every video a node looks under both keys at once. Seeders that answered "Who still has this?" are added.
+   - **Download:** ALPN `lbry-node/direct/0`, one stream with `GET` per piece (2.4), `PING` works too. The downloader checks every piece
+     with SHA-384. It uses an endpoint of its own with a random key that is not listed anywhere and closes after two idle minutes.
+   - **Direct only:** the relay servers of iroh help to connect, video data does not pass through them. Both sides check this before every
+     piece and stop if the direct path is lost midway. If no direct path appears within 8 seconds, the node downloads elsewhere. This
+     happens mostly when one side has no IPv6 and its router uses a different port for every destination, as in some mobile networks.
+   - **Limits:** the same as on the blob port (`max_sessions`, `peer_daily_gb`, `seed_mb_day`), plus at most 4 pieces at a time per visitor.
+   - **Switches:** `seed_direct` for seeders, `share_watched` for everyone else (“Share what you watch, too?”), `load_direct` for downloading. Both sides see each other's address, as with every download in
+     the LBRY network. With "Always through a bridge" the node shares nothing this way. Whoever was a seeder before this existed is asked
+     once. A phone without a role shares on Wi-Fi only (or with `mobile_data` = 1), and there the default of `seed_mb_day` applies. What was shared today is kept in
+     `seed_days.txt`, so a restart does not reset the limit.
+   - **Tested** in a rebuilt network with two households behind closed routers: downloading, a 25-second outage, a restart of the seeder.
+     Not yet with other people's nodes in the real network.
 5. **Limits per bridge:** maximum number of seeders, maximum number of blobs per seeder, bandwidth of the onramp in total
    and per seeder (kbit/s). Per seeder each of these can be overridden individually and a seeder can be blocked
    (`bridge_seeders.tsv`: ID, name, cap, kbit/s, blocked). Changes apply within 30 seconds at most, no restart. Per client
@@ -334,6 +343,15 @@ damage appears in a short time, the check stops, because that points to a dying 
 - Counting: the number of others comes from the DHT, each internet address counts once. Your own connection is left out, and so are the bridges the node is connected to,
   because their address also stands for what the node itself serves. If too few nodes answer, the old number stays.
 
+**Watched only** (`src/blobs/seen.rs`, list in `seen.tsv`) **[in test]**.
+
+- The player downloads with `GET /api/get/<SD hash>?watch=1`, ahead of time with `?watch=pre`. Without `watch` it means: keep. What was there before stays an ordinary video.
+- With `share_watched` = 1, watched videos stay and are offered like every complete video. Otherwise the interface deletes them after watching
+  (`POST /api/streams/del/<SD hash>?seen=1`), and the node never offers them. What was only preloaded is not offered with 1 either.
+- Their space counts as free. When it is needed, the one not watched for the longest time goes first, after 15 minutes at the earliest. In viewer mode they go after
+  `viewer_keep_min`, with `share_watched` = 1 after one day at the earliest.
+- If a video is deleted while it is still downloading, the download stops too.
+
 ## 5. Announcing and searching in the DHT
 
 - **What is announced:** the SD blob and the first blob of every complete video, renewed every 6 hours. Entries expire after 24.
@@ -353,7 +371,7 @@ damage appears in a short time, the check stops, because that points to a dying 
 - **Direct search:** the node keeps a list of all reachable DHT nodes (`dht_nodes.txt`), renewed every 6 hours, on a phone at most once a day. With it, it asks
   the closest nodes for a video all at once. Without the list it searches the usual way.
 - **Own meeting points** in the same DHT, each a fixed key: `SHA-384("lbry-node-bridge-v1")` for bridges, `SHA-384("lbry-node-reflector-v1")` for reflectors,
-  `SHA-384("lbry-feed-nodes-v1")` for the feed and one per half day for the census. Other LBRY programs only see announcements for hashes they do not know.
+  `SHA-384("lbry-feed-nodes-v1")` for the feed and one per half day for the census, plus one per video for seeders without an open port (2.7, item 4). Other LBRY programs only see announcements for hashes they do not know.
 - **iroh address** (`iroh_dht`): one entry per node, every 6 hours. It is not signed, iroh checks the ID when connecting.
 - **Router** (`src/net/portmap.rs`): the node asks it over UPnP or NAT-PMP for TCP 5555 (videos) and UDP 5557 (DHT), and depending on the role for the
   ports of the bridge, iroh and the reflector. The openings last one hour and are renewed every 20 minutes. `portmap` = 0 turns this off.
@@ -377,6 +395,11 @@ Search, channels and balance come from a hub. Two are preset. The node looks out
 
 The node does not trust the hub blindly: it verifies block headers and transactions itself (SPV). Only the Android app leaves this out, because it would have to
 download about 480 MB of headers at the first start. There, every payment is marked as reported by the wallet server only.
+
+**Few round trips:** what costs time here is mostly the distance. The node keeps up to three connections open for 60 seconds and asks for everything it already knows in one
+go: all transactions of a page at once, together with those of the channels the hub names along with them. With 100 ms of latency the first page of “Discover” takes 0.3 to
+0.5 instead of 2.9 seconds in a rebuilt setup. For sending payments and syncing headers it always uses a fresh connection.
+
 **Large channels:** per question a hub counts and returns only the beginning of a list, older ones up to 10,000 entries, newer ones up to 1,000. After that the
 node goes on asking with the time of the last entry (`channel_list` in `src/net/hub.rs`) and can show every page. The full number comes from its own count
 (`chansize.tsv`). Until that is finished, a “+” stands behind it.
@@ -474,7 +497,7 @@ Plain text, UTF-8, at most 64 KiB, one `key=value` per line after a first line `
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.9
+ver=lbry-oxide-0.8.0
 at=1796375100
 up=86400
 streams=300
@@ -487,7 +510,7 @@ cover=<8192 hex characters>
 
 | Key | Meaning |
 |---|---|
-| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.9`. Use your own client name so mixed networks can be told apart |
+| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.8.0`. Use your own client name so mixed networks can be told apart |
 | `at` | Time of the measurement, seconds since 1970 |
 | `up` | Uptime in seconds |
 | `streams` | Streams known (complete or not) |
@@ -591,7 +614,8 @@ resets to the default. Everything is validated on save; wallet secrets are not s
 |---|---|---|
 | `app_name` | LBRY Oxide | Name in the UI |
 | `node_on` | 1 | 0 = pause the node: announce nothing, no incoming connections |
-| `viewer_mode` | 0 | 1 = watch only, offer nothing (takes effect after a restart) |
+| `share_watched` | empty | Share what you watch, too: 1 = yes, 0 = no, empty = not asked yet. Empty acts like 0 |
+| `viewer_mode` | 0 | 1 = watch only, offer nothing (except with `share_watched` = 1) |
 | `viewer_keep_min` | 360 | Viewer mode: minutes after which an unused video is deleted |
 | `evict_oldest` | 0 | 1 = delete the oldest videos automatically when the storage limit is reached |
 | `rescue_gb` | 0 | Save rare content: share in GB, 0 = off |
@@ -630,11 +654,10 @@ resets to the default. Everything is validated on save; wallet secrets are not s
 | `offer_seed` | empty | 1 = seeder: share videos, directly or through a bridge |
 | `seed_way` | empty | `auto` = directly if reachable from outside, otherwise through a bridge. `bridge` = always through a bridge. Empty = `auto`; with a fixed `bridge_id` = `bridge` |
 | `bridge_id` | empty | Fixed bridge (64 characters, also `ID@IP:PORT`). Empty = find bridges itself |
-| `seed_mb_day` | 2048 | Give at most this many MB per day, `0` = unlimited. Your own value counts for both ways, the default only through a bridge |
+| `seed_mb_day` | 2048 | Give at most this many MB per day, `0` = unlimited. Your own value counts for all ways, the default only through a bridge and on a phone |
 | `seed_scope` | angeboten | What is reported: `angeboten` (offered), `uploads` or `alles` (everything) |
-| `offer_direct_ok` | 0 | 1 = other nodes may connect directly (they then see your address) |
-| `direct_client` | 0 | 1 = fetch videos straight from the seeder instead of through the bridge |
-| `direct_first` | 0 | Test mode, only with `direct_client`: blocks are fetched first directly from the seeders that answered "Who still has this?" (one connection per seeder, no bridge needed); what is missing comes via the usual ways. Those blocks show as "direct" in the source box at the player. |
+| `seed_direct` | empty | Other LBRY Oxide nodes download straight from this seeder, even without an open port: 1 = yes, 0 = no, empty = not asked yet. Newly choosing the seeder role sets 1 |
+| `load_direct` | 1 | Download from such seeders (they see your address). 0 = no |
 
 **Bridge**
 
@@ -698,6 +721,7 @@ Important environment variables:
 | `LBRY_TCP_CC` | Congestion control on the blob port under Linux, default `bbr`. Empty = the system default |
 | `LBRY_BLOB_ROOM` | From this many blobs in the folder `blobs` on, new ones go into subfolders (default 1,000,000, on exFAT/FAT32 5,000) |
 | `LBRY_QUIC_CC` | `cubic` returns iroh connections (bridge, feed, live) to the older congestion control instead of BBR |
+| `LBRY_IROH_RELAY`, `LBRY_IROH_CA` | A relay server of your own (`iroh-relay`) instead of those run by n0, for example `https://relay.example`, and with a certificate of your own the file of the issuing authority (DER). All nodes involved need the same entry |
 | `LBRY_TEST_NET` | `1` for test runs: the node looks for bridges, reflectors, feed and census at meeting points of its own and does not knock at other people's nodes. In the Android emulator the app sets it by itself |
 
 More variables (`LBRY_DHT_*`, `LBRY_IP_DAILY_MB`, `LBRY_UPLOAD_MAX_GB` and others) control details of the DHT and the
@@ -718,6 +742,8 @@ In the node's working folder you will find, among others:
 | `chansize.tsv` | Entries and size of the channels as counted by the node |
 | `newver.tsv` | Newest known version and when the node last looked |
 | `pins.tsv`, `pin_channels.tsv` | What is preserved long-term: videos and whole channels |
+| `seen.tsv` | Videos that were only watched, and when last |
+| `seed_days.txt` | Bytes shared per day, for the daily limit and the display of the last 7 days |
 | `bridge_key.bin` | **Secret key of the bridge/seeder.** Back it up, do not share. Lost = new ID |
 | `bridge_id.txt` | The matching public ID (to hand out) |
 | `bridge_banned.txt` | Blocked endpoint IDs |
@@ -810,7 +836,7 @@ Before the release, the public history of the LBRY SDK (`lbrynet`) was read for 
 1,806 issues and the neighbouring projects (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android, lbcd). This is a review, not a benchmark. These gaps were found
 in our node:
 
-| Gap | Old problem | State in 0.7.9 |
+| Gap | Old problem | State in 0.8.0 |
 |---|---|---|
 | A client that does not read blocks a session forever | #950 | fixed: 30 s without progress end it |
 | A trickling peer holds a downloader | #2070, #701 | fixed: at least 64 KB per 20 s, at most 5 minutes per blob |
@@ -832,7 +858,8 @@ wallet server; time limits on all hub calls; limits per session, per IP and per 
 
 - **Run tests** in a fresh folder, not in the data folder of a running node. Some read `node_settings.tsv` and `headers.dat` from the current folder.
 - **Interface:** the parts are in `ui/`. After a change, `python3 ui/bauen.py` builds `src/ui.html` and the files loaded later. German strings are the keys of the English dictionary
-  (`ui/js/sprache/`).
+  (`ui/js/sprache/`). On opening, the last picture of the home page is there at once (`ui/js/start/08-bild.js`), remembered by the browser. The main script is a file of its own
+  and is fetched only once per version. Large areas such as network, studio and trading are loaded only when you open them, and fetched ahead of time when nothing else is going on.
 - **Program packages:** `scripts/build-release.sh` (Linux x86-64 and ARM64) and `scripts/build-release.ps1` (Windows) put an archive with a checksum into `dist/`.
   `.github/workflows/release.yml` does the same on GitHub.
 - **Apps for Windows and macOS:** see [app/README.md](../app/README.md). **Android app:** source in [`android/`](../android), built by `.github/workflows/android.yml`.

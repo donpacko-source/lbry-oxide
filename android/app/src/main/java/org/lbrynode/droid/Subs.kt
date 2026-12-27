@@ -578,7 +578,7 @@ fun WhoSheet(x: Item) {
             )
             if (st.isNotEmpty()) T(st, 13.5f, 400, modifier = Modifier.padding(top = 10.dp), raw = true)
             if (ids.isNotEmpty()) T(ids.joinToString(" · ") { "$it…" }, 12.5f, 400, p.mut, Modifier.padding(top = 4.dp), lh = 18f, raw = true)
-            if (found > 0 && direct) T("Dein Node probiert diese Seeder beim Laden zuerst. Starte das Laden jetzt noch einmal.", 13f, 400, p.mut, Modifier.padding(top = 6.dp), lh = 19f)
+            if (found > 0 && direct) T("Dein Node lädt jetzt auch bei diesen Seedern. Starte das Laden noch einmal.", 13f, 400, p.mut, Modifier.padding(top = 6.dp), lh = 19f)
             Row(Modifier.padding(top = 6.dp)) {
                 T("Nachfragen", 14f, 500, p.ac, Modifier.tap {
                     st = "…"
@@ -597,7 +597,7 @@ fun WhoSheet(x: Item) {
                 Ask.open(tr("Direktabholung einschalten? Dein Node verbindet sich dann direkt mit diesen Seedern, und sie sehen deine IP-Adresse."), "Einschalten") {
                     Store.scope.launch {
                         try {
-                            Api.post("/api/settings", JSONObject().put("direct_client", "1").toString())
+                            Api.post("/api/settings", JSONObject().put("load_direct", "1").toString())
                             round++
                         } catch (e: Exception) {
                         }

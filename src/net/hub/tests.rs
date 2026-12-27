@@ -604,12 +604,12 @@ fn stumme_hubs_halten_nicht_auf() {
     let quiet = silent.local_addr().unwrap().to_string();
     let good = plain_hub(answers(GENESIS, 0, ""));
     let t = std::time::Instant::now();
-    let mut d = Dial::new(vec!["127.0.0.1:1".into(), quiet, good.clone()], false);
+    let mut d = Dial::new(vec!["127.0.0.1:1".into(), quiet, good.clone()], false, false);
     assert!(d.next().unwrap().1.is_err());
     let (addr, c) = d.next().unwrap();
     assert!(addr == good && c.is_ok());
     assert!(t.elapsed() < Duration::from_secs(4), "{:?}", t.elapsed());
-    assert!(Dial::new(vec![], false).next().is_none());
+    assert!(Dial::new(vec![], false, false).next().is_none());
 }
 
 #[test]

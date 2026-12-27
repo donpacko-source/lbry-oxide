@@ -28,8 +28,5 @@ $('pw_go').onclick=async()=>{const m=$('pw_msg'),o=$('pw_old').value,n=$('pw_new
   if(!j.ok){m.textContent=j.error||'Fehler';return}
   ['pw_old','pw_new','pw_new2'].forEach(i=>$(i).value='');m.textContent='Passwort geändert, Wallet ist jetzt gesperrt';wShownXpub='';wstate()
  }catch(e){m.textContent='nicht erreichbar'}finally{$('pw_go').disabled=false}};
-let t0='abos';try{t0=localStorage.getItem('tab')||'abos'}catch(e){}
-if(GUEST)t0='abos';
-try{if(!GUEST&&localStorage.getItem('mseen')!=='1'){t0='mitmachen';localStorage.setItem('mseen','1')}}catch(e){}
-showTab(['abos','videos','upload','pc','medien','wallet','node','settings','kanal','subs','blobs','speicher','netz','traffic','mitmachen'].includes(t0)?t0:'abos');
+showTab(STAB);
 function pbReset(){const p=$('playbox');p.classList.remove('float');['left','top','right','bottom','width'].forEach(k=>p.style[k]='')}

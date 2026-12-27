@@ -8,7 +8,10 @@ html html/04-tags.html 0
 js js/start/05-lo.js 0
 js js/start/06-s1.js 0
 html html/07-seite.html 0
-js js/08-kern/01-pausieren.js
+css css/34-zusatz.css 0
+css css/35-pc.css 0
+js js/start/08-bild.js 0
+js@kern js/08-kern/01-pausieren.js
 js+ js/08-kern/02-setcache.js
 js+ js/08-kern/03-netcache.js
 js+ js/08-kern/03b-nachladen.js
@@ -77,6 +80,7 @@ js+ js/08-kern/67b-sichern.js
 js+ js/08-kern/68-app-installation-pwa-service.js n
 js+ js/08-kern/69-anonym.js
 js+ js/08-kern/70-schriftart.js
+js+ js/08-kern/71-startbild.js
 js js/schichten/09-menu-v2.js n
 js js/schichten/12-idbox-v1.js n
 js js/schichten/17-raw-v1.js n
@@ -86,11 +90,9 @@ js js/wallet/26-wallet-tabs-v1.js n
 js js/schichten/27-polish-v1.js n
 js js/einstellungen/28-einstellungen-v1.js n
 js js/einstellungen/29-roles-v1.js n
+js js/schichten/30a-direkt-v1.js n
 html html/31-abstand.html 0
 js js/schichten/32-caps-v1.js n
-js js/schichten/33-viewdel-v1.js n
-css css/34-zusatz.css n
-css css/35-pc.css n
 js js/schichten/35-discmore-v1.js n
 js js/player/36-playonly-v1.js n
 js js/schichten/37-face-v1.js n

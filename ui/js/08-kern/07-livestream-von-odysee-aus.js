@@ -185,13 +185,18 @@ let resLen='',lastClaims=null;
 function lenChips(){const w=el('div','fchips full');w.style.padding='4px 0 2px';w.appendChild(el('span','sm mut','Länge'));w.lastChild.style.cssText='align-self:center;margin-right:2px';
  [['','Alle'],['s','bis 5 Min'],['m','5–20 Min'],['l','20–60 Min'],['xl','über 1 Std']].forEach(o=>{const b=el('button','fc'+(o[0]===resLen?' on':''),o[1]);b.type='button';
   b.onclick=()=>{resLen=o[0];if(chanCtx)loadChannel(chanCtx.id,0,chanCtx.name);else if(lastClaims)showClaims(lastClaims)};w.appendChild(b)});return w}
+/*Zuletzt geöffnete Listen: Wer zurückkommt, sieht sie sofort. Sind sie älter als eine Minute, schaut die Seite nebenher nach, ob es Neues gibt*/
+const LST=new Map();let lstNo=0;
+const lstGet=k=>{const e=LST.get(k);return e&&Date.now()-e.t<900000?e:null},lstPut=(k,j)=>{LST.delete(k);LST.set(k,{t:Date.now(),j:j});if(LST.size>20)LST.delete(LST.keys().next().value)},lstSame=(a,b)=>a.total===b.total&&a.items.map(cardKey).join()===b.items.map(cardKey).join();
 function showClaims(j0){
  try{document.querySelector('section[data-tab=suchen]').classList.toggle('inch',!!chanCtx)}catch(e){}
  let j=j0;if(!chanCtx)lastClaims=j0;
  if(!chanCtx&&resLen&&j0.ok){j=Object.assign({},j0,{items:(j0.items||[]).filter(x=>x.kind==='channel'||lenMatch(resLen,x))})}
  const box=$('cres-list');
  /*Derselbe Kanal, derselbe Reiter: den Kopf stehen lassen, sonst flackert er bei jeder Seite*/
- let hd=chanCtx&&box.querySelector(':scope>.mc');if(hd&&(hd._id!==chanCtx.id||hd._tab!==chanTab))hd=null;box.textContent='';
+ let hd=chanCtx&&box.querySelector(':scope>.mc');if(hd&&(hd._id!==chanCtx.id||hd._tab!==chanTab))hd=null;const oldC=cardOld(box);box.textContent='';
+ /*Der Kopf stand schon, bevor die Zahl bekannt war*/
+ if(hd&&j.total){const t=hd.querySelector('[data-chtot]');if(t&&!t.dataset.srv)chTotSet(t,chanCtx.id,chAll(chanCtx.id,j.total))}
  if(chanCtx){if(j.ok)chanLast=j0;if(!hd){hd=chanHeader(j);hd._id=chanCtx.id;hd._tab=chanTab}box.appendChild(hd)}
  if(!j.ok){claimMsg(j.error||'Fehler');if(chanCtx){const e=el('div','full mut',j.error||'Fehler'),b=el('button','alt','Nochmal versuchen');b.type='button';b.style.marginTop='10px';b.onclick=()=>loadChannel(chanCtx.id,0,chanCtx.name);e.append(document.createElement('br'),b);box.appendChild(e)}return}
  let m=(j.items.length?j.items.length+' Treffer':'nichts gefunden')+' von '+j.server;
@@ -211,7 +216,7 @@ function showClaims(j0){
  if(!j.items.length){const e=el('div','full mut',resLen&&chanTab!=='p'?'Nichts in dieser Länge gefunden.':!chanCtx||chanYear?'Nichts gefunden.':chanTab==='p'?'Noch keine Artikel.':'Noch keine Videos.');box.appendChild(e)}
  const only=j.items;
  let softN=0;
- only.forEach(x=>{if(!chanCtx&&isHidden(x))return;if(!chanCtx&&!showSoft&&x.kind!=='channel'&&isSoftItem(x)){softN++;return}if(chanCtx){x._chan=chanCtx.name;x._chanId=chanCtx.id}box.appendChild(vTile(x))});
+ only.forEach(x=>{if(!chanCtx&&isHidden(x))return;if(!chanCtx&&!showSoft&&x.kind!=='channel'&&isSoftItem(x)){softN++;return}if(chanCtx){x._chan=chanCtx.name;x._chanId=chanCtx.id}box.appendChild(cardFor(oldC,x))});
  if(softN){const n=el('div','full softnote');n.appendChild(el('span','sm','⚠ '+softN+' '+T0(softN===1?'Programm ausgeblendet. Programme können Schadcode enthalten.':'Programme ausgeblendet. Programme können Schadcode enthalten.')));const b=el('button','alt',T0('Anzeigen'));b.onclick=()=>{showSoft=true;showClaims(j0)};n.appendChild(b);box.insertBefore(n,box.firstChild)}
  else if(showSoft&&!chanCtx){const n=el('div','full sm mut');n.appendChild(document.createTextNode(T0('Programme werden angezeigt.')+' '));const b=el('button','alt',T0('Ausblenden'));b.onclick=()=>{showSoft=false;showClaims(j0)};n.appendChild(b);if(only.some(isSoftItem))box.insertBefore(n,box.firstChild)}
  pager(box,j);
@@ -261,25 +266,31 @@ async function loadChannel(id,offset,name){
  const yi=chanYear&&chanTab!=='p'&&CHY[id]?CHY[id].years.find(y=>y[0]===chanYear):null,ya=Date.UTC(chanYear,0,1)/1000,yb=Date.UTC(chanYear+1,0,1)/1000;
  const cut=yi?chanOrder==='release_time_asc'?ya:yb:0;
  chanCtx={id:id,name:name};{const h=$('chead');if(h&&!/^Kanal/.test(h.textContent))h.textContent='Kanal'}
- const tab=chanTab,typ=chType();
- if(same&&chanLast&&chanLast._id===id){showClaims({ok:true,items:[],total:0,offset:0,_wait:1});claimMsg('lade Kanal …')}else{claimMsg('lade Kanal …');$('cres-list').textContent='';skel($('cres-list'))}
+ const tab=chanTab,typ=chType(),no=++lstNo,key=[id,offset,tab,chanOrder,chanYear,resLen,cut].join('|'),old=lstGet(key);
+ const show=j=>{j._id=id;j._tab=tab;showClaims(j)};
+ if(old){show(old.j);if(Date.now()-old.t<60000)return}
  try{const get=async o=>{const k=await chFetch(id,o,PAGE,cut,chanOrder,typ);if(!k)throw 0;
    if(yi&&k.ok){k.ytotal=yi[1];k.items=(k.items||[]).filter(x=>x.release_time>=ya&&x.release_time<yb)}return k};
-  const j=await get(offset);
+  /*Erst fragen, dann den Kopf zeichnen: Er fragt selbst einiges, die Liste hat Vorrang*/
+  const first=get(offset);first.catch(()=>{});if(!old){showClaims({ok:true,items:[],total:0,offset:0,_wait:1});claimMsg('lade Kanal …')}
+  const j=await first;
   if(resLen&&typ==='media'&&j.ok){let all=(j.items||[]).slice(),o=offset+PAGE,n=0;
    while(o<Math.min(j.ytotal||Infinity,capped(j.total)?Infinity:j.total)&&n<9&&chanCtx&&chanCtx.id===id){claimMsg('lade Kanal … '+Math.min(o,j.total)+' von '+j.total);let k;try{k=await get(o)}catch(e){break}if(!k.ok)break;all=all.concat(k.items||[]);o+=PAGE;n++}
    j.items=all.filter(x=>lenMatch(resLen,x));j.noPager=true}
-  if(!chanCtx||chanCtx.id!==id||chanTab!==tab&&(chanTab==='v'||chanTab==='p'))return;
+  if(j.ok&&j.total)lstPut(key,j);
+  if(no!==lstNo||!chanCtx||chanCtx.id!==id||chanTab!==tab&&(chanTab==='v'||chanTab==='p'))return;
+  if(old&&(!j.ok||lstSame(old.j,j)))return;
   /*Nur Artikel im Kanal: gleich die zeigen*/
   if(!same&&tab==='v'&&j.ok&&!j.total){const c=await chTypes(id).then(()=>CHT[id]);if(chanCtx&&chanCtx.id===id&&chanTab==='v'&&c&&c.doc){chanTab='p';return loadChannel(id,0,name)}}
-  j._id=id;j._tab=tab;showClaims(j)}catch(e){if(chanCtx&&chanCtx.id===id)showClaims({ok:false,error:'nicht erreichbar'})}
+  show(j)}catch(e){if(!old&&no===lstNo&&chanCtx&&chanCtx.id===id)showClaims({ok:false,error:'nicht erreichbar'})}
 }
 let lastQ='',lastMode='stream';
 async function claimGo(path,v){
  try{document.querySelector('section[data-tab=suchen]').classList.remove('inch')}catch(e){}
  v=(v||lastQ||'').trim();if(!v){claimMsg('Bitte etwas eingeben');return}
- lastQ=v;chanCtx=null;claimMsg('frage Server …');$('cres-list').textContent='';skel($('cres-list'));
- try{showClaims(await (await fetch(path+encodeURIComponent(v))).json())}catch(e){claimMsg('nicht erreichbar')}}
+ lastQ=v;chanCtx=null;const no=++lstNo,key=path+v,old=lstGet(key);
+ if(old){showClaims(old.j);if(Date.now()-old.t<60000)return}else{claimMsg('frage Server …');$('cres-list').textContent='';skel($('cres-list'))}
+ try{const j=await (await fetch(path+encodeURIComponent(v))).json();if(j.ok&&j.items.length)lstPut(key,j);if(no!==lstNo||old&&(!j.ok||lstSame(old.j,j)))return;showClaims(j)}catch(e){if(!old&&no===lstNo)claimMsg('nicht erreichbar')}}
 function qKind(v){v=v.trim();return /^(lbry:\/\/|@)/.test(v)?'resolve':'stream'}
 function doSearch(v,mode){v=(v||'').trim();if(!v)return;mode=mode||qKind(v);lastQ=v;lastMode=mode;
  showTab('suchen');window.scrollTo(0,0);$('chead').textContent='Ergebnisse für „'+v+'“';$('rq').value=v;cmodePaint();
@@ -305,10 +316,11 @@ async function subAdd(id,name,auto,ann,back,btn){
   if(!j.ok){claimMsg(j.error||'Fehler');btn.disabled=false;return}
   btn.textContent='abonniert';showSubs(j)}catch(e){claimMsg('nicht erreichbar');btn.disabled=false}
 }
-const wiz={w:false,c:false,p:false,s:false};let wizSig='',chipSig='',subBoxSig='';
+/*Noch nicht bekannt: undefined. Erst wenn alles feststeht, erscheinen die ersten Schritte, sonst blitzten sie bei jedem Öffnen auf*/
+const wiz={};let wizSig='',chipSig='',subBoxSig='';
 function renderWiz(){
  const box=$('wiz');let hide=false;try{hide=localStorage.getItem('wizHide')==='1'}catch(e){}
- const all=wiz.w&&wiz.c&&wiz.p&&wiz.s;if(hide||all){box.style.display='none';wizSig='';return}
+ const all=wiz.w&&wiz.c&&wiz.p&&wiz.s;if(hide||all||['w','c','p','s'].some(k=>wiz[k]===undefined)){box.style.display='none';wizSig='';return}
  const wsg=[wiz.w,wiz.c,wiz.p,wiz.s,document.documentElement.lang].join();if(wsg===wizSig&&box.style.display===''&&$('wizsteps').childElementCount)return;wizSig=wsg;
  box.style.display='';const L=$('wizsteps');L.textContent='';
  [[wiz.w,'Wallet anlegen','12 Wörter und Passwort, damit du senden und veröffentlichen kannst','wallet'],
@@ -320,7 +332,7 @@ function renderWiz(){
   if(!st[0]){const b=el('button','alt','Los');b.style.padding='6px 12px';b.onclick=()=>{showTab(st[3]);window.scrollTo(0,0)};d.appendChild(b)}
   L.appendChild(d)})}
 $('wizx').onclick=()=>{try{localStorage.setItem('wizHide','1')}catch(e){}renderWiz()};
-let subIds=new Set(),subList=[],feedAt=0,feedBusy=false,feedItems=[],tabNow='abos';
+let subIds=new Set(),subList=[],subsKnown=false,feedAt=0,feedBusy=false,feedItems=[],tabNow='abos';
 function renderChips(){
  for(const cid of ['chips','chips2']){const c=$(cid);if(!c)continue;c.textContent='';
   subList.forEach(x=>{const d=el('div','chip');d.dataset.cid=x.id;d.appendChild(avatar(x.name||x.id,'av',x.id));d.appendChild(el('span',null,cleanName(x.name)||x.id.slice(0,6)));
@@ -332,13 +344,13 @@ function snapGet(k){try{const j=JSON.parse(localStorage.getItem('snap:'+k)||'nul
 function snapPut(k,items){try{if(!items||!items.length)return;const slim=items.slice(0,30).map(x=>{const o={};for(const f in x){if(f==='description'||f==='_prep')continue;o[f]=x[f]}return o});const t=JSON.stringify({t:Date.now(),items:slim});if(t.length<400000)localStorage.setItem('snap:'+k,t)}catch(e){}}
 function discSnapKey(){return 'disc:'+[disc.order,disc.days,disc.lang?1:0,disc.lp,disc.len||'',disc.tags||'',GUEST?1:0].join('|')}
 function renderFeed(){
- const box=$('feed');box.textContent='';
+ const box=$('feed');
  const seen=new Set();const items=feedItems.filter(x=>{if(!x.claim_id||seen.has(x.claim_id))return false;seen.add(x.claim_id);return true})
   .sort((a,b)=>(b.release_time||0)-(a.release_time||0)).slice(0,36);
- items.forEach(x=>box.appendChild(vTile(x)));
- if(feedBusy&&!items.length)skel(box,3)}
+ if(items.length||!feedBusy)vCards(box,items);else{box.textContent='';skel(box,3)}}
 async function loadFeed(force){
  if(feedBusy)return;
+ if(!subsKnown){await loadSubs();if(!subsKnown||feedBusy||feedItems.length)return}
  const msg=$('feedmsg'),box=$('feed');
  if(!subList.length){box.textContent='';msg.textContent='Noch keine Abos. Suche einen Kanal und tippe auf „Abonnieren“.';return}
  if(!force&&feedItems.length&&Date.now()-feedAt<600000){renderFeed();return}

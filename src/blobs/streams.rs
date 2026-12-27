@@ -333,6 +333,11 @@ pub fn whole(hash: &str) -> bool {
     crate::network::Network::have(hash) && info_cached(hash, generation()).map_or(true, |i| i.complete())
 }
 
+/// Ebenso, aber nur, was der Nutzer behalten will: Nur Angesehenes (seen.rs) bietet die Oberfläche weiter zum Laden an.
+pub fn mine(hash: &str) -> bool {
+    whole(hash) && (!crate::seen::has(hash) || crate::pins::all().contains(hash))
+}
+
 fn scan() -> Vec<Info> {
     let gen = GENERATION.load(Ordering::Relaxed);
     // Bei aktivem Blob-Index: SD-Blobs kommen aus dem Index, der Blob-Ordner wird nicht aufgezählt.
@@ -506,12 +511,12 @@ pub fn json() -> String {
 
 fn json_build() -> String {
     let noann = crate::subs_run::no_announce();
-    let pins = crate::pins::all();
+    let (pins, seen) = (crate::pins::all(), crate::seen::all());
     let items: Vec<String> = all()
         .iter()
         .map(|i| {
             format!(
-                "{{\"sd\":{},\"title\":{},\"size\":{},\"have\":{},\"total\":{},\"complete\":{},\"offer\":{}{}}}",
+                "{{\"sd\":{},\"title\":{},\"size\":{},\"have\":{},\"total\":{},\"complete\":{},\"offer\":{}{}{}}}",
                 json_str(&i.sd_hash),
                 json_str(&i.title),
                 i.size,
@@ -519,7 +524,8 @@ fn json_build() -> String {
                 i.total,
                 i.complete(),
                 !noann.contains(&i.sd_hash.to_ascii_lowercase()),
-                if pins.contains(&i.sd_hash) { ",\"pin\":true" } else { "" }
+                if pins.contains(&i.sd_hash) { ",\"pin\":true" } else { "" },
+                if seen.contains_key(&i.sd_hash) && !pins.contains(&i.sd_hash) { ",\"seen\":true" } else { "" }
             )
         })
         .collect();
@@ -579,6 +585,7 @@ pub fn delete_as(sd_hash: &str, why: &str) -> Result<(usize, u64), String> {
     let sd_hash = sd_hash.trim().to_ascii_lowercase();
     let sd = read_sd(&sd_hash).ok_or_else(|| "Stream nicht vorhanden".to_string())?;
     crate::network::cancel_stream(&sd_hash); // laufenden Download dieses Streams stoppen
+    crate::seen::forget(&sd_hash);
     crate::stats::job_drop(&sd_hash);
     let mut n = 0usize;
     let mut bytes = 0u64;

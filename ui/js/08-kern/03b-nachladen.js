@@ -7,14 +7,19 @@ setInterval(()=>{try{if(!UIV||!cur||!cur.uiv||cur.uiv===UIV||document.getElement
 window.teil=g=>TEILE[g]=TEILE[g]||new Promise((ok,no)=>{const s=document.createElement('script');s.src=teilUrl(g);s.onload=()=>ok();s.onerror=()=>{delete TEILE[g];s.remove();const t='Dieser Bereich ließ sich nicht laden. Ist der Node erreichbar?';try{rToast('<span class="x">'+(window.tr?window.tr(t):t)+'</span>')}catch(e){}no(new Error(t))};document.head.appendChild(s)});
 /*Welche Gruppen ein Bereich braucht (in dieser Reihenfolge). Beim ersten Öffnen werden sie geladen, dann läuft showTab noch einmal*/
 const LZT={upload:['creator','studio'],node:['netz'],netz:['netz'],speicher:['netz'],traffic:['netz'],blobs:['netz']},LZD={};
-function lzGo(n){const g=GUEST?null:LZT[n];if(!g||LZD[g[0]])return;const s=document.querySelector('section[data-tab='+n+']');LZD[g[0]]=1;
- /*Der Creator-Bereich sortiert seine Karten erst selbst: bis dahin nicht zeigen*/
- let wait=null;const tm=[];if(n==='upload'&&s){s.style.visibility='hidden';
-  tm.push(setTimeout(()=>{wait=document.createElement('div');wait.className='sm mut';wait.id='lzwait';wait.style.cssText='padding:40px 16px;text-align:center';wait.textContent=T0('Der Bereich wird geladen')+' …';s.before(wait);const f=()=>{if(wait&&wait.isConnected){wait.hidden=tabNow!==n;tm.push(setTimeout(f,300))}};f()},700));
-  tm.push(setTimeout(()=>{if(!wait)return;wait.textContent=T0('Die Verbindung zum Node ist gerade langsam.')+' ';const b=document.createElement('button');b.className='alt';b.type='button';b.textContent=T0('Seite neu laden');b.onclick=()=>location.reload();wait.appendChild(b)},12000))}
- g.reduce((p,x)=>p.then(()=>teil(x)),Promise.resolve()).then(()=>{if(LZT[tabNow]&&LZT[tabNow][0]===g[0])window.showTab(tabNow)}).catch(()=>{delete LZD[g[0]]}).then(()=>{tm.forEach(clearTimeout);if(wait)wait.remove();if(s)s.style.visibility=''})}
-/*Die Creator-Teile in Ruhe vorab holen: Danach öffnet der Bereich ohne neue Anfrage*/
-if(!GUEST)addEventListener('load',()=>setTimeout(()=>{['creator','studio'].reduce((p,g)=>p.then(()=>TEILE[g]?0:fetch(teilUrl(g),{priority:'low'}).then(r=>r.text())),Promise.resolve()).catch(()=>{})},6000));
+/*Wartet, bis ein Bereich fertig aussieht (eigene Abfragen durch und Höhe ruhig, höchstens ms): Dann erscheint er in einem Stück*/
+const ruhe=(s,ms)=>new Promise(r=>{const t0=performance.now();let k=0,h=-1;const f=()=>{const n=s?s.offsetHeight:0;k=n===h&&!(window.netBusy&&netBusy()&&performance.now()-t0<ms-100)?k+1:0;h=n;if(k>2||performance.now()-t0>ms)r();else setTimeout(f,20)};setTimeout(f,0)});
+const LZS={};
+function lzGo(n){const g=GUEST?null:LZT[n];if(!g||LZS[n])return;const neu=!LZD[g[0]],s=document.querySelector('section[data-tab='+n+']');LZD[g[0]]=LZS[n]=1;
+ /*Bis dahin dieselben ruhigen Platzhalter wie auf den anderen Seiten*/
+ let w=null;const tm=[];if(s){s.style.visibility='hidden';w=document.createElement('div');w.id='lzwait';
+  w.innerHTML='<div><p class="sm mut" hidden></p><i></i><i></i><i></i><i></i></div>';s.before(w);const p=w.querySelector('p'),f=()=>{if(w.isConnected){w.hidden=tabNow!==n;tm.push(setTimeout(f,200))}};f();
+  tm.push(setTimeout(()=>{p.textContent=T0('Der Bereich wird geladen')+' …';p.hidden=false},1500));
+  tm.push(setTimeout(()=>{p.textContent=T0('Die Verbindung zum Node ist gerade langsam.')+' ';const b=document.createElement('button');b.className='alt';b.type='button';b.textContent=T0('Seite neu laden');b.onclick=()=>location.reload();p.appendChild(b)},12000))}
+ (neu?g.reduce((p,x)=>p.then(()=>teil(x)),Promise.resolve()).then(()=>{if(LZT[tabNow]&&LZT[tabNow][0]===g[0])window.showTab(tabNow)}):teil(g[0])).then(()=>ruhe(s,480)).catch(()=>{delete LZD[g[0]];delete LZS[n]}).then(()=>{tm.forEach(clearTimeout);if(w)w.remove();if(s)s.style.visibility=''})}
+/*Die nachgeladenen Teile einmal je Version in Ruhe vorab holen: Danach liegen sie beim Browser, und jeder Bereich öffnet ohne Wartezeit*/
+if(!GUEST)addEventListener('load',()=>setTimeout(()=>{let v='';try{v=localStorage.getItem('uiwarm')}catch(e){}if(v===UIV)return;
+ ['netz','creator','studio','leser','feedkarte','handel','software','ordner','kette'].reduce((p,g)=>p.then(()=>TEILE[g]?0:fetch(teilUrl(g),{priority:'low'}).then(r=>r.text())),Promise.resolve()).then(()=>{try{localStorage.setItem('uiwarm',UIV)}catch(e){}}).catch(()=>{})},3000));
 /*Platzhalter: tun nichts, bis die Gruppe da ist*/
 ['smLoad','volLoad','plLoad','rnLoad','nlLoad','pcClose','bkClose'].forEach(n=>{window[n]=()=>{}});
 /*Platzhalter, die ihre Gruppe holen und den Aufruf weitergeben*/

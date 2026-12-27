@@ -250,7 +250,7 @@ fun PicsLayer() {
                 try {
                     Files.prep(x)
                     Lib.know(x)
-                    val j = Api.post("/api/get/" + x.sd)
+                    val j = Api.post("/api/get/" + x.sd + "?watch=1")
                     if (j.optBoolean("ok")) ready = true else note = j.optString("error", "Fehler")
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e

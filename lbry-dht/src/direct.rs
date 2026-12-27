@@ -27,6 +27,10 @@ const MISSES: u8 = 2;
 pub(super) const FIRST_WAIT: Duration = Duration::from_millis(2500);
 /// So lange wird eine Adresse, die nicht antwortet, nicht wieder gefragt.
 pub(super) const DEAD_FOR: Duration = Duration::from_secs(2 * 3600);
+/// So lange prüft unsere eigene Adresse, wenn die fremde nicht durchkommt.
+const DEAF_FOR: Duration = Duration::from_secs(600);
+/// So viele müssen uns antworten, während sie der fremden Adresse schweigen, damit es an ihr liegt und nicht an ihnen.
+const DEAF: usize = 3;
 /// Mehr Nodes nimmt die Liste nicht auf.
 pub(super) const MAX_NODES: usize = 5_000;
 
@@ -193,7 +197,7 @@ impl Node {
 impl Inner {
     /// Wer für uns nachsieht, ob ein Node jedem antwortet: die fremde Adresse, sonst wir selbst.
     pub(super) fn scout(&self) -> &Inner {
-        self.stranger.as_ref().map_or(self, |s| &s.inner)
+        self.stranger.as_ref().filter(|_| !self.deaf.lock().unwrap().is_some_and(|t| t.elapsed() < DEAF_FOR)).map_or(self, |s| &s.inner)
     }
 
     /// Pingt alle zugleich (mit `scout`). Wer antwortet, kommt in Liste und Tabelle, wer zweimal schweigt, heraus.
@@ -201,7 +205,36 @@ impl Inner {
     /// `more` liefert laufend weitere, damit ein stummer die anderen nicht aufhält. Zurück kommen die Antwortenden.
     pub(super) fn check_all(&self, addrs: &[SocketAddrV4], online: bool, more: impl Fn() -> Vec<SocketAddrV4>) -> Vec<SocketAddrV4> {
         let scout = self.scout();
-        let mut many = Many::new(scout);
+        let (good, silent) = self.ping_all(scout, addrs, more, |id, a| self.admit(id, a));
+        let mut sure = online || !good.is_empty();
+        if good.is_empty() && !silent.is_empty() && !std::ptr::eq(scout, self) {
+            // Kein einziger hat der fremden Adresse geantwortet. Kommt sie überhaupt durch? Manche Mobilfunknetze lassen nach
+            // vielen Anfragen eine Weile keine neue Adresse mehr zu, manche Firewall nie
+            let mut known: Vec<SocketAddrV4> = self.routing.lock().unwrap().all().into_iter().map(|c| c.addr).collect();
+            known.extend(self.dir.lock().unwrap().nodes.keys());
+            known.retain(|a| !silent.contains(a));
+            known.truncate(5);
+            sure = !self.ping_all(scout, &known, Vec::new, |_, _| {}).0.is_empty();
+            if !sure {
+                let back = Mutex::new(Vec::new());
+                known.extend(&silent);
+                let ours = self.ping_all(self, &known, Vec::new, |id, a| back.lock().unwrap().push((id, a))).0;
+                if ours.len() >= DEAF {
+                    *self.deaf.lock().unwrap() = Some(Instant::now());
+                    back.into_inner().unwrap().into_iter().for_each(|(id, a)| self.admit(id, a));
+                    return ours;
+                }
+            }
+        }
+        if sure {
+            silent.into_iter().for_each(|a| self.unreachable(a));
+        }
+        good
+    }
+
+    /// Pingt alle zugleich von `by` aus, jeden höchstens zweimal. Zurück: wer geantwortet hat und wer nicht.
+    fn ping_all(&self, by: &Inner, addrs: &[SocketAddrV4], more: impl Fn() -> Vec<SocketAddrV4>, met: impl Fn(NodeId, SocketAddrV4)) -> (Vec<SocketAddrV4>, Vec<SocketAddrV4>) {
+        let mut many = Many::new(by);
         let mut addrs = addrs.to_vec();
         let mut todo: VecDeque<usize> = (0..addrs.len()).collect();
         let mut tries = vec![0u8; addrs.len()];
@@ -217,13 +250,13 @@ impl Inner {
             }
             if let Some((i, Ok(r))) = many.next(Duration::from_millis(50)) {
                 if r.is_pong() {
-                    self.admit(r.node_id, addrs[i]);
+                    met(r.node_id, addrs[i]);
                     good.push(addrs[i]);
                 }
             }
             if sweep.elapsed() > Duration::from_millis(200) {
                 sweep = Instant::now();
-                for i in many.late(|i| if tries[i] < 2 { FIRST_WAIT } else { scout.slow_timeout() }) {
+                for i in many.late(|i| if tries[i] < 2 { FIRST_WAIT } else { by.slow_timeout() }) {
                     if tries[i] < 2 {
                         todo.push_back(i);
                     } else {
@@ -237,10 +270,7 @@ impl Inner {
                 }
             }
         }
-        if online || !good.is_empty() {
-            silent.into_iter().for_each(|a| self.unreachable(a));
-        }
-        good
+        (good, silent)
     }
 
     /// Antwortet nicht jedem: aus Liste und Tabelle streichen und eine Weile nicht wieder fragen.

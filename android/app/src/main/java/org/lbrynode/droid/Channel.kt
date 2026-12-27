@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.text.DateFormat
@@ -90,6 +91,18 @@ object Chan {
     private var job: Job? = null
     private val before = ArrayDeque<Pair<String, String>>()
 
+    /** Zuletzt geöffnete Kanäle: Wer zurückkommt, sieht sie sofort. Fünf Minuten lang, die Angaben im Kopf fragt die App trotzdem neu. */
+    private class Seen(val at: Long, val list: List<Item>, val total: Int, val off: Int, val more: Boolean, val info: JSONObject?, val fans: Int, val size: JSONObject?, val types: JSONObject?, val newest: Long, val years: List<Pair<Int, Int>>)
+
+    private val seen = LinkedHashMap<String, Seen>()
+
+    private fun leave() {
+        if (id.isEmpty() || busy || list.isEmpty() || tab != "v" || year != 0 || len.isNotEmpty() || order != "release_time") return
+        seen.remove(id)
+        seen[id] = Seen(System.currentTimeMillis(), list.toList(), total, off, more, info, fans, size, types, newest, years.toList())
+        while (seen.size > 10) seen.remove(seen.keys.first())
+    }
+
     fun open(i: String, n: String) {
         if (i.length != 40) return
         Play.min = true
@@ -99,6 +112,7 @@ object Chan {
 
     private fun set(i: String, n: String) {
         if (id == i) return
+        leave()
         id = i
         name = Item.clean(n)
         info = null
@@ -117,7 +131,24 @@ object Chan {
         newest = 0
         chosen = false
         menu = false
-        load()
+        val s = seen[i]?.takeIf { order == "release_time" && System.currentTimeMillis() - it.at < 300_000 }
+        if (s == null) load() else {
+            job?.cancel()
+            busy = false
+            msg = ""
+            list.clear()
+            list.addAll(s.list)
+            total = s.total
+            off = s.off
+            more = s.more
+            info = s.info
+            infoDone = s.info != null
+            fans = s.fans
+            size = s.size
+            types = s.types
+            newest = s.newest
+            years.addAll(s.years)
+        }
         Store.scope.launch { head(i) }
     }
 
@@ -125,12 +156,14 @@ object Chan {
     fun back() {
         val b = before.removeLastOrNull()
         if (b == null) close() else {
+            leave()
             id = ""
             set(b.first, b.second)
         }
     }
 
     fun close() {
+        leave()
         job?.cancel()
         before.clear()
         id = ""
@@ -138,32 +171,39 @@ object Chan {
         talk = null
     }
 
-    private suspend fun head(i: String) {
+    /** Angaben im Kopf. Alles zugleich fragen: Nacheinander stünde der letzte Teil erst nach mehreren Sekunden da. */
+    private suspend fun head(i: String) = coroutineScope {
         suspend fun get(p: String): JSONObject? = try {
             Api.get(p).takeIf { it.optBoolean("ok") && id == i }
         } catch (e: Exception) {
             null
         }
-        get("/api/resolve?u=" + Api.enc("lbry://@$name#$i"))?.optJSONArray("items")?.let { a ->
-            info = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { it.optString("kind") == "channel" && it.optString("claim_id") == i }
+        launch {
+            get("/api/resolve?u=" + Api.enc("lbry://@$name#$i"))?.optJSONArray("items")?.let { a ->
+                info = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { it.optString("kind") == "channel" && it.optString("claim_id") == i }
+            }
+            if (id == i) infoDone = true
         }
-        if (id != i) return
-        infoDone = true
-        subs(get("/api/subs"))
-        fans = get("/api/followers?ch=$i")?.optInt("count") ?: 0
-        size = get("/api/chansize?ids=$i&want=1")?.optJSONObject("sizes")?.optJSONObject(i)
-        types = get("/api/chantypes?id=$i")
-        // Nur Artikel im Kanal: gleich die zeigen
-        if (id == i && tab == "v" && !chosen && types?.let { it.optInt("doc") > 0 && it.optInt("doc") == it.optInt("total") } == true) {
-            tab = "p"
-            load()
+        launch { subs(get("/api/subs")) }
+        launch { get("/api/followers?ch=$i")?.let { fans = it.optInt("count") } }
+        launch { get("/api/chansize?ids=$i&want=1")?.optJSONObject("sizes")?.optJSONObject(i)?.let { size = it } }
+        launch { get("/api/channel?id=$i&offset=0&n=1&order=release_time")?.optJSONArray("items")?.optJSONObject(0)?.let { newest = it.optLong("release_time") } }
+        val t = launch {
+            get("/api/chantypes?id=$i")?.let { types = it }
+            // Nur Artikel im Kanal: gleich die zeigen
+            if (id == i && tab == "v" && !chosen && types?.let { it.optInt("doc") > 0 && it.optInt("doc") == it.optInt("total") } == true) {
+                tab = "p"
+                load()
+            }
         }
-        newest = get("/api/channel?id=$i&offset=0&n=1&order=release_time")?.optJSONArray("items")?.optJSONObject(0)?.optLong("release_time") ?: 0
-        get("/api/chanyears?id=$i&type=media")?.optJSONArray("years")?.let { a ->
-            years.clear()
-            for (k in 0 until a.length()) a.optJSONArray(k)?.let { years.add(it.optInt(0) to it.optInt(1)) }
-            // Mit den Jahren kennt der Node auch die ganze Zahl
-            if (types?.optBoolean("more") == true) get("/api/chantypes?id=$i")?.let { types = it }
+        launch {
+            get("/api/chanyears?id=$i&type=media")?.optJSONArray("years")?.let { a ->
+                years.clear()
+                for (k in 0 until a.length()) a.optJSONArray(k)?.let { years.add(it.optInt(0) to it.optInt(1)) }
+                // Mit den Jahren kennt der Node auch die ganze Zahl
+                t.join()
+                if (types?.optBoolean("more") == true) get("/api/chantypes?id=$i")?.let { types = it }
+            }
         }
     }
 

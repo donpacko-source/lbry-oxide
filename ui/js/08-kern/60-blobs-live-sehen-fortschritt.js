@@ -55,7 +55,7 @@ async function blPaintStreams(){
   if(blView==='ranges'&&!x.complete)c.appendChild(blRanges(map));
   const st=el('div','sm mut');st.textContent=x.complete?'vollständig · '+x.total+' Blobs':have+' von '+n+(run?' · '+run+' lädt':'')+(bad?' · '+bad+' fehlgeschlagen':'')+(blView==='heat'?' · ein Feld = '+Math.max(1,Math.round(n/Math.min(60,n)))+' Blobs':'');if(x.complete)st.style.color='#4f9e86';c.appendChild(st);
   const a=el('div');a.style.marginTop='4px';
-  if(!x.complete){const b=el('button','bl-lnk','Fehlende nachladen');b.onclick=async()=>{b.textContent='gestartet …';try{await fetch('/api/get/'+x.sd,{method:'POST'})}catch(e){}setTimeout(()=>blTick(true),1500)};a.appendChild(b)}
+  if(!x.complete){const b=el('button','bl-lnk','Fehlende nachladen');b.onclick=async()=>{b.textContent='gestartet …';try{await fetch('/api/get/'+x.sd+'?watch=1',{method:'POST'})}catch(e){}setTimeout(()=>blTick(true),1500)};a.appendChild(b)}
   if(x.have>0){const b=el('button','bl-lnk g',x.complete?'Abspielen':'Ansehen');b.onclick=()=>play(x.sd,x.title,'',x.size,!x.complete);a.appendChild(b)}
   c.appendChild(a);box.appendChild(c)})}
 async function blTick(force){

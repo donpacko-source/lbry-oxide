@@ -3,6 +3,7 @@
 //! Die Oberfläche löscht ein Video, sobald es zu Ende ist oder geschlossen wird. Falls das nicht
 //! passiert (App geschlossen, Absturz, Verbindung weg), löscht dieser Wächter vollständig geladene
 //! Streams, deren Blobs länger als `viewer_keep_min` Minuten nicht mehr angefasst wurden.
+//! Gibt der Nutzer weiter, was er schaut (`way::shares`), löscht die Oberfläche nicht, und der Wächter wartet mindestens einen Tag.
 //! Laufende Downloads werden nie gelöscht.
 //! Was beim Einschalten schon da war, bleibt: Diese Streams stehen in `viewer_keep.txt` (erste Zeile = Zeitpunkt).
 //! Langfristig Gesichertes und eigene Uploads bleiben auch (`pins::guarded`).
@@ -99,7 +100,8 @@ pub fn start() {
             let _ = std::fs::remove_file(KEEP); // beim nächsten Einschalten neu festhalten
             continue;
         }
-        let keep = crate::settings::get_u64("viewer_keep_min").unwrap_or(360).max(5);
+        let least = if crate::way::shares() { 24 * 60 } else { 5 };
+        let keep = crate::settings::get_u64("viewer_keep_min").unwrap_or(360).max(least);
         sweep(keep);
     });
 }

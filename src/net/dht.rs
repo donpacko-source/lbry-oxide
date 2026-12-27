@@ -198,7 +198,6 @@ pub fn udp_port() -> u16 {
 fn run(tcp_arg: Option<u16>) {
     let udp_port = udp_port();
     let tcp_port = env_u16("LBRY_TCP_PORT").or(tcp_arg).unwrap_or(5555);
-    let announce = announce_enabled();
 
     let mut cfg = Config::new(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, udp_port));
     cfg.node_id = load_or_create_node_id(Path::new(ID_FILE));
@@ -218,7 +217,7 @@ fn run(tcp_arg: Option<u16>) {
             return;
         }
     };
-    println!("dht: UDP {udp_port}, Blob-TCP {tcp_port}, ankündigen: {announce}");
+    println!("dht: UDP {udp_port}, Blob-TCP {tcp_port}, ankündigen: {}", announce_enabled());
     crate::portmap::add_extra(udp_port, "UDP"); // damit auch andere zuerst fragen können
 
     let mut seeds = seeds_or_default();
@@ -262,15 +261,19 @@ fn run(tcp_arg: Option<u16>) {
     let mut last_reach: Option<Instant> = None;
     let mut reach_round = rand::random::<u16>() as usize;
     let mut looks = Looks::default();
+    let mut mesh = crate::mesh::Entries::default();
     loop {
         if node.routing_len() == 0 {
             node.bootstrap_persistent(&seeds, Some(Path::new(PEERS_FILE)));
         }
         let mut backlog = false;
+        let announce = announce_enabled(); // der Schalter gilt ohne Neustart
         let way = crate::way::now();
         let via_bridge = way.bridge || announce && !way.direct;
         if !announce && !way.bridge {
-            if crate::limits::phone() {
+            if way.mesh {
+                crate::stats::reach_set("mesh", "andere LBRY Oxide laden direkt bei dir, auch ohne offenen Port");
+            } else if crate::limits::phone() {
                 crate::stats::reach_set("handy", "das Handy trägt sich nicht ins LBRY-Netz ein");
             } else {
                 crate::stats::reach_set("aus", "Sichtbarkeit ist aus, es wird nichts angekündigt");
@@ -278,7 +281,9 @@ fn run(tcp_arg: Option<u16>) {
         }
         if via_bridge {
             crate::blobindex::tick(); // sonst übernimmt das die Ankündigung
-            if !way.bridge {
+            if way.mesh && !crate::bridge_iroh::linked() {
+                crate::stats::reach_set("mesh", "andere LBRY Oxide laden direkt bei dir, auch ohne offenen Port");
+            } else if !way.bridge {
                 crate::stats::reach_set("zu", "von außen kommt niemand durch, deshalb trägt sich dein Node nicht als Anbieter ein");
             } else if crate::bridge_iroh::linked() {
                 crate::stats::reach_set("bruecke", "die Brücke kündigt deine Videos mit ihrer Adresse an");
@@ -295,6 +300,10 @@ fn run(tcp_arg: Option<u16>) {
             }
             backlog = announce_tick(node, &mut last, &mut kinds, announce_all, reannounce, parallel, &mut bulk);
         }
+        if way.mesh {
+            keep_list(node);
+        }
+        backlog |= crate::mesh::tick(node, &mut mesh, reannounce);
         // Der Erreichbarkeitstest läuft nach der ersten Ankündigung, nicht erst, wenn kein Rückstand mehr da ist
         // (neue Blobs erzeugen ständig einen kleinen Rückstand: der Test käme sonst nach einem Neustart erst nach über einer Stunde).
         if announce && !via_bridge && crate::settings::node_on() && !last.is_empty() {
@@ -598,7 +607,7 @@ fn announce_tick(
         v
     };
     // Abos mit "nicht anbieten": SD-Blob und Head-Blob bleiben unangekündigt.
-    let noann = crate::subs_run::no_announce();
+    let noann = crate::subs_run::not_offered();
     if !noann.is_empty() {
         let mut ex: std::collections::HashSet<[u8; 48]> = std::collections::HashSet::new();
         for n in &noann {
@@ -653,8 +662,9 @@ fn announce_tick(
             _ => None,
         })
         .collect();
-    // Ohne Kontakt zum Netz nichts versuchen: sonst gälte alles als „fehlgeschlagen“ und käme erst viel später wieder dran
-    if due.is_empty() || offline(node) {
+    // Ohne Kontakt zum Netz nichts versuchen: sonst gälte alles als „fehlgeschlagen“ und käme erst viel später wieder dran.
+    // Die Liste vom letzten Lauf genügt dafür nicht, beim Hochfahren ist das WLAN oft noch nicht da
+    if due.is_empty() || node.routing_len() == 0 {
         return false;
     }
     // Die Liste ist nach Hash sortiert, benachbarte Hashes landen bei denselben Nodes: vorher mischen, damit sich die Last
@@ -1029,7 +1039,7 @@ fn spread(round: usize, n: usize) -> usize {
 /// Node-ID, anderer UDP-Port), denn das lbry-sdk verschweigt dem Fragenden den eigenen Eintrag. `round` wählt jedes Mal ein
 /// anderes Video. Das Ergebnis geht an die UI (stats::reach_set).
 fn reach_check(node: &DhtNode, round: usize, looks: &mut Looks) {
-    let noann = crate::subs_run::no_announce();
+    let noann = crate::subs_run::not_offered();
     let mut sds: Vec<[u8; 48]> = local_blob_hashes()
         .into_iter()
         .filter(|h| matches!(classify(h), Some(_)))
@@ -1082,6 +1092,14 @@ pub fn find_peers(blob_hash_hex: &str) -> Vec<String> {
     peers_of(blob_hash_hex, DhtNode::find_first)
 }
 
+/// Alle Einträge zu einem Schlüssel, möglichst mit einer einzigen Runde: Meistens steht dort nichts.
+pub fn find_listed(key: [u8; 48]) -> Vec<lbry_dht::wire::CompactPeer> {
+    let Some(node) = NODE.get() else { return Vec::new() };
+    let v = node.find_listed(key).unwrap_or_else(|| node.find_all(key));
+    keep_list(node);
+    v
+}
+
 /// Wie viele Nodes diesen Blob anbieten. Wartet auf alle Antworten.
 pub fn count_peers(blob_hash_hex: &str) -> usize {
     peers_of(blob_hash_hex, DhtNode::find_all).len()
@@ -1096,7 +1114,9 @@ pub fn count_others(blob_hash_hex: &str) -> Option<usize> {
     keep_list(node);
     let (me, mut own) = (node.node_id(), crate::bridge_iroh::link_ips());
     own.extend(own_ips());
-    let mut ips: Vec<Ipv4Addr> = peers?.into_iter().filter(|p| p.node_id != me && !own.contains(&p.ip)).map(|p| p.ip).collect();
+    let mut ips: Vec<Ipv4Addr> = peers?.into_iter().filter(|p| p.node_id != me).map(|p| p.ip).collect();
+    ips.extend(crate::mesh::homes(blob_hash_hex));
+    ips.retain(|ip| !own.contains(ip));
     ips.sort_unstable();
     ips.dedup();
     Some(ips.len())
@@ -1367,13 +1387,29 @@ fn dt_with<R>(f: impl FnOnce(&mut DhtTest) -> R) -> R {
 /// Treffpunkt im DHT: Unter einem festen Namen finden sich Brücken, Reflektoren, Feed-Nodes und der Zensus.
 /// Prüfläufe (`LBRY_TEST_NET=1`) treffen sich woanders, damit sie nicht bei fremden Nodes anklopfen und dort in der Liste stehen.
 pub fn meeting_key(name: &str) -> [u8; 48] {
+    key_of(name, test_net())
+}
+
+/// Ebenso ein Schlüssel zu einem Namen und einem Hash.
+pub fn meeting_key_of(name: &str, hash: &[u8; 48]) -> [u8; 48] {
+    key_of_bytes(name, hash, test_net())
+}
+
+fn test_net() -> bool {
     static TEST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    key_of(name, *TEST.get_or_init(|| std::env::var("LBRY_TEST_NET").as_deref() == Ok("1")))
+    *TEST.get_or_init(|| std::env::var("LBRY_TEST_NET").as_deref() == Ok("1"))
 }
 
 fn key_of(name: &str, test: bool) -> [u8; 48] {
+    key_of_bytes(name, b"", test)
+}
+
+pub fn key_of_bytes(name: &str, more: &[u8], test: bool) -> [u8; 48] {
     use sha2::{Digest, Sha384};
-    Sha384::digest(format!("{}{name}", if test { "test:" } else { "" })).into()
+    let mut h = Sha384::new_with_prefix(if test { "test:" } else { "" });
+    h.update(name);
+    h.update(more);
+    h.finalize().into()
 }
 
 pub fn reflector_test_key() -> [u8; 48] {
@@ -1654,7 +1690,7 @@ pub fn iroh_find(endpoint_id: &[u8; 32]) -> Vec<(Ipv4Addr, u16)> {
 }
 
 /// Brauchbare Ziele: Port gesetzt, keine private, Loopback-, Link-lokale oder Multicast-Adresse.
-fn iroh_addr_ok(ip: Ipv4Addr, port: u16) -> bool {
+pub fn iroh_addr_ok(ip: Ipv4Addr, port: u16) -> bool {
     port != 0 && !ip.is_private() && !ip.is_loopback() && !ip.is_link_local() && !ip.is_multicast() && !ip.is_unspecified() && !ip.is_broadcast()
 }
 

@@ -72,11 +72,12 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  else light(1,'bad','DHT ohne Kontakte','keine Seeds erreichbar, siehe dht_seeds.txt');
  // 2 Erreichbarkeit
  /*Handy: Die Lage kommt vom gewählten Weg, sie steht auch fest, solange das DHT noch startet*/
- const r=s.way&&s.way.phone?Object.assign({},s.reach,{state:{phone:'handy',bridge:'bruecke',search:'suche'}[s.way.giving]||'aus'}):s.reach;
+ const r=s.way&&s.way.phone?Object.assign({},s.reach,{state:{phone:'handy',bridge:'bruecke',search:'suche',mesh:'mesh',share:'mesh'}[s.way.giving]||'aus'}):s.reach;
  $('lt2').classList.toggle('ph0',r.state==='handy');
  if(r.state==='handy')light(2,'ok','Nicht im Netz eingetragen','Das Handy trägt sich nicht ins LBRY-Netz ein');
- else if(r.state!=='bruecke'&&r.state!=='suche'&&(!s.visible||r.state==='aus'))light(2,'warn','Nicht sichtbar','Sichtbarkeit ist aus, es wird nichts angekündigt');
+ else if(r.state!=='bruecke'&&r.state!=='suche'&&r.state!=='mesh'&&(!s.visible||r.state==='aus'))light(2,'warn','Nicht sichtbar','Sichtbarkeit ist aus, es wird nichts angekündigt');
  else if(r.state==='bruecke')light(2,'ok','Sichtbar über die Brücke','Die Brücke bietet deine Videos mit ihrer Adresse an');
+ else if(r.state==='mesh')light(2,'ok','Erreichbar ohne offenen Port',s.way&&s.way.giving==='share'?'Andere LBRY Oxide laden direkt bei dir, was vollständig hier liegt':'Andere LBRY Oxide laden direkt bei dir, für die übrigen LBRY-Apps sucht dein Node noch eine Brücke');
  else if(r.state==='suche')light(2,'warn','Noch keine Brücke verbunden','Bis dahin kann niemand bei dir laden, dein Node sucht weiter');
  else if(r.state==='zu')light(2,'bad','Von außen nicht erreichbar','Dein Node gibt nichts ab. Port '+s.tcp_port+' öffnen oder unter „Netz“ die Rolle „Seeder“ wählen');
  else if((r.state==='ok'||r.state==='fehlt')&&r.ago>1800)light(2,'warn','Erreichbarkeit: Messung ist alt',ago(r.ago)+' zuletzt geprüft, die neue Prüfung läuft nach der Ankündigung ('+(r.state==='ok'?'zuletzt: auffindbar':'zuletzt: nicht auffindbar')+')');

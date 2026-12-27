@@ -124,7 +124,7 @@ fn excluded() -> Box<dyn Fn(&H48) -> bool> {
             Box::new(move |h| !keep.contains(h))
         }
         _ => {
-            let no: HashSet<H48> = crate::subs_run::no_announce().iter().filter_map(|h| h48(h)).collect();
+            let no: HashSet<H48> = crate::subs_run::not_offered().iter().filter_map(|h| h48(h)).collect();
             Box::new(move |h| no.contains(h))
         }
     }

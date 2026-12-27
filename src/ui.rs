@@ -31,8 +31,51 @@ pub fn run(tcp_port: u16) {
     open_browser(port);
     crate::thr::spawn(move || run_guest(tcp_port));
     for s in l.incoming().flatten() {
-        crate::thr::spawn(move || handle(s, tcp_port, false));
+        crate::thr::spawn(move || serve(s, tcp_port));
     }
+}
+
+/// Über eine Verbindung stellt der Browser eine Anfrage nach der anderen. Für jede neu zu verbinden kostete ihn einen weiteren Weg hin und
+/// zurück, spürbar durch einen Tunnel. Offen bleibt sie nur nach einer Antwort mit bekannter Länge, siehe `conn_line`.
+fn serve(s: TcpStream, tcp_port: u16) {
+    static OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    use std::sync::atomic::Ordering::Relaxed;
+    let few = OPEN.fetch_add(1, Relaxed) < 40;
+    let mut again = false;
+    while let Ok(c) = s.try_clone() {
+        KEEP.set(Keep::No);
+        handle(c, tcp_port, false, if again { IDLE } else { FIRST });
+        if KEEP.get() != Keep::Yes || !few {
+            break;
+        }
+        again = true;
+    }
+    OPEN.fetch_sub(1, Relaxed);
+}
+
+/// So lange wartet eine Verbindung auf ihre erste und auf jede weitere Anfrage.
+const FIRST: Duration = Duration::from_secs(8);
+const IDLE: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, PartialEq)]
+enum Keep {
+    No,
+    /// Die Anfrage ist ganz gelesen und der Browser kann weitere stellen.
+    May,
+    Yes,
+}
+
+thread_local! {
+    static KEEP: std::cell::Cell<Keep> = const { std::cell::Cell::new(Keep::No) };
+}
+
+/// Die Zeile `Connection` für eine Antwort, deren Länge im Kopf steht.
+fn conn_line() -> &'static str {
+    if KEEP.get() == Keep::No {
+        return "Connection: close";
+    }
+    KEEP.set(Keep::Yes);
+    "Connection: keep-alive\r\nKeep-Alive: timeout=25"
 }
 
 /// Windows: beim Start die Oberfläche im Standardbrowser öffnen. Nicht bei Neustart durch die Oberfläche
@@ -126,7 +169,7 @@ fn run_guest(tcp_port: u16) {
     for s in l.incoming().flatten() {
         let Some(slot) = crate::guest::take_conn() else { continue };
         crate::thr::spawn(move || {
-            handle(s, tcp_port, true);
+            handle(s, tcp_port, true, Duration::from_secs(3));
             drop(slot);
         });
     }
@@ -136,8 +179,9 @@ fn respond(s: &mut TcpStream, status: &str, ctype: &str, body: &str) {
     crate::agentop::finished(body); // Zahlung eines KI-Agenten: Ergebnis ins Protokoll
     let _ = write!(
         s,
-        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
-        body.len()
+        "HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n{}\r\n\r\n{body}",
+        body.len(),
+        conn_line()
     );
 }
 
@@ -183,7 +227,7 @@ fn respond_json(s: &mut TcpStream, req: &str, name: &'static str, body: &str) {
     const CC: &str = "Cache-Control: private, no-cache\r\nVary: Accept-Encoding, Cookie";
     let tag = script_etag(body);
     if header(req, "if-none-match").map_or(false, |v| v.split(',').any(|x| x.trim() == tag)) {
-        let _ = write!(s, "HTTP/1.1 304 Not Modified\r\nETag: {tag}\r\n{CC}\r\nConnection: close\r\n\r\n");
+        let _ = write!(s, "HTTP/1.1 304 Not Modified\r\nETag: {tag}\r\n{CC}\r\n{}\r\n\r\n", conn_line());
         return;
     }
     let gz = body.len() > 2000 && header(req, "accept-encoding").map_or(false, |v| v.to_ascii_lowercase().contains("gzip"));
@@ -205,20 +249,15 @@ fn respond_json(s: &mut TcpStream, req: &str, name: &'static str, body: &str) {
         Some(z) => ("Content-Encoding: gzip\r\n", z),
         None => ("", body.as_bytes()),
     };
-    let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{enc}ETag: {tag}\r\n{CC}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", data.len());
+    let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{enc}ETag: {tag}\r\n{CC}\r\nContent-Length: {}\r\n{}\r\n\r\n", data.len(), conn_line());
     let _ = s.write_all(data);
 }
 
-/// Eine größere Skriptdatei: gepackt, mit ETag. Der Browser fragt jedes Mal kurz nach (`no-cache`) und bekommt bei
-/// unverändertem Inhalt nur „304“ zurück, also nichts erneut zu übertragen.
-fn respond_script(s: &mut TcpStream, req: &str, body: &str) {
-    respond_tagged(s, req, "application/javascript; charset=utf-8", "no-cache", body)
-}
-
+/// Gepackt und mit ETag: Bei unverändertem Inhalt kommt nur „304“ zurück.
 fn respond_tagged(s: &mut TcpStream, req: &str, ctype: &str, cc: &str, body: &str) {
     let tag = script_etag(body);
     if header(req, "if-none-match").map_or(false, |v| v.split(',').any(|x| x.trim() == tag)) {
-        let _ = write!(s, "HTTP/1.1 304 Not Modified\r\nETag: {tag}\r\nCache-Control: {cc}\r\nConnection: close\r\n\r\n");
+        let _ = write!(s, "HTTP/1.1 304 Not Modified\r\nETag: {tag}\r\nCache-Control: {cc}\r\n{}\r\n\r\n", conn_line());
         return;
     }
     let gz = header(req, "accept-encoding").map_or(false, |v| v.to_ascii_lowercase().contains("gzip"));
@@ -226,8 +265,9 @@ fn respond_tagged(s: &mut TcpStream, req: &str, ctype: &str, cc: &str, body: &st
         if let Some(z) = gzip_cached(body) {
             let _ = write!(
                 s,
-                "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Encoding: gzip\r\nVary: Accept-Encoding, Cookie\r\nETag: {tag}\r\nCache-Control: {cc}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                z.len()
+                "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Encoding: gzip\r\nVary: Accept-Encoding, Cookie\r\nETag: {tag}\r\nCache-Control: {cc}\r\nContent-Length: {}\r\n{}\r\n\r\n",
+                z.len(),
+                conn_line()
             );
             let _ = s.write_all(&z);
             return;
@@ -235,8 +275,9 @@ fn respond_tagged(s: &mut TcpStream, req: &str, ctype: &str, cc: &str, body: &st
     }
     let _ = write!(
         s,
-        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nVary: Accept-Encoding, Cookie\r\nETag: {tag}\r\nCache-Control: {cc}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-        body.len()
+        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nVary: Accept-Encoding, Cookie\r\nETag: {tag}\r\nCache-Control: {cc}\r\nContent-Length: {}\r\n{}\r\n\r\n",
+        body.len(),
+        conn_line()
     );
     let _ = s.write_all(body.as_bytes());
 }
@@ -244,8 +285,9 @@ fn respond_tagged(s: &mut TcpStream, req: &str, ctype: &str, cc: &str, body: &st
 fn respond_bytes(s: &mut TcpStream, ctype: &str, body: &[u8]) {
     let _ = write!(
         s,
-        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: public, max-age=3600\r\nConnection: close\r\n\r\n",
-        body.len()
+        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: public, max-age=3600\r\n{}\r\n\r\n",
+        body.len(),
+        conn_line()
     );
     let _ = s.write_all(body);
 }
@@ -257,6 +299,9 @@ const ICON_512: &[u8] = include_bytes!("icon-512.png");
 const LOGO_PNG: &[u8] = include_bytes!("assets/logo.png");
 /// Englisches Wörterbuch der Oberfläche: eigene Datei, nur geladen, wenn die Sprache nicht Deutsch ist (siehe ui/bauen.py).
 const I18N_EN: &str = include_str!("assets/i18n-en.js");
+/// Der Hauptteil der Skripte als eigene Datei (ui/teile.txt, `js@kern`): Der Browser zeigt die Seite schon, während er sie holt, und
+/// behält das fertig übersetzte Skript für das nächste Öffnen.
+const KERN: &str = include_str!("assets/ui-kern.js");
 /// Bereiche der Oberfläche, die erst beim Öffnen geladen werden (ui/teile.txt, Art `lazy`). Nur für den Besitzer.
 const LAZY: [(&str, &str); 10] = [("/ui/ordner.js", include_str!("assets/ui-ordner.js")), ("/ui/software.js", include_str!("assets/ui-software.js")), ("/ui/creator.js", include_str!("assets/ui-creator.js")), ("/ui/netz.js", include_str!("assets/ui-netz.js")), ("/ui/leser.js", include_str!("assets/ui-leser.js")), ("/ui/feedkarte.js", include_str!("assets/ui-feedkarte.js")), ("/ui/kette.js", include_str!("assets/ui-kette.js")), ("/ui/youtube.js", include_str!("assets/ui-youtube.js")), ("/ui/handel.js", include_str!("assets/ui-handel.js")), ("/ui/studio.js", include_str!("assets/ui-studio.js"))];
 // Lizenzen: assets/FONTS-LICENSE.txt. Die ersten sechs sind Schmuckschriften fürs Studio und werden nur dort geladen.
@@ -280,12 +325,12 @@ const FONTS: [(&str, &[u8]); 14] = [
 /// Ist das ein Pfad einer eingebauten Datei (Logo, Schrift)?
 fn is_builtin_asset(path: &str) -> bool {
     let p = path.split('?').next().unwrap_or("");
-    p == "/logo.png" || p == "/i18n-en.js" || p.strip_prefix("/f/").map_or(false, |n| FONTS.iter().any(|f| f.0 == n))
+    p == "/logo.png" || p == "/i18n-en.js" || p == "/ui/kern.js" || p.strip_prefix("/f/").map_or(false, |n| FONTS.iter().any(|f| f.0 == n))
 }
 /// Kennung der ganzen Oberfläche (Seite und nachgeladene Teile). Steht in der Seite und in `/api/status`.
 fn ui_version() -> &'static str {
     static V: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    V.get_or_init(|| script_etag(&LAZY.iter().fold(PAGE.to_string(), |a, l| a + l.1)).trim_matches('"').to_string())
+    V.get_or_init(|| script_etag(&LAZY.iter().fold(PAGE.to_string() + KERN, |a, l| a + l.1)).trim_matches('"').to_string())
 }
 
 /// Ein Bereich der Oberfläche. Kommt die Anfrage von einer Seite, die noch vor dem letzten Update geladen wurde, passen Seite und
@@ -296,7 +341,16 @@ fn lazy_script(p: &str) -> &'static str {
     if query_param(p, "v").as_deref() != Some(ui_version()) && query_param(p, "f").as_deref() != Some("1") {
         return RELOAD;
     }
+    if path == "/ui/kern.js" {
+        return KERN;
+    }
     LAZY.iter().find(|l| l.0 == path).map(|l| l.1).unwrap_or("")
+}
+
+/// Ein Skript mit der Kennung der Oberfläche in der Adresse. Es ändert sich unter dieser Adresse nie, der Browser braucht nicht nachzufragen.
+fn respond_part(s: &mut TcpStream, req: &str, p: &str, body: &str) {
+    let fest = query_param(p, "v").as_deref() == Some(ui_version());
+    respond_tagged(s, req, "application/javascript; charset=utf-8", if fest { "private, max-age=31536000, immutable" } else { "no-store" }, body)
 }
 
 const SW_JS: &str = "self.addEventListener('install',function(){self.skipWaiting()});\nself.addEventListener('activate',function(e){e.waitUntil(self.clients.claim())});\nself.addEventListener('fetch',function(e){var r=e.request;if(r.mode!=='navigate')return;e.respondWith(fetch(r).catch(function(){var de=/^de/i.test(self.navigator.language||'');return new Response('<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><body style=\"font-family:system-ui,sans-serif;background:#070d12;color:#dfe9f0;padding:28px;line-height:1.5\"><h2>'+(de?'Node nicht erreichbar':'Node not reachable')+'</h2><p>'+(de?'Die App findet den Node gerade nicht. Läuft er, und ist das Netz da?':'The app cannot reach the node right now. Is it running, and is the network up?')+'</p><button onclick=\"location.reload()\" style=\"padding:10px 16px;border-radius:10px;border:0;background:#2dd4bf;color:#042\">'+(de?'Erneut versuchen':'Try again')+'</button>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8'}})}))});\n";
@@ -726,28 +780,55 @@ fn agent_list_json() -> String {
     )
 }
 
-fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
+/// Will der Browser über dieselbe Verbindung weiterfragen? HTTP/1.1 heißt ja, wenn er nichts anderes sagt.
+fn more_requests(req: &str) -> bool {
+    let line = req.lines().next().unwrap_or("");
+    (line.starts_with("GET ") || line.starts_with("POST "))
+        && line.ends_with(" HTTP/1.1")
+        && header(req, "transfer-encoding").is_none()
+        && !header(req, "connection").is_some_and(|v| v.to_ascii_lowercase().contains("close"))
+}
+
+fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
     // Kopfzeilen und Daten nicht künstlich zurückhalten (Nagle + verzögerte Bestätigung kosten je Anfrage bis zu 40 ms)
     let _ = s.set_nodelay(true);
-    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    let _ = s.set_read_timeout(Some(wait));
     let _ = s.set_write_timeout(Some(Duration::from_secs(60)));
+    let mut head: Vec<u8> = Vec::new();
     let mut buf = [0u8; 4096];
-    let n = s.read(&mut buf).unwrap_or(0);
-    let req = String::from_utf8_lossy(&buf[..n]).to_string();
+    let hdr_end = loop {
+        match s.read(&mut buf) {
+            Ok(0) | Err(_) => break None,
+            Ok(k) => head.extend_from_slice(&buf[..k]),
+        }
+        if let Some(p) = head.windows(4).position(|w| w == b"\r\n\r\n") {
+            break Some(p + 4);
+        }
+        if head.len() > 32 * 1024 {
+            break None;
+        }
+        let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    };
+    if head.is_empty() {
+        return; // nur geöffnet, nichts gefragt
+    }
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
     // Body (nur kleine, für JSON-Anfragen wie das Wallet-Passwort), per Content-Length nachgelesen
-    let hdr_end = buf[..n].windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4);
-    let mut body_bytes: Vec<u8> = hdr_end.map(|p| buf[p..n].to_vec()).unwrap_or_default();
+    let mut body_bytes: Vec<u8> = hdr_end.map(|p| head.split_off(p)).unwrap_or_default();
+    let req = String::from_utf8_lossy(&head).to_string();
     let cl: usize = header(&req, "content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
     // Alte Wallet-Dateien (mit Kanal-Schlüsseln und Einstellungen) sind oft größer als die üblichen Anfragen. Nur auf der eigenen Oberfläche.
     let big = !guest && (req.starts_with("POST /api/wallet/restore ") || req.starts_with("POST /api/wallet/reset ") || req.starts_with("POST /api/wallet/channels/import ") || req.starts_with("POST /api/studio/overlay?"));
     if cl > 0 && cl <= if big { 8 * 1024 * 1024 } else { 16384 } {
         while body_bytes.len() < cl {
-            let mut tmp = [0u8; 1024];
-            match s.read(&mut tmp) {
+            match s.read(&mut buf) {
                 Ok(0) | Err(_) => break,
-                Ok(k) => body_bytes.extend_from_slice(&tmp[..k]),
+                Ok(k) => body_bytes.extend_from_slice(&buf[..k]),
             }
         }
+    }
+    if !guest && hdr_end.is_some() && body_bytes.len() == cl && more_requests(&req) {
+        KEEP.set(Keep::May);
     }
     let mut body = String::from_utf8_lossy(&body_bytes).to_string();
     let line = req.lines().next().unwrap_or("");
@@ -828,14 +909,17 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
                 let page = page("").replacen("<script>", &format!("<script>window.GUEST_MODE=true;window.GUEST_LINK=\"{link}\";"), 1);
                 respond_page(&mut s, &req, &page)
             } else {
+                crate::hub::warm(); // Die Seite fragt gleich den Suchserver
                 respond_page(&mut s, &req, &page(&crate::droid::meta()))
             }
         }
         ("GET", p) if matches!(p.split('?').next().unwrap_or(""), "/manifest.webmanifest" | "/sw.js" | "/icon-192.png" | "/icon-512.png") || is_builtin_asset(p) => {
-            if p.split('?').next() == Some("/i18n-en.js") {
-                respond_script(&mut s, &req, I18N_EN);
-            } else {
-                static_asset(&mut s, p);
+            match p.split('?').next() {
+                Some("/i18n-en.js") => respond_part(&mut s, &req, p, I18N_EN),
+                Some("/ui/kern.js") => respond_part(&mut s, &req, p, lazy_script(p)),
+                _ => {
+                    static_asset(&mut s, p);
+                }
             }
         }
         ("GET", "/api/perf") => respond(&mut s, "200 OK", "application/json", &crate::perflog::json()),
@@ -1085,9 +1169,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
         }
         ("GET", "/api/status") => respond(&mut s, "200 OK", "application/json", &status_json(tcp_port)),
         ("GET", p) if LAZY.iter().any(|l| Some(l.0) == p.split('?').next()) => {
-            // Mit passender Kennung in der Adresse ändert sich der Inhalt nie: Der Browser darf ihn behalten, ohne nachzufragen
-            let fest = query_param(p, "v").as_deref() == Some(ui_version());
-            respond_tagged(&mut s, &req, "application/javascript; charset=utf-8", if fest { "private, max-age=31536000, immutable" } else { "no-store" }, lazy_script(p))
+            respond_part(&mut s, &req, p, lazy_script(p))
         }
         ("GET", "/api/streams") => respond_json(&mut s, &req, "streams", &crate::streams::json()),
         ("GET", "/api/blobs") => respond(&mut s, "200 OK", "application/json", &crate::blobtrack::json()),
@@ -1336,6 +1418,11 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             if pinned && query_param(p, "pinned").as_deref() != Some("1") {
                 return respond(&mut s, "200 OK", "application/json", "{\"ok\":false,\"pinned\":true,\"error\":\"Das Video ist langfristig gesichert\"}");
             }
+            // Die Oberfläche räumt nach dem Ansehen auf. Weg darf nur, was nur angesehen wurde. Gibt der Nutzer weiter, was er schaut, bleibt
+            // auch das, bis der Platz gebraucht wird
+            if query_param(p, "seen").as_deref() == Some("1") && (!crate::seen::has(&hash) || crate::way::shares() && crate::streams::whole(&hash)) {
+                return respond(&mut s, "200 OK", "application/json", "{\"ok\":true,\"kept\":true}");
+            }
             let body = match crate::streams::delete(&hash) {
                 Ok((n, b)) => format!("{{\"ok\":true,\"blobs\":{n},\"bytes\":{b}}}"),
                 Err(e) => crate::hub::error_json(&e),
@@ -1359,9 +1446,17 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             if guest && !crate::guest::allow_get(&peer_ip) {
                 return respond(&mut s, "429 Too Many Requests", "application/json", "{\"ok\":false,\"error\":\"Tageslimit für neue Downloads erreicht\"}");
             }
-            let hash = p["/api/get/".len()..].trim().to_ascii_lowercase();
+            let (hash, query) = p["/api/get/".len()..].split_once('?').unwrap_or((&p["/api/get/".len()..], ""));
+            let hash = hash.trim().to_ascii_lowercase();
             if !crate::streams::is_hash(&hash) {
                 return respond(&mut s, "400 Bad Request", "application/json", "{\"ok\":false,\"error\":\"Hash muss 96 Hex-Zeichen haben\"}");
+            }
+            // Zum Ansehen oder nur vorgeladen: Das darf später wieder weg (seen.rs). Ohne Angabe soll es bleiben
+            match query {
+                _ if guest => crate::seen::watch(&hash, true),
+                "watch=1" => crate::seen::watch(&hash, true),
+                "watch=pre" => crate::seen::watch(&hash, false),
+                _ => crate::seen::forget(&hash),
             }
             // Ohne Platz sucht der Auftrag minutenlang nach Peers und scheitert dann still: lieber gleich sagen, woran es liegt
             if !matches!(crate::streams::info(&hash), Some(i) if i.complete()) {
@@ -1369,11 +1464,12 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
                     return respond(&mut s, "200 OK", "application/json", &format!("{{\"ok\":false,\"error\":{}}}", crate::stats::json_str(e)));
                 }
             }
+            let seen = if crate::seen::has(&hash) { ",\"seen\":true" } else { "" };
             if !crate::stats::job_start(&hash) {
-                return respond(&mut s, "200 OK", "application/json", "{\"ok\":true,\"note\":\"läuft schon\"}");
+                return respond(&mut s, "200 OK", "application/json", &format!("{{\"ok\":true,\"note\":\"läuft schon\"{seen}}}"));
             }
             crate::thr::spawn(move || crate::network::download_job(tcp_port, hash));
-            respond(&mut s, "200 OK", "application/json", "{\"ok\":true}");
+            respond(&mut s, "200 OK", "application/json", &format!("{{\"ok\":true{seen}}}"));
         }
         ("GET", "/api/sysinfo") => respond(&mut s, "200 OK", "application/json", &crate::limits::sysinfo_json()),
         ("GET", p) if p.starts_with("/api/served") => {
@@ -1441,7 +1537,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
         }
         ("GET", p) if p.starts_with("/api/claims?") => {
             let ids: Vec<String> = query_param(p, "ids").unwrap_or_default().split(',').map(|x| x.to_string()).collect();
-            let body = crate::hub::by_ids_cached(&ids, |a| crate::hub::answer_json(a, &crate::streams::whole)).unwrap_or_else(|e| crate::hub::error_json(&e));
+            let body = crate::hub::by_ids_cached(&ids, |a| crate::hub::answer_json(a, &crate::streams::mine)).unwrap_or_else(|e| crate::hub::error_json(&e));
             respond(&mut s, "200 OK", "application/json", &body)
         }
         ("GET", p) if p.starts_with("/api/resolve?") || p.starts_with("/api/search?") => {
@@ -1453,7 +1549,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let kind = query_param(p, "type").unwrap_or_default();
             let res = if is_search { crate::hub::search(&val, 10, &kind, &query_param(p, "order").unwrap_or_default()) } else { crate::hub::resolve(&val) };
             let body = match res {
-                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::mine),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &body)
@@ -1463,7 +1559,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let days = g("days").parse::<u64>().unwrap_or(0);
             let offset = g("offset").parse::<u64>().unwrap_or(0);
             let body = match crate::hub::discover_kind(&g("kind"), &g("order"), &g("lang"), &g("tags"), days, offset) {
-                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::mine),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &body)
@@ -1478,7 +1574,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let n = query_param(p, "n").and_then(|v| v.parse::<usize>().ok()).unwrap_or(12).clamp(1, 20);
             let stype = query_param(p, "type").unwrap_or_default();
             let body = match crate::hub::channel_list(&id, offset, n, &order, before, &stype) {
-                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::mine),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &body)
@@ -2173,7 +2269,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
         ("GET", p) if p.starts_with("/api/channel/reposts?") => {
             let off = query_param(p, "offset").and_then(|v| v.parse().ok()).unwrap_or(0);
             let text = match crate::hub::channel_reposts(&query_param(p, "id").unwrap_or_default(), off) {
-                Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
+                Ok(a) => crate::hub::answer_json(&a, &crate::streams::mine),
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &text)
@@ -2545,8 +2641,9 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
                 Ok((bytes, ctype)) => {
                     let _ = write!(
                         s,
-                        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: public, max-age=604800\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'\r\nConnection: close\r\n\r\n",
-                        bytes.len()
+                        "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: public, max-age=604800\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'\r\n{}\r\n\r\n",
+                        bytes.len(),
+                        conn_line()
                     );
                     let _ = s.write_all(&bytes);
                 }
@@ -2795,6 +2892,7 @@ fn set_visible(v: bool, tcp_port: u16) -> String {
     let mut c = load_cfg();
     c.visible = v;
     let _ = c.save("node_config.json");
+    crate::dht::wake();
     status_json(tcp_port)
 }
 
@@ -3084,6 +3182,7 @@ fn serve_file(s: &mut TcpStream, hash: &str, req: &str, wc: &crate::traffic::Con
     if live && !complete && crate::streams::is_hash(&hash) {
         return serve_progressive(s, &hash, req, size_hint, wc);
     }
+    crate::seen::touch(&hash);
     let Some(sd) = crate::streams::read_sd(&hash) else {
         return respond(s, "404 Not Found", "text/plain", "Stream nicht vorhanden");
     };
@@ -3385,7 +3484,7 @@ mod asset_tests {
             }
             let mut sep = f.get(2).copied().unwrap_or(if f[0] == "html" { "0" } else { "n" });
             // js+ : Fortsetzung des vorigen Skript-Blocks, nahtlos angehängt
-            while f[0] == "js" && i < zeilen.len() && zeilen[i][0] == "js+" {
+            while f[0].starts_with("js") && i < zeilen.len() && zeilen[i][0] == "js+" {
                 t.push_str(&lesen(zeilen[i][1]));
                 sep = zeilen[i].get(2).copied().unwrap_or("n");
                 i += 1;
@@ -3393,6 +3492,10 @@ mod asset_tests {
             match f[0] {
                 "css" => aus.push_str(&format!("<style>{}</style>", t)),
                 "js" => aus.push_str(&format!("<script>{}</script>", t)),
+                "js@kern" => {
+                    assert!(t == KERN, "ui-kern.js weicht von ui/teile.txt ab: python3 ui/bauen.py ausführen");
+                    aus.push_str("<script src=\"/ui/kern.js?v={{UIV}}\"></script>");
+                }
                 _ => aus.push_str(&t),
             }
             if sep == "n" {
@@ -3405,6 +3508,21 @@ mod asset_tests {
             assert!(gruppen.get(g).map(|t| t == text).unwrap_or(false), "{pfad} weicht von ui/teile.txt ab: python3 ui/bauen.py ausführen");
         }
         assert!(aus == PAGE, "ui.html weicht von ui/teile.txt ab: python3 ui/bauen.py ausführen");
+    }
+
+    #[test]
+    fn wann_die_verbindung_offen_bleibt() {
+        let q = |s: &str| more_requests(&s.replace('\n', "\r\n"));
+        assert!(q("GET /api/status HTTP/1.1\nHost: localhost\n\n"));
+        assert!(q("POST /api/settings HTTP/1.1\nConnection: keep-alive\nContent-Length: 2\n\n"));
+        assert!(!q("GET / HTTP/1.0\n\n") && !q("GET / HTTP/1.1\nConnection: Close\n\n") && !q("HEAD / HTTP/1.1\n\n"));
+        assert!(!q("POST /x HTTP/1.1\nTransfer-Encoding: chunked\n\n"));
+        // Nur eine Antwort mit bekannter Länge hält sie offen, und nur, wenn die Anfrage ganz gelesen war
+        KEEP.set(Keep::No);
+        assert_eq!(conn_line(), "Connection: close");
+        assert!(KEEP.get() == Keep::No);
+        KEEP.set(Keep::May);
+        assert!(conn_line().starts_with("Connection: keep-alive") && KEEP.get() == Keep::Yes);
     }
 
     #[test]

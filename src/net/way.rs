@@ -2,12 +2,17 @@
 //!
 //! | Rolle | von außen erreichbar | nicht erreichbar | nicht prüfbar |
 //! |---|---|---|---|
-//! | keine (nur direkt) | direkt | gar nicht | direkt |
-//! | Seeder | direkt, ohne Brücke | über eine Brücke | direkt, wenn der Router den Port bestätigt hat, sonst Brücke |
+//! | keine (nur direkt) | direkt | von Haus zu Haus, wenn erlaubt | direkt, dazu von Haus zu Haus, wenn erlaubt |
+//! | Seeder | direkt, ohne Brücke | von Haus zu Haus und über eine Brücke | direkt, wenn der Router den Port bestätigt hat, sonst wie nicht erreichbar |
 //! | Seeder, „immer über eine Brücke“ | Brücke | Brücke | Brücke |
 //! | Brücke | direkt | direkt (mit Warnung) | direkt |
 //!
-//! Ein Handy (limits::phone) gibt nie direkt ab: ohne Rolle gar nicht, als Seeder über eine Brücke.
+//! Ein Handy (limits::phone) trägt sich nie für den TCP-Port ein: als Seeder gibt es von Haus zu Haus und über eine Brücke ab, ohne Rolle
+//! nur von Haus zu Haus, und auch das nur im WLAN. Im Zuschauer-Modus gilt dasselbe wie ohne Rolle.
+//!
+//! „Von Haus zu Haus“ (mesh.rs) ist die direkte Verbindung über iroh, die ohne offenen Port auskommt. Nur andere LBRY Oxide können
+//! sie nutzen, die übrigen LBRY-Apps erreicht der Seeder über eine Brücke. Es gibt sie nur, wenn der Nutzer sie erlaubt hat: der Seeder mit
+//! `seed_direct`, alle anderen mit `share_watched` („Was du schaust, auch weitergeben?“).
 //!
 //! „Direkt“ heißt: Der Node trägt seine eigene Adresse als Anbieter ins LBRY-Netz ein. Eine Adresse, die niemand erreicht, kostet
 //! andere nur Zeit und steht deshalb nicht mehr dort. Ob der Node erreichbar ist, sagen die Rückruf-Probe einer Brücke und
@@ -100,22 +105,57 @@ pub enum Role {
 pub struct Way {
     pub direct: bool,
     pub bridge: bool,
+    pub mesh: bool,
 }
 
 /// Reine Entscheidung (Tabelle oben). `hint`: Der Router hat den Port freigegeben und seine Adresse ist öffentlich.
-pub fn decide(role: Role, always: bool, reach: Option<bool>, hint: bool) -> Way {
+/// `mesh`: Der Nutzer erlaubt den Weg von Haus zu Haus.
+pub fn decide(role: Role, always: bool, mesh: bool, reach: Option<bool>, hint: bool) -> Way {
     match role {
-        Role::Serve => Way { direct: true, bridge: false },
-        Role::Plain => Way { direct: reach != Some(false), bridge: false },
+        Role::Serve => Way { direct: true, bridge: false, mesh: false },
+        Role::Plain => Way { direct: reach != Some(false), bridge: false, mesh: mesh && reach != Some(true) },
         Role::Seed => {
             let direct = !always && reach.unwrap_or(hint);
-            Way { direct, bridge: !direct }
+            Way { direct, bridge: !direct, mesh: !direct && !always && mesh }
         }
     }
 }
 
-fn on_phone(role: Role) -> Way {
-    Way { direct: false, bridge: role == Role::Seed }
+/// Gibt der Nutzer weiter, was er schaut? Nur, wenn er die Frage danach mit Ja beantwortet hat. Gilt für zwei Sekunden.
+pub fn shares() -> bool {
+    static C: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut c = C.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, y)) = c.filter(|(t, _)| t.elapsed() < Duration::from_secs(2)) {
+        return y;
+    }
+    let y = !crate::anon::on() && crate::settings::get("share_watched").as_deref() == Some("1");
+    *c = Some((Instant::now(), y));
+    y
+}
+
+/// Erlaubt der Nutzer andere LBRY Oxide bei sich, über iroh und mit seiner Adresse? Dazu muss der Node auch sichtbar sein. Den Schalter
+/// dafür gibt es auf dem Handy nicht. Auch das gilt für zwei Sekunden.
+pub fn mesh_allowed() -> bool {
+    static C: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut c = C.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, y)) = c.filter(|(t, _)| t.elapsed() < Duration::from_secs(2)) {
+        return y;
+    }
+    let phone = crate::limits::phone();
+    let y = !crate::anon::on()
+        && crate::settings::node_on()
+        && (phone || crate::settings::viewer() || crate::dht::visible())
+        && match crate::bridge_iroh::role() {
+            Role::Serve => false,
+            Role::Seed => !always_bridge() && crate::settings::get("seed_direct").as_deref() == Some("1"),
+            Role::Plain => shares() && !crate::droid::hold(),
+        };
+    *c = Some((Instant::now(), y));
+    y
+}
+
+fn on_phone(role: Role, mesh: bool) -> Way {
+    Way { direct: false, bridge: role == Role::Seed, mesh: role != Role::Serve && mesh }
 }
 
 /// „Immer über eine Brücke“. Ohne Angabe gilt es, sobald eine feste Brücke eingetragen ist: Wer seine eigene Brücke nennt, will sie nutzen.
@@ -145,13 +185,17 @@ pub fn now() -> Way {
 
 fn compute() -> Way {
     let role = crate::bridge_iroh::role();
+    let mesh = mesh_allowed();
+    if crate::settings::viewer() {
+        return Way { direct: false, bridge: false, mesh };
+    }
     if crate::limits::phone() {
-        return on_phone(role);
+        return on_phone(role, mesh);
     }
     if role == Role::Plain && std::env::var("LBRY_DHT_ANNOUNCE").as_deref() == Ok("1") {
-        return Way { direct: true, bridge: false }; // ausdrücklich verlangt
+        return Way { direct: true, bridge: false, mesh: false }; // ausdrücklich verlangt
     }
-    decide(role, always_bridge(), reach(), hint())
+    decide(role, always_bridge(), mesh, reach(), hint())
 }
 
 /// Lage in einem Wort. Die Oberfläche macht daraus genau einen Satz.
@@ -164,18 +208,26 @@ struct Mode {
 
 fn giving(m: Mode, role: Role, w: Way, reach: Option<bool>, linked: bool) -> &'static str {
     if m.viewer {
-        "viewer"
+        if w.mesh { "share" } else { "viewer" }
     } else if !m.on {
         "off"
     } else if w.bridge {
         // Über eine Brücke geht es auch, wenn der Node selbst nirgends eingetragen ist
-        if linked { "bridge" } else { "search" }
+        if linked {
+            "bridge"
+        } else if w.mesh {
+            "mesh"
+        } else {
+            "search"
+        }
     } else if m.phone {
-        "phone"
+        if w.mesh { "share" } else { "phone" }
     } else if !m.visible {
         "hidden"
     } else if role == Role::Serve {
         if reach == Some(false) { "serve_closed" } else { "serve" }
+    } else if w.mesh {
+        "share"
     } else if !w.direct {
         "closed"
     } else if reach.is_none() {
@@ -196,41 +248,48 @@ pub fn json() -> String {
         None => "unknown",
     };
     format!(
-        "{{\"role\":\"{}\",\"giving\":\"{g}\",\"reach\":\"{reach}\",\"phone\":{phone},\"always\":{},\"pinned\":{},\"access\":{}}}",
+        "{{\"role\":\"{}\",\"giving\":\"{g}\",\"reach\":\"{reach}\",\"viewer\":{},\"phone\":{phone},\"always\":{},\"pinned\":{},\"access\":{},\"mesh\":{},\"share\":{},\"mobile\":{}}}",
         match role {
             Role::Plain => "plain",
             Role::Seed => "seed",
             Role::Serve => "serve",
         },
+        crate::settings::viewer(),
         always_bridge(),
         crate::settings::get("bridge_id").is_some_and(|i| !i.is_empty()),
-        crate::stats::json_str(crate::settings::get("bridge_access").as_deref().unwrap_or(""))
+        crate::stats::json_str(crate::settings::get("bridge_access").as_deref().unwrap_or("")),
+        crate::mesh::json(),
+        crate::seen::json(),
+        crate::droid::hold()
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    const D: Way = Way { direct: true, bridge: false };
-    const B: Way = Way { direct: false, bridge: true };
-    const NONE: Way = Way { direct: false, bridge: false };
+    const D: Way = Way { direct: true, bridge: false, mesh: false };
+    const B: Way = Way { direct: false, bridge: true, mesh: false };
+    const M: Way = Way { direct: false, bridge: true, mesh: true };
+    const NONE: Way = Way { direct: false, bridge: false, mesh: false };
 
     #[test]
     fn jede_lage_hat_genau_einen_weg() {
-        for hint in [false, true] {
+        for (hint, mesh) in [(false, false), (true, false), (false, true), (true, true)] {
             // Rolle, immer Brücke, erreichbar
-            assert_eq!(decide(Role::Plain, false, Some(true), hint), D);
-            assert_eq!(decide(Role::Plain, false, Some(false), hint), NONE);
-            assert_eq!(decide(Role::Plain, false, None, hint), D);
-            assert_eq!(decide(Role::Seed, false, Some(true), hint), D);
-            assert_eq!(decide(Role::Seed, false, Some(false), hint), B);
+            let go = |role, always, reach| decide(role, always, mesh, reach, hint);
+            assert_eq!(go(Role::Plain, false, Some(true)), D);
+            assert_eq!(go(Role::Plain, false, Some(false)), Way { mesh, ..NONE });
+            assert_eq!(go(Role::Plain, false, None), Way { mesh, ..D }, "solange der Port ungeprüft ist, beides");
+            assert_eq!(go(Role::Seed, false, Some(true)), D);
+            assert_eq!(go(Role::Seed, false, Some(false)), if mesh { M } else { B });
             for r in [None, Some(true), Some(false)] {
-                assert_eq!(decide(Role::Seed, true, r, hint), B);
-                assert_eq!(decide(Role::Serve, false, r, hint), D);
+                assert_eq!(go(Role::Seed, true, r), B, "immer über eine Brücke heißt: niemand sieht die eigene Adresse");
+                assert_eq!(go(Role::Serve, false, r), D);
             }
         }
-        assert_eq!(decide(Role::Seed, false, None, true), D);
-        assert_eq!(decide(Role::Seed, false, None, false), B);
+        assert_eq!(decide(Role::Seed, false, true, None, true), D);
+        assert_eq!(decide(Role::Seed, false, true, None, false), M);
+        assert_eq!(decide(Role::Seed, false, false, None, false), B);
     }
 
     #[test]
@@ -279,10 +338,24 @@ mod tests {
         assert_eq!(giving(m(false, true, false, false), Role::Serve, D, None, false), "hidden");
         // Handy: nie direkt, als Seeder über die Brücke, auch wenn die Sichtbarkeit aus ist
         for role in [Role::Plain, Role::Seed, Role::Serve] {
-            assert!(!on_phone(role).direct);
+            assert!(!on_phone(role, true).direct);
+            assert_eq!(on_phone(role, true).mesh, role != Role::Serve);
+            assert!(!on_phone(role, false).mesh);
         }
-        assert_eq!(giving(m(false, true, false, true), Role::Plain, on_phone(Role::Plain), None, false), "phone");
-        assert_eq!(giving(m(false, true, false, true), Role::Seed, on_phone(Role::Seed), None, true), "bridge");
-        assert_eq!(giving(m(false, true, false, true), Role::Seed, on_phone(Role::Seed), None, false), "search");
+        let p = |role, mesh, linked| giving(m(false, true, false, true), role, on_phone(role, mesh), None, linked);
+        assert_eq!(p(Role::Plain, false, false), "phone");
+        assert_eq!(p(Role::Plain, true, false), "share");
+        assert_eq!(p(Role::Seed, false, true), "bridge");
+        assert_eq!(p(Role::Seed, false, false), "search");
+        assert_eq!(p(Role::Seed, true, false), "mesh");
+        assert_eq!(p(Role::Seed, true, true), "bridge");
+        assert_eq!(g(Role::Seed, M, Some(false), false), "mesh");
+        // Weitergeben, was man schaut: ohne Rolle bei geschlossenem oder ungeprüftem Port, und im Zuschauer-Modus
+        let s = |reach| decide(Role::Plain, false, true, reach, false);
+        assert_eq!(g(Role::Plain, s(Some(false)), Some(false), false), "share");
+        assert_eq!(g(Role::Plain, s(None), None, false), "share");
+        assert_eq!(g(Role::Plain, s(Some(true)), Some(true), false), "direct");
+        assert_eq!(giving(m(true, true, false, false), Role::Plain, Way { mesh: true, ..NONE }, None, false), "share");
+        assert_eq!(giving(m(true, true, false, false), Role::Plain, NONE, None, false), "viewer");
     }
 }

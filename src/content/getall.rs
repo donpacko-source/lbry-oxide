@@ -153,6 +153,7 @@ fn run(id: &str, tcp_port: u16) {
                     with(|s| s.skipped += 1);
                     continue;
                 }
+                crate::seen::forget(&sd); // ab jetzt soll es bleiben
                 if matches!(crate::streams::info(&sd), Some(i) if i.complete()) {
                     with(|s| s.skipped += 1);
                     continue;

@@ -35,7 +35,7 @@ function shItem(x,i){
  const th=el('div','shth');if(x.thumbnail)th.style.backgroundImage='url("'+String(x.thumbnail).replace(/"/g,'%22')+'")';d.appendChild(th);
  d.appendChild(el('div','shshade'));
  const cn=chanOfUrl(x.url)||cleanName(x._chan)||'';const cid=x.channel_id||x._chanId;
- const inf=el('div','shinfo');const ch=el('div','shch');ch.appendChild(avatar(cn||'?','av',cid,x.thumbnail&&0));ch.appendChild(el('span',null,cn||'Kanal'));
+ const inf=el('div','shinfo');const ch=el('div','shch');ch.appendChild(avatar(cn||'?','av',cid,x.channel_thumb));ch.appendChild(el('span',null,cn||'Kanal'));
  ch.onclick=e=>{e.stopPropagation();if(cid){showTab('suchen');window.scrollTo(0,0);loadChannel(cid,0,cn)}};inf.appendChild(ch);
  inf.appendChild(el('div','shtt',x.title||x.name||''));
  const du=[];if(x.duration)du.push(fmtDur(x.duration));if(x.release_time)du.push(relDate(x.release_time));inf.appendChild(el('div','shdu',du.join(' · ')));d.appendChild(inf);
@@ -61,7 +61,9 @@ function shBurst(d,e,x){const r=d.getBoundingClientRect();const h=el('div','shhe
  if(!GUEST&&!pickIds.has(x.claim_id))shHeart(x,null)}
 /* Download im Node anstoßen (wie beim normalen Abspielen): ohne diesen Auftrag holt niemand die Blobs, /file/ wartet dann ins Leere */
 var SHG=new Set();
-function shGet(x){if(!x||!x.sd_hash||x.local||SHG.has(x.sd_hash))return;SHG.add(x.sd_hash);try{fetch('/api/get/'+x.sd_hash,{method:'POST'}).catch(()=>{})}catch(e){}}
+function shGet(x){if(!x||!x.sd_hash||x.local||SHG.has(x.sd_hash))return;SHG.add(x.sd_hash);try{fetch('/api/get/'+x.sd_hash+'?watch=pre',{method:'POST'}).catch(()=>{})}catch(e){}}
+/*Jetzt wird es wirklich angesehen*/
+function shNow(x){if(GUEST||!x||!x.sd_hash||x.local)return;SHG.add(x.sd_hash);fetch('/api/get/'+x.sd_hash+'?watch=1',{method:'POST'}).catch(()=>{})}
 function shUrl(x){return '/file/'+x.sd_hash+'?live=1'+(x.size>0?'&size='+Math.round(x.size):'')}
 var SW={q:[],run:0,rdy:new Set()};
 /*Im Mobilnetz (außer Stufe Performance) lädt nur das Short, das man gerade ansieht*/
@@ -99,7 +101,7 @@ function shActivate(i){
  if(i===SH.cur||i<0||i>=SH.els.length)return;
  SH.cur=i;shMsg('');
  SH.els.forEach((d,k)=>{if(GUEST?k!==i:(k<i-1||k>i+1)){if(d.querySelector('video'))shDrop(d)}});
- const d=SH.els[i];const v=shVid(d,SH.items[i]);v.preload='auto';
+ shNow(SH.items[i]);const d=SH.els[i];const v=shVid(d,SH.items[i]);v.preload='auto';
  /* Nur das aktuelle Video lädt voll; Nachbarn (eins zurück, eins vor) holen nur den Anfang, damit sie nicht um die Bandbreite konkurrieren */
  for(let k=i-1;k<=i+1;k++){if(GUEST||k===i||k<0||k>=SH.els.length)continue;const nx=SH.items[k];if(mobHold()&&!nx.local&&!SHG.has(nx.sd_hash))continue;const w=shVid(SH.els[k],SH.items[k],'metadata');w.pause();if(w.preload!=='metadata')w.preload='metadata';SH.els[k].classList.remove('paused')}
  /* alle anderen Videos der Liste anhalten und stumm schalten, damit nie zwei zugleich zu hoeren sind */

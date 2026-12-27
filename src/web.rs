@@ -16,6 +16,15 @@ fn check_url(url: &str) -> Result<(), String> {
 
 /// Sendet `body` als JSON per POST und gibt die Antwort zurück.
 pub fn post_json(url: &str, body: &str) -> Result<String, String> {
+    post(url, body, false)
+}
+
+/// Wie `post_json`, für Anfragen, die nur etwas lesen: Die Verbindung bleibt für die nächste offen.
+pub fn ask_json(url: &str, body: &str) -> Result<String, String> {
+    post(url, body, true)
+}
+
+fn post(url: &str, body: &str, keep: bool) -> Result<String, String> {
     check_url(url)?;
     if body.len() > 64 * 1024 {
         return Err("Anfrage zu groß".into());
@@ -29,6 +38,7 @@ pub fn post_json(url: &str, body: &str) -> Result<String, String> {
     r.max_body = MAX_BODY as u64;
     r.timeout = Duration::from_secs(20);
     r.allow_http = url.starts_with("http://");
+    r.keep = keep;
     // Fehlerstatus liefert oft einen JSON-Fehler im Inhalt: den geben wir weiter
     let resp = crate::http::send(&r).map_err(|e| if e == "Antwort zu groß" { e } else { format!("Server nicht erreichbar: {e}") })?;
     String::from_utf8(resp.body).map_err(|_| "Antwort ist kein Text".to_string())

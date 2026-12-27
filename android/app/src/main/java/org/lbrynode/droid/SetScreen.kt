@@ -88,17 +88,17 @@ private class Level(val key: String, val name: String, val bars: Int, val anim: 
 private val LEVELS = listOf(
     Level(
         "low", "Schwach", 1, "aus", "0", mapOf("max_sessions" to "4", "seed_mb_day" to "512", "peer_daily_gb" to "1", "mobile_data" to "0"),
-        "Spart Akku und Daten. Keine Animationen, nichts wird vorgeladen, neue Abo-Videos laden nur im WLAN, höchstens 4 Verbindungen. Falls du über eine Brücke abgibst: höchstens 512 MB pro Tag.",
+        "Spart Akku und Daten. Keine Animationen, nichts wird vorgeladen, neue Abo-Videos laden nur im WLAN, höchstens 4 Verbindungen. Falls du Videos abgibst: höchstens 512 MB pro Tag.",
         "Saves battery and data. No animations, nothing is preloaded, new videos from subscriptions load on Wi-Fi only, at most 4 connections. If you share through a bridge: at most 512 MB a day.",
     ),
     Level(
         "mid", "Mittel", 2, "dezent", "1", mapOf("max_sessions" to "0", "seed_mb_day" to "2048", "peer_daily_gb" to "4", "mobile_data" to "0"),
-        "Ausgewogen. Ruhige Anzeige, Verbindungen automatisch. Vorladen und neue Abo-Videos nur im WLAN. Falls du über eine Brücke abgibst: höchstens 2 GB pro Tag.",
+        "Ausgewogen. Ruhige Anzeige, Verbindungen automatisch. Vorladen und neue Abo-Videos nur im WLAN. Falls du Videos abgibst: höchstens 2 GB pro Tag.",
         "Balanced. Calm display, connections set automatically. Preloading and new videos from subscriptions on Wi-Fi only. If you share through a bridge: at most 2 GB a day.",
     ),
     Level(
         "high", "Performance", 3, "voll", "1", mapOf("max_sessions" to "0", "seed_mb_day" to "10240", "peer_daily_gb" to "10", "mobile_data" to "1"),
-        "Volle Wirkung. Alle Animationen. Vorladen und neue Abo-Videos auch im Mobilnetz, also besser mit unbegrenztem Tarif. Falls du über eine Brücke abgibst: höchstens 10 GB pro Tag. Braucht am meisten Akku.",
+        "Volle Wirkung. Alle Animationen. Vorladen und neue Abo-Videos auch im Mobilnetz, also besser mit unbegrenztem Tarif. Falls du Videos abgibst: höchstens 10 GB pro Tag. Braucht am meisten Akku.",
         "Full effect. All animations. Preloading and new videos from subscriptions on mobile data too, so better with an unlimited plan. If you share through a bridge: at most 10 GB a day. Uses the most battery.",
     ),
 )

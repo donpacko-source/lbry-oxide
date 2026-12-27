@@ -55,7 +55,9 @@ $('selmode').onclick=()=>{selMode=!selMode;if(!selMode)sel.clear();libSig='';sho
 $('delsel').onclick=()=>delStreams([...sel],'');
 $('pinsel').onclick=async()=>{const l=[...sel];if(!await pnAdd(l))return;selMode=false;sel.clear();libSig='';showStreams();rToast('<span class="x">✓</span> '+T0('Langfristig gesichert')+': '+l.length)};
 let askFn=null;
-function askLoadWatch(title,size,fn){askFn=fn;$('adt').textContent=title||'Video';$('adinfo').textContent='Das Video wird abgespielt'+(size?' ('+fmt(size)+')':'')+' und danach wieder gelöscht. Mit „Behalten“ im Player bleibt es auf deinem Node.';$('adnever').checked=false;$('adyes').textContent='Abspielen';$('adnever').parentNode.style.display='none';$('askdlg').style.display='flex'}
+/*Gibt der Nutzer weiter, was er schaut? Dann bleibt es nach dem Ansehen liegen, bis der Platz gebraucht wird*/
+const shareOn=()=>!!(cur&&cur.way&&cur.way.share&&cur.way.share.set==='1');
+function askLoadWatch(title,size,fn){askFn=fn;$('adt').textContent=title||'Video';$('adinfo').textContent=shareOn()?'Das Video wird abgespielt'+(size?' ('+fmt(size)+')':'')+'. Danach können es andere bei dir laden, bis dein Node den Platz braucht.':'Das Video wird abgespielt'+(size?' ('+fmt(size)+')':'')+' und danach wieder gelöscht. Mit „Behalten“ im Player bleibt es auf deinem Node.';$('adnever').checked=false;$('adyes').textContent='Abspielen';$('adnever').parentNode.style.display='none';$('askdlg').style.display='flex'}
 function askLoad(title,size,fn,subscribed){let skip=!!subscribed;try{skip=skip||localStorage.getItem('askload')==='0'}catch(e){}
  const mx=parseFloat(lsGet('askmax',''));if(mx>0&&size>mx*1048576)skip=false;
  if(skip){fn();return}
@@ -63,10 +65,11 @@ function askLoad(title,size,fn,subscribed){let skip=!!subscribed;try{skip=skip||
 $('adno').onclick=()=>{$('askdlg').style.display='none';askFn=null};
 $('askdlg').onclick=e=>{if(e.target===$('askdlg'))$('adno').onclick()};
 $('adyes').onclick=()=>{if($('adnever').checked){try{localStorage.setItem('askload','0')}catch(e){}askmShow()}$('askdlg').style.display='none';const f=askFn;askFn=null;if(f)f()};
-async function start(h){$('gomsg').textContent='';
+async function start(h,w){$('gomsg').textContent='';/*w: nur zum Ansehen*/
  metaPush([h]);const me=ldMine.has(h);if(me){ldPend.add(h);ldSet(h,{s:'run'})}
- try{const r=await fetch('/api/get/'+h,{method:'POST'});const j=await r.json();
+ try{const r=await fetch('/api/get/'+h+(w?'?watch=1':''),{method:'POST'});const j=await r.json();
   if(!j.ok){$('gomsg').textContent=j.error||'Fehler';if(me)ldFail(h,j.error||'Fehler');return}
+  if(j.seen&&window.tmpMark)tmpMark(h);else if(!w&&window.tmpKeep)tmpKeep(h);
   if(me&&LD.has(h))LD.get(h).t=Date.now();
   $('gomsg').textContent=j.note||'gestartet';if(!GUEST){load();loadStreams()}}catch(e){$('gomsg').textContent='nicht erreichbar';if(me)ldFail(h,'nicht erreichbar')}finally{ldPend.delete(h)}}
 $('go').onclick=()=>{const h=$('hash').value.trim().toLowerCase();
@@ -81,13 +84,14 @@ function avColor(s){let h=0;for(const c of String(s||''))h=(h*31+c.charCodeAt(0)
 function chanOfUrl(u){u=String(u||'').replace(/^lbry:\/\//,'');return u.indexOf('/')>0?cleanName(u.split('/')[0]):''}
 function cleanName(n){return String(n||'').replace(/^lbry:\/\//,'').replace(/^@/,'').split('#')[0].split(':')[0]}
 function avatar(name,cls,id,known){const n=cleanName(name);const a=el('div',cls||'av',([...n][0]||'?').toUpperCase());a.style.background=avColor(n);
- if(id){if(known&&chCache[id]===undefined){chCache[id]=known;chSave()}chanAvatar(a,id,n)}return a}
+ /*known: das Bild steht schon in der Antwort (leer: Der Kanal hat keins)*/
+ if(id){if(known!==undefined&&chCache[id]!==known){chCache[id]=known;chSave()}chanAvatar(a,id,n)}return a}
 /* Kanalbilder: kommen aus dem Kanal-Claim, laufen über den Bild-Proxy des Nodes und werden gemerkt */
 let chCache={};try{chCache=JSON.parse(localStorage.getItem('chthumb')||'{}')||{}}catch(e){}
 const chWait={},chQ=[];let chBusy=0;
 function chSave(){try{const k=Object.keys(chCache);if(k.length>400)k.slice(0,k.length-400).forEach(x=>delete chCache[x]);localStorage.setItem('chthumb',JSON.stringify(chCache))}catch(e){}}
 function paintAv(a,url){const src=thumbSrc(url);if(!src)return;const i=new Image();i.alt='';i.decoding='async';
- i.onload=()=>{a.textContent='';a.style.background='none';a.appendChild(i)};i.src=src}
+ const show=()=>{a.textContent='';a.style.background='none';a.appendChild(i)};i.src=src;if(i.complete&&i.naturalWidth)show();else i.onload=show}
 function chanAvatar(a,id,name){
  if(!thumbs)return;const c=chCache[id];
  if(c!==undefined){if(c)paintAv(a,c);return}
@@ -114,7 +118,7 @@ function thumbSrc(u){return(typeof u==='string'&&/^https:\/\//.test(u))?'/api/th
 function thumbBox(x,onclick){
  const th=el('div','th');const ph=el('div','ph',([...(x.title||x.name||'').trim()][0]||'?').toUpperCase());th.appendChild(ph);
  const src=thumbs?thumbSrc(x.thumbnail):null;
- if(src){const i=el('img');i.alt='';i.loading='lazy';i.decoding='async';i.src=src;i.onload=()=>ph.remove();i.onerror=()=>i.remove();th.appendChild(i)}
+ if(src){const i=el('img');i.alt='';i.loading='lazy';i.decoding='async';i.onload=()=>ph.remove();i.onerror=()=>i.remove();i.src=src;if(i.complete&&i.naturalWidth)ph.remove();th.appendChild(i)}
  const pl=el('div','play');pl.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';th.appendChild(pl);
  th.onclick=onclick;return th}
 function skel(box,n){for(let i=0;i<(n||6);i++){const d=el('div','vc skel');d.appendChild(el('div','th'));d.appendChild(el('div','l'));d.appendChild(el('div','l s'));box.appendChild(d)}}
@@ -145,7 +149,7 @@ function vTile(x){
  d.appendChild(th);
  const cn=chanOfUrl(x.url)||cleanName(x._chan);
  const cid=x.channel_id||x._chanId;
- const meta=el('div','meta');const av=avatar(cn||'?','av',cid);if(cid){av.onclick=()=>{showTab('suchen');window.scrollTo(0,0);loadChannel(cid,0,cn)}}meta.appendChild(av);
+ const meta=el('div','meta');const av=avatar(cn||'?','av',cid,x.channel_thumb);if(cid){av.onclick=()=>{showTab('suchen');window.scrollTo(0,0);loadChannel(cid,0,cn)}}meta.appendChild(av);
  const tx=el('div');tx.style.minWidth='0';const tt=el('div','tt',x.title||x.name);tt.onclick=open;if(x.description)tt.title=x.description.slice(0,300);tx.appendChild(tt);
  const sub=[];if(cn&&!cid)sub.push(cn);if(x.release_time)sub.push(relDate(x.release_time));if(x.size)sub.push(fmt(x.size));
  if(cid&&cn){const kb=el('button','chip');kb.type='button';kb.title='Kanal öffnen';kb.appendChild(document.createTextNode(cn+' '));kb.appendChild(el('span','chv','›'));kb.onclick=()=>{showTab('suchen');window.scrollTo(0,0);loadChannel(cid,0,cn)};tx.appendChild(kb)}
@@ -156,6 +160,12 @@ function vTile(x){
   if(!GUEST&&x.claim_id&&x.name)acts.appendChild(pickBtn({kind:'stream',id:x.claim_id,name:x.name,author:cn,title:x.title||x.name}));
   if(acts.children.length)tx.appendChild(acts)}
  meta.appendChild(tx);if(!GUEST&&x.claim_id&&x.name){const mb=el('button','vmore');mb.type='button';mb.title='Mehr';mb.setAttribute('aria-label','Mehr');mb.innerHTML=LSI.more;mb.onclick=e=>{e.stopPropagation();lsMenu(x)};meta.appendChild(mb)}d.appendChild(meta);if(LD.has(x.sd_hash))ldTile(d,LD.get(x.sd_hash));return d}
+/*Karten einer Liste setzen. Was schon dasteht und sich nicht geändert hat, bleibt stehen: Sonst laden alle Bilder neu, und die Seite blitzt*/
+const CARDKEY=['claim_id','title','thumbnail','sd_hash','size','local','duration','amount','effective_amount','channel_thumb','release_time'];
+const cardKey=x=>LANG+JSON.stringify(CARDKEY.map(f=>x[f])),cardOld=box=>{const m=new Map();[...box.children].forEach(e=>{if(e._k)m.set(e._k,e)});return m};
+function cardFor(old,x,make){const k=cardKey(x),e=old.get(k);if(e){old.delete(k);return e}const n=(make||vTile)(x);n._k=k;return n}
+function vCards(box,items,make){const old=cardOld(box),l=items.map(x=>cardFor(old,x,make));
+ if(l.length!==box.children.length||l.some((e,i)=>box.children[i]!==e))box.replaceChildren(...l)}
 /*Weiter zählt kein Suchserver: ältere bis 10.000, neuere bis 1.000. Steht eine dieser Zahlen da, können es mehr sein*/
 const capped=t=>t>=10000||t===1000;
 /*Blättern. So weit hinten eine Seite auch liegt, der Node findet sie. Nur nach Datum: in anderer Reihenfolge endet die Liste beim Suchserver*/

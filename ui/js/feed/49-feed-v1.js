@@ -63,7 +63,7 @@ let vcCur=null;
 function vcStop(th){if(!th)return;try{if(th._io)th._io.disconnect();const v=th._v;if(v){v.pause();v.removeAttribute('src');v.load();v.remove()}th.querySelectorAll('.fdvbt').forEach(x=>x.remove())}catch(e){}th._v=null;th.classList.remove('play');if(vcCur===th)vcCur=null}
 function vcPlay(th,it){if(vcCur&&vcCur!==th)vcStop(vcCur);
  const have=(typeof allStreams!=='undefined'&&allStreams||[]).find(z=>z.sd===it.sd_hash);const done=!!(have&&have.complete);
- try{if(!done&&!(typeof GUEST!=='undefined'&&GUEST))start(it.sd_hash)}catch(e){}
+ try{if(!done&&!(typeof GUEST!=='undefined'&&GUEST))start(it.sd_hash,1)}catch(e){}
  const v=document.createElement('video');v.className='fdvv';v.controls=true;v.playsInline=true;v.autoplay=true;v.setAttribute('playsinline','');
  try{const vol=parseFloat(lsGet('vol','1'));if(vol>=0&&vol<=1)v.volume=vol}catch(e){}
  v.src='/file/'+it.sd_hash+(done?'':'?live=1'+(it.size>0?'&size='+Math.round(it.size):''));
@@ -266,15 +266,17 @@ function tradePaint(){const B=$('fd_trade');B.textContent='';
   const a=E('div','fdtra');a.appendChild(E('span','sm '+(x.ok===true?'fdtb':'mut'),x.ok===true?'✓ '+T('im Orderbuch bestätigt'):x.ok===false?T('nicht im Orderbuch gefunden'):T(TR.kdf?'nicht geprüft':'nicht geprüft (Handel ist nicht gestartet)')));
   const o=E('button','alt',T('Im Handel öffnen'));o.type='button';o.onclick=()=>goTrade(x.rel,'markt');a.appendChild(o);b.appendChild(a);w.appendChild(b);B.appendChild(w)});
  B.appendChild(E('div','sm mut fdtrs',T('Eine Ankündigung ist nur ein Hinweis, gehandelt wird immer über das Orderbuch. Sie hängt an keinem Kanal. Nachbarn im Netz sehen aber die Adresse deines Nodes.')))}
+const feedUrl=before=>'/api/feed?limit=30'+(mode==='all'||query?'&all=1':'')+(query?'&q='+encodeURIComponent(query):'')+(before?'&before='+before:'');
 async function load(reset){if(busy)return;busy=true;
- try{const on=await loadStatus();if(!on&&!modeSet&&mode==='follow'){mode='all';paintMode()}if(on&&mode==='welt'){$('fd_trade').hidden=true;$('fd_plus').style.visibility='hidden';await weltOpen();return}if(mode!=='welt')weltClose();
+ try{/*Stand und Beiträge zugleich fragen statt nacheinander*/
+  const u0=feedUrl(0),pre=reset&&(mode==='follow'||mode==='all')?J(u0).catch(()=>null):null,on=await loadStatus();if(!on&&!modeSet&&mode==='follow'){mode='all';paintMode()}if(on&&mode==='welt'){$('fd_trade').hidden=true;$('fd_plus').style.visibility='hidden';await weltOpen();return}if(mode!=='welt')weltClose();
   {const tr=on&&mode==='trade';$('fd_trade').hidden=!tr;$('fd_list').hidden=tr;if(on)$('fd_plus').style.visibility=tr?'hidden':'';if(tr){items=[];$('fd_list').textContent='';['fd_more','fd_empty','fd_new','fd_strip','fd_tags'].forEach(i=>$(i).hidden=true);await tradeLoad();return}}
   if(!on){items=[];$('fd_more').hidden=true;$('fd_strip').hidden=$('fd_tags').hidden=true;$('fd_list').textContent='';$('fd_empty').hidden=true;if(mode==='all'&&!query){renderList();loadCards()}return}
   if(mode==='saved'){items=bmGet();const L=$('fd_list');L.textContent='';items.forEach(v=>L.appendChild(card(v)));$('fd_empty').textContent=T('Noch nichts gespeichert. Tippe bei einem Beitrag auf das Lesezeichen.');$('fd_empty').hidden=items.length>0;$('fd_more').hidden=true;$('fd_new').hidden=true;paintStrip();return}
   {const em=$('fd_empty');em.textContent='';em.appendChild(E('div',null,query?T('Keine Treffer.'):T('Noch keine Beiträge. Folge Kanälen im Tab Abos oder schreibe den ersten Beitrag.')));
    if(!query&&mode==='follow'){const b2=E('button','alt',T('Entdecken ansehen'));b2.type='button';b2.onclick=()=>{mode='all';paintMode();items=[];load(true)};em.appendChild(b2)}}
   const before=reset||!items.length?0:(items[items.length-1].post.ts);
-  const j=await J('/api/feed?limit=30'+(mode==='all'||query?'&all=1':'')+(query?'&q='+encodeURIComponent(query):'')+(before?'&before='+before:''));
+  const u=feedUrl(before),j=pre&&u===u0&&await pre||await J(u);
   if(mode==='welt')return;if(!j.ok)return;const got=j.posts||[];
   if(reset||!items.length)items=got;else{const have=new Set(items.map(x=>x.post.id));got.forEach(x=>{if(!have.has(x.post.id))items.push(x)})}
   lastTop=items.length?items[0].post.ts:0;
@@ -360,7 +362,7 @@ const GU=typeof GUEST!=='undefined'&&GUEST;
 let LV={items:[],tx:null,sess:'',q:Promise.resolve(),wtok:0,poll:null};window.__lv=LV;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 $('fd_golive').hidden=GU;
-async function lvPoll(){if(GU)return;try{const j=await J('/api/plive/list');LV.items=(j&&j.items)||[]}catch(e){LV.items=[]}try{const se=await J('/api/settings');const s=((se&&se.settings)||[]).find(x=>x.key==='live_unknown');LV.unk=((s&&s.value!==''&&s.value!=null)?s.value:(s?s.default:'0'))==='1'}catch(e){}lvPaint()}
+async function lvPoll(){if(GU)return;const st=J('/api/settings').catch(()=>null);try{const j=await J('/api/plive/list');LV.items=(j&&j.items)||[]}catch(e){LV.items=[]}try{const se=await st;const s=((se&&se.settings)||[]).find(x=>x.key==='live_unknown');LV.unk=((s&&s.value!==''&&s.value!=null)?s.value:(s?s.default:'0'))==='1'}catch(e){}lvPaint()}
 function lvPaint(){const b=$('fd_lvl');b.textContent='';
  let hid=0;const strip=E('div','fdstr');
  LV.items.forEach(x=>{if(x.mine)return;if(!x.follow&&!LV.unk){hid++;return}const r=E('div','fdsi');r.title=String(x.title||'');const av=E('div','fdsa'+(x.follow?'':' unk'));av.textContent=String(x.name).replace(/^@/,'').slice(0,2).toUpperCase();if(x.mature)av.appendChild(E('b','m18','18+'));r.appendChild(av);const nm=E('div','fdsn');nm.textContent=String(x.name).replace(/^@/,'');r.appendChild(nm);r.appendChild(E('div','fdsl','Live'+(x.watching>0?' · '+x.watching:'')));const mb=E('button','fdsm','⋯');mb.type='button';mb.onclick=ev=>{ev.stopPropagation();lvModOpen(x)};r.appendChild(mb);r.onclick=()=>lvWatch(x);strip.appendChild(r)});
@@ -474,11 +476,11 @@ function whoHas(x){const old=document.getElementById('whoov');if(old)old.remove(
    st.textContent=j.found>0?(j.found+' '+T(j.found===1?'Seeder hat geantwortet.':'Seeder haben geantwortet.')):(j.asked?T('Warte auf Antworten …'):'');
    ls.textContent=(j.ids||[]).map(i=>i+'…').join(' · ');
    dir.hidden=!(j.found>0&&!j.direct);dn.hidden=!(j.found>0&&j.direct);
-   if(j.found>0&&j.direct)dn.textContent=T('Dein Node probiert diese Seeder beim Laden zuerst. Starte das Laden jetzt noch einmal.');
+   if(j.found>0&&j.direct)dn.textContent=T('Dein Node lädt jetzt auch bei diesen Seedern. Starte das Laden noch einmal.');
   }catch(e){}
   if(alive&&++n<60)timer=setTimeout(poll,2000)};
  ask.onclick=async()=>{ask.disabled=true;st.textContent='…';try{const j=await (await fetch('/api/rescue/ask',{method:'POST',body:JSON.stringify({sd:x.sd_hash,ch:x.channel_id})})).json();if(!j.ok){st.textContent=j.error||T('Fehler');return}n=0;clearTimeout(timer);poll()}catch(e){st.textContent=T('nicht erreichbar')}finally{ask.disabled=false}};
- dir.onclick=async()=>{if(!confirm(T('Direktabholung einschalten? Dein Node verbindet sich dann direkt mit diesen Seedern, und sie sehen deine IP-Adresse.')))return;try{await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({direct_client:'1'})})}catch(e){}poll()};
+ dir.onclick=async()=>{if(!confirm(T('Direktabholung einschalten? Dein Node verbindet sich dann direkt mit diesen Seedern, und sie sehen deine IP-Adresse.')))return;try{await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({load_direct:'1'})})}catch(e){}poll()};
  poll()}
 window.whoHas=whoHas;
 
@@ -646,5 +648,7 @@ $('fd_lvbr').onchange=lcapHint;lcapHint();
 async function lvdcLoad(){try{const se=await J('/api/settings');const x=((se&&se.settings)||[]).find(y=>y.key==='live_direct');$('fd_lvdc').value=(x&&x.value!=='')?x.value:(x?x.default:'5')}catch(e){}}
 $('fd_lvdc').onchange=async()=>{const n=Math.min(100,Math.max(1,parseInt($('fd_lvdc').value)||5));$('fd_lvdc').value=n;await J('/api/settings',{live_direct:String(n)});lcapHint()};lvdcLoad();setInterval(()=>{if(document.body.dataset.tab==='feed')lcapHint()},60000);
 $('fd_modbtn').hidden=GU;$('fd_modbtn').onclick=modManage;$('fd_modmx').onclick=()=>{$('fd_modm').hidden=true};$('fd_modx').onclick=()=>{$('fd_mod').hidden=true};$('fd_lvpm').onclick=()=>{if(LV.cur)lvModOpen(LV.cur)};
-window.fdOpen=async function(){paintMode();await loadChans();lvPoll();if(!LV.poll)LV.poll=setInterval(()=>{if(document.body.dataset.tab==='feed')lvPoll()},10000);if(pendingThread){const t=pendingThread;pendingThread=null;await openThread(t);if(!timer)timer=setInterval(poll,15000);return}if(thread)return;load(true);if(!timer)timer=setInterval(poll,15000)};
+window.fdOpen=async function(){paintMode();{const c=loadChans();/*Beim ersten Mal nicht auf die eigenen Kanäle warten*/if(!items.length&&!pendingThread&&!thread)load(true);await c}lvPoll();if(!LV.poll)LV.poll=setInterval(()=>{if(document.body.dataset.tab==='feed')lvPoll()},10000);if(pendingThread){const t=pendingThread;pendingThread=null;await openThread(t);if(!timer)timer=setInterval(poll,15000);return}if(thread)return;load(true);if(!timer)timer=setInterval(poll,15000)};
+/*Nach dem Start in Ruhe schon einmal holen (kommt vom eigenen Node): Dann steht der Feed beim ersten Öffnen sofort da*/
+if(!GU)addEventListener('load',()=>setTimeout(()=>{if(!items.length&&document.body.dataset.tab!=='feed'&&(mode==='follow'||mode==='all')&&!document.documentElement.classList.contains('lo')){paintMode();loadChans();loadStatus().then(on=>{if(on&&!items.length&&mode==='follow'){load(true);lvPoll()}})}},3500));
 })();

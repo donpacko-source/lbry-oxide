@@ -72,6 +72,7 @@ object Play {
 
     fun open(x: Item, sure: Boolean = false) {
         if (x.sd.isEmpty()) return
+        if (!Store.ready) return Store.soon { open(x, sure) }
         if (Pay.gate(x) { open(x.copy(fee = false), sure) }) return
         if (other(x)) return
         stay()
@@ -91,9 +92,9 @@ object Play {
         t0 = System.currentTimeMillis()
         line = "Start: lädt …"
         Store.scope.launch {
-            // Erst dem Node sagen, dass er das Video holen soll, sonst wartet /file/ ins Leere
+            // Erst dem Node sagen, dass er das Video holen soll, sonst wartet /file/ ins Leere. Nur zum Ansehen: Es darf später wieder weg
             if (!x.local) try {
-                val j = Api.post("/api/get/" + x.sd)
+                val j = Api.post("/api/get/" + x.sd + "?watch=1")
                 if (!j.optBoolean("ok")) {
                     val e = j.optString("error", "Fehler")
                     Store.say(e)

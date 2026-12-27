@@ -100,7 +100,22 @@ object Net {
 
     val way: JSONObject get() = cap.sub("way")
     val giving: String get() = way.optString("giving")
-    fun ok(k: String) = k == role || !cap.has(k) || cap.sub(k).optBoolean("ok") || why(k) in setOf("unverified", "no_bridge")
+
+    /** Andere LBRY Oxide laden direkt bei diesem Handy, ohne Brücke. */
+    val direct: Boolean get() = way.sub("mesh").optBoolean("on")
+
+    /** Weitergeben, was man schaut: ohne Rolle und im Zuschauer-Modus, nur im WLAN. */
+    val share: Boolean get() = way.sub("share").optString("set") == "1"
+    val viewer: Boolean get() = way.optBoolean("viewer")
+
+    /** Welcher Satz aus `NOW` gerade gilt. */
+    val now: String get() = when {
+        giving == "bridge" && direct -> "both"
+        giving == "share" && viewer -> "share_viewer"
+        giving == "phone" && share && way.optBoolean("mobile") -> "share_wait"
+        else -> giving
+    }
+    fun ok(k: String) = k == role || !cap.has(k) || cap.sub(k).optBoolean("ok") || why(k) == "unverified"
     fun why(k: String): String = cap.optJSONObject(k)?.optString("why") ?: ""
 
     fun pick(k: String) {
@@ -119,7 +134,6 @@ object Net {
 
 private val WHY = mapOf(
     "no_iroh" to "Geht hier nicht: dieses Programm wurde ohne iroh gebaut.", "checking" to "Dein Anschluss wird geprüft …", "android" to "Geht hier nicht: ein Handy hat keine feste öffentliche Adresse.",
-    "no_bridge" to "Aktuell ist keine Brücke zu finden, und von außen kommt niemand zu dir durch. Du kannst „Seeder“ trotzdem wählen: Dein Node sucht weiter, oder du trägst die ID einer Brücke ein.",
     "unverified" to "Eine Brücke ist hier ungeprüft: Von außen konnte niemand testen, ob du erreichbar bist.",
     "shared_address" to "Eine Brücke betreiben geht hier nicht: dein Anschluss teilt sich die Adresse mit anderen, von außen kommt niemand an.",
     "router_blocks" to "Eine Brücke betreiben geht hier nicht: dein Router lässt keine Verbindungen von außen durch. Mit einer Portfreigabe geht es.",
@@ -128,11 +142,16 @@ private val WHY = mapOf(
 
 /** Zu jeder Lage genau ein Satz. Was hier steht, tut der Node auch. */
 private val NOW = mapOf(
-    "phone" to "Dein Handy gibt nichts ab und trägt sich nicht ins LBRY-Netz ein. Mit „Seeder“ gibt eine Brücke deine Videos weiter.",
+    "phone" to "Dein Handy gibt nichts ab und trägt sich nicht ins LBRY-Netz ein. Mit „Seeder“ gibt es ab, was vollständig bei dir liegt.",
     "viewer" to "Zuschauer-Modus: Dein Node gibt nichts ab. Ändern kannst du das unter „Mitmachen“.", "off" to "Der Node ist ausgeschaltet und gibt nichts ab.",
     "hidden" to "Die Sichtbarkeit ist aus: Dein Node trägt sich nicht als Anbieter ein.",
     "bridge" to "Eine Brücke gibt deine Videos weiter. Sie sieht, was du anbietest, und deine IP-Adresse. Wer dein Video lädt, sieht nur die Adresse der Brücke.",
+    "mesh" to "Andere LBRY Oxide laden direkt bei dir, auch ohne offenen Port, und sehen dabei deine IP-Adresse. Für die übrigen LBRY-Apps sucht dein Node noch eine Brücke.",
+    "both" to "Andere LBRY Oxide laden direkt bei dir und sehen dabei deine IP-Adresse. Für die übrigen LBRY-Apps gibt eine Brücke deine Videos weiter, sie sehen nur die Adresse der Brücke.",
     "search" to "Noch keine Brücke verbunden. Bis dahin kann niemand bei dir laden.",
+    "share" to "Im WLAN laden andere LBRY Oxide direkt von deinem Handy, was vollständig darauf liegt. Sie sehen dabei deine IP-Adresse.",
+    "share_viewer" to "Zuschauer-Modus: Gesehenes bleibt einen Tag. Bis dahin laden es andere LBRY Oxide direkt bei dir und sehen dabei deine IP-Adresse.",
+    "share_wait" to "Du bist gerade im Mobilfunknetz. Dein Handy gibt erst im WLAN wieder ab.",
 )
 
 @Composable
@@ -191,39 +210,40 @@ private fun ColumnScope.Now() {
         T((if (vid > 0) nf(vid) else nf(st.optLong("offered"))) + " " + tr(if (vid > 0) "Videos angeboten" else "Teile angeboten"), 13f, 400, raw = true)
     }
     Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        T("● " + if (Net.giving == "viewer") tr("Zuschauen") else if (role == "seed") tr("Seeder") + if (Net.giving == "bridge") " · " + tr("über eine Brücke") else "" else tr("Nichts abgeben"), 14f, 600, p.ac, raw = true)
+        T("● " + if (Net.viewer) tr("Zuschauen") else if (role == "seed") tr("Seeder") + (if (Net.giving == "mesh") " · " + tr("direkt") else if (Net.giving == "bridge") " · " + tr(if (Net.direct) "direkt und über eine Brücke" else "über eine Brücke") else "") else tr(if (Net.share) "Beim Schauen" else "Nichts abgeben"), 14f, 600, p.ac, raw = true)
     }
     Scene(role, links)
+    DirectAsk(Net.way, Modifier.padding(top = 8.dp))
     val quiet = if (Net.tx > 1000) rate(Net.tx) else tr("gerade ruhig")
     val lim = st.optLong("limit")
     T(
-        if (role == "seed") (if (up > 0) tr("Du gibst ab") + ": " + quiet + (if (st.optLong("today") > 0) " · " + tr("heute") + " " + gb(st.optLong("today")) + (if (lim > 0) " / " + gb(lim) else "") else "") else tr("Noch keine Verbindung zu einer Brücke"))
-        else tr(if (Net.giving == "viewer") "Du schaust zu" else "Dein Handy gibt nichts ab") + (if (Net.size > 0) " · ≈ ${nf(Net.size)} " + tr("Nodes im Netz") else "") + if (Net.rx > 1000) " · " + tr("Empfang") + " " + rate(Net.rx) else "",
+        if (role == "seed" || Net.giving == "share") (if (up > 0 || Net.direct) tr(if (up > 0) "Du gibst ab" else "Du gibst direkt ab") + ": " + quiet + (if (st.optLong("today") > 0) " · " + tr("heute") + " " + gb(st.optLong("today")) + (if (lim > 0) " / " + gb(lim) else "") else "") else tr("Noch keine Verbindung zu einer Brücke"))
+        else tr(if (Net.viewer) "Du schaust zu" else "Dein Handy gibt nichts ab") + (if (Net.size > 0) " · ≈ ${nf(Net.size)} " + tr("Nodes im Netz") else "") + if (Net.rx > 1000) " · " + tr("Empfang") + " " + rate(Net.rx) else "",
         14f, 400, modifier = Modifier.padding(top = 6.dp), lh = 21f, raw = true,
     )
     var note by remember { mutableStateOf("") }
     Row(Modifier.padding(top = 18.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(Triple("seed", "Seeder", "über eine Brücke"), Triple("off", "Nichts abgeben", "nur nutzen"), Triple("serve", "Brücke", "freiwillig")).forEach { (k, n, s) ->
+        listOf(Triple("seed", "Seeder", "gibt Videos ab"), if (Net.share) Triple("off", "Beim Schauen", "nur im WLAN") else Triple("off", "Nichts abgeben", "nur nutzen"), Triple("serve", "Brücke", "freiwillig")).forEach { (k, n, s) ->
             val on = k == role
             val ok = Net.ok(k)
             val r = RoundedCornerShape(12.dp)
             Column(
                 Modifier.weight(1f).clip(r).border(1.dp, if (on) p.ac else Color.Transparent, r).tap {
-                    note = if (!ok) WHY[Net.why(k)] ?: "" else if (Net.giving == "viewer") "Du bist im Zuschauer-Modus. Schalte ihn zuerst unter „Mitmachen“ aus." else ""
+                    note = if (!ok) WHY[Net.why(k)] ?: "" else if (Net.viewer) "Du bist im Zuschauer-Modus. Schalte ihn zuerst unter „Mitmachen“ aus." else ""
                     if (note.isEmpty() && !on) Net.pick(k)
                 }.padding(4.dp, 11.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 T((if (ok) "" else "🔒 ") + tr(n), 14f, 500, p.fg.copy(alpha = if (ok) 1f else .5f), max = 1, raw = true)
-                T(if (!ok) "gesperrt" else if (!on && Net.why(k) == "no_bridge") "keine Brücke" else s, 11.5f, 400, p.mut.copy(alpha = if (ok) 1f else .6f), Modifier.padding(top = 3.dp), max = 1)
+                T(if (!ok) "gesperrt" else s, 11.5f, 400, p.mut.copy(alpha = if (ok) 1f else .6f), Modifier.padding(top = 3.dp), max = 1)
             }
         }
     }
-    val why = listOf("seed", "off", "serve").filter { it != role && (!Net.ok(it) || Net.why(it) in setOf("unverified", "no_bridge")) }.mapNotNull { WHY[Net.why(it)] }.distinct()
+    val why = listOf("seed", "off", "serve").filter { it != role && (!Net.ok(it) || Net.why(it) == "unverified") }.mapNotNull { WHY[Net.why(it)] }.distinct()
     (note.ifEmpty { why.joinToString(" ") { tr(it) } }).let { if (it.isNotEmpty()) T(tr(it), 13.5f, 400, WARN, Modifier.padding(top = 10.dp), lh = 19f, raw = true) }
     Checked()
     Hint(
-        listOfNotNull(NOW[Net.giving], if (role == "seed" && Net.way.optBoolean("always") && Net.way.optBoolean("pinned")) "Du nutzt immer eine Brücke, zuerst die fest eingetragene." else null).joinToString("\n\n") { tr(it) }, Modifier.padding(top = 10.dp), raw = true,
+        listOfNotNull(NOW[Net.now], if (role == "seed" && Net.way.optBoolean("always") && Net.way.optBoolean("pinned")) "Du nutzt immer eine Brücke, zuerst die fest eingetragene." else null).joinToString("\n\n") { tr(it) }, Modifier.padding(top = 10.dp), raw = true,
     )
     val id = b.optString("id")
     if (role == "seed" && id.length == 64) Card(Modifier.padding(top = 12.dp), 13.dp) {
@@ -376,7 +396,8 @@ private fun Scene(role: String, links: List<JSONObject>) {
         val h = size.height
         val me = Offset(w / 2, h * .7f)
         val n = if (role == "seed") links.size.coerceIn(1, 3) else 0
-        val hubs = (0 until n).map { Offset(w * (if (n == 1) .5f else .3f + it * .2f), h * .36f) }
+        val direct = role == "seed" && Net.direct
+        val hubs = (0 until n).map { Offset(w * (if (direct) listOf(.24f, .76f, .5f)[it] else if (n == 1) .5f else .3f + it * .2f), h * .36f) }
         val live = hubs.indices.map { links.getOrNull(it)?.optBoolean("connected") == true }
         val nc = if (role == "seed") Net.peers.coerceIn(1, 5) else 0
         val cl = (0 until nc).map { Offset(w * (if (nc == 1) .5f else .18f + it * .64f / (nc - 1)), h * (.1f + (it % 2) * .05f)) }
@@ -386,6 +407,7 @@ private fun Scene(role: String, links: List<JSONObject>) {
             drawLine(p.ac.copy(alpha = if (live[i]) .45f else .2f), me, a, 1.5.dp.toPx(), pathEffect = if (live[i]) null else PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx())))
             cl.forEach { drawLine(p.ac.copy(alpha = if (live[i]) .2f else .08f), a, it, 1.dp.toPx()) }
         }
+        if (direct) cl.forEach { drawLine(p.ac.copy(alpha = .5f), me, it, 1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx()))) }
         cl.forEach { glow(it, 3.5.dp.toPx(), p.ac, .8f) }
         hubs.forEachIndexed { i, a ->
             if (live[i]) glow(a, 8.dp.toPx(), p.ac, 1f) else drawCircle(p.ac.copy(alpha = .6f), 8.dp.toPx(), a, style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
@@ -398,7 +420,7 @@ private fun Scene(role: String, links: List<JSONObject>) {
             // Neue Punkte bekommen ihren Weg beim ersten Zeichnen, erst hier ist die Größe bekannt
             if (f.a != Offset.Unspecified) return@forEachIndexed
             val hi = live.indexOf(true)
-            fly[i] = if (hi >= 0) Fly(me, hubs[hi], f.t, cl.randomOrNull()) else stars.random().let { s -> Fly(Offset(s.x * w, s.y * h), me, f.t, null) }
+            fly[i] = if (direct && cl.isNotEmpty() && (hi < 0 || Random.nextBoolean())) Fly(me, cl.random(), f.t, null) else if (hi >= 0) Fly(me, hubs[hi], f.t, cl.randomOrNull()) else stars.random().let { s -> Fly(Offset(s.x * w, s.y * h), me, f.t, null) }
         }
         fly.forEach { f -> val t = f.t.coerceIn(0f, 1f); glow(Offset(f.a.x + (f.b.x - f.a.x) * t, f.a.y + (f.b.y - f.a.y) * t), 2.4.dp.toPx(), p.ac, .9f) }
     }
@@ -416,13 +438,62 @@ private fun DrawScope.label(pen: TextMeasurer, s: String, at: Offset, c: Color) 
 
 /* ---- Wege ---- */
 
-private class Way(val key: String, val name: String, val text: String, val warn: String)
+private class Way(val key: String, val name: String, val text: String, val warn: String, val seeder: Boolean)
 
 private val WAYS = listOf(
-    Way("direct_client", "Direkt holen", "Du holst Blobs selbst bei einem Seeder, wenn du ihn erreichen kannst. Die Brücke nennt nur den Seeder.", "Der Seeder sieht deine IP-Adresse"),
-    Way("direct_first", "Direkt zuerst (Test)", "Zum Prüfen: Blöcke zuerst direkt bei dem Seeder holen, der auf „Wer hat das noch?“ geantwortet hat, erst danach über Brücke und Peers. Wirkt nur mit „Direkt holen“ und nach „Wer hat das noch?“.", "Der Seeder sieht deine IP-Adresse"),
-    Way("offer_direct_ok", "Direkt verbinden", "Andere LBRY-Oxide-Nodes holen Blobs über iroh direkt bei dir, auch wenn dein Port zu ist. Schneller und entlastet die Brücke.", "Andere sehen deine IP-Adresse"),
+    Way("load_direct", "Direkt holen", "Gibt ein anderes LBRY Oxide ein Video von zu Hause ab, lädt dein Node direkt bei ihm, auch wenn beide Router zu sind.", "Der Seeder sieht deine IP-Adresse", false),
+    Way("seed_direct", "Direkt abgeben", "Andere LBRY Oxide laden direkt bei dir, auch wenn dein Port zu ist. Dein Node trägt dafür deine vollständigen Videos ins LBRY-Netz ein.", "Deine IP-Adresse steht dort dabei", true),
+    Way("share_watched", "Weitergeben, was ich schaue", "Gesehenes bleibt auf deinem Node, bis er den Platz braucht, und andere LBRY Oxide laden es direkt bei dir, auch ohne offenen Port.", "Deine IP-Adresse steht öffentlich bei diesen Videos", false),
 )
+
+/** Einmal auf der Startseite: Was du schaust, auch weitergeben? */
+@Composable
+fun ShareAsk(modifier: Modifier = Modifier) {
+    LaunchedEffect(Unit) {
+        while (!Cfg.known) {
+            try {
+                Cfg.pull()
+            } catch (e: Exception) {
+            }
+            delay(1_500)
+        }
+    }
+    if (!Cfg.known || Cfg["share_watched"].isNotEmpty()) return
+    val set = { v: String -> work { Cfg.set("share_watched" to v)?.let { Store.say(it) } } }
+    Card(modifier, on = true) {
+        T("Was du schaust, auch weitergeben?", 15f, 600)
+        listOf(
+            "Beim Schauen lädt dein Node das Video ohnehin ganz. Mit Ja bleibt es liegen, bis er den Platz braucht, und andere laden es direkt bei dir. So kommt das Netz ohne große Server aus.",
+            "Bei diesen Videos steht dann öffentlich deine IP-Adresse. Rechtlich bist du damit Anbieter, bei geschützten Filmen oder Musik kann das teuer werden.",
+            "Dein Handy gibt nur im WLAN ab, höchstens 2 GB am Tag. Ändern kannst du das jederzeit unter „Mitmachen“.",
+        ).forEach { Hint(it, Modifier.padding(top = 6.dp)) }
+        Btn("Ja, weitergeben", Modifier.padding(top = 4.dp), c = pal.ac) { set("1") }
+        Btn("Nein, nur schauen") { set("0") }
+    }
+}
+
+/** Wer schon Seeder war, bevor es den Weg ohne Brücke gab, wird einmal gefragt. */
+@Composable
+fun DirectAsk(way: JSONObject, modifier: Modifier = Modifier) {
+    val m = way.sub("mesh")
+    var done by remember { mutableStateOf(false) }
+    if (done || m.length() == 0 || m.optBoolean("asked") || way.optString("role") != "seed" || way.optBoolean("always") || way.optBoolean("viewer")) return
+    val set = { v: String ->
+        done = true
+        work {
+            Cfg.set("seed_direct" to v)?.let {
+                done = false
+                Store.say(it)
+            }
+        }
+    }
+    Card(modifier, on = true) {
+        T("Auch ohne Brücke abgeben?", 15f, 600)
+        Hint("Andere LBRY Oxide können jetzt direkt bei dir laden, auch wenn dein Router zu ist. Dein Node trägt dafür deine vollständigen Videos mit deiner IP-Adresse ins LBRY-Netz ein, wie jeder LBRY-Seeder.", Modifier.padding(top = 6.dp, bottom = 4.dp))
+        Btn("Ja, direkt abgeben", c = pal.ac) { set("1") }
+        Btn("Nein, nur über eine Brücke") { set("0") }
+    }
+}
 
 @Composable
 private fun ColumnScope.Ways() {
@@ -433,15 +504,17 @@ private fun ColumnScope.Ways() {
         listOf(
             "Auch hinter Mobilfunk oder CGNAT kannst du Blobs abgeben. Dein Node baut die Verbindung selbst nach außen auf, du brauchst keine Portfreigabe.",
             "Man findet dich über deine ID, nicht über deine IP-Adresse. Die ID bleibt gleich, auch wenn sich deine Adresse ändert.",
-            "Iroh versucht zuerst einen direkten Weg zwischen beiden Seiten. Klappt das nicht, läuft die Verbindung über einen Relay-Server, und es funktioniert trotzdem.",
+            "Iroh sucht einen direkten Weg zwischen beiden Seiten. Zu einer Brücke geht es notfalls über einen Relay-Server, Videos von Node zu Node gehen nur direkt.",
             "Jede Verbindung ist verschlüsselt, und beide Seiten prüfen sich gegenseitig an ihrer ID.", "Dein Node sucht Brücken selbst und hält bis zu drei, damit nicht alles an einer hängt.",
         ).forEach { Bullet(tr(it)) }
         Hint("Was iroh nicht ändert: Die Brücke sieht weiter, welche Blobs du anbietest, und bei „Direkt“ sieht das Gegenüber deine IP-Adresse. Zum Finden und als Relay nutzt iroh Server von n0, die den Inhalt aber nicht lesen können.", Modifier.padding(top = 8.dp))
     }
     Sec("Direkte Wege", 20.dp)
-    WAYS.forEach { w ->
-        WayRow(w.name, w.text, if (seed) w.warn else "Wähle zuerst im Reiter „Netz“ eine Rolle.", seed) {
-            Toggle(Cfg[w.key] == "1", w.name, live = seed) { v -> work { Cfg.set(w.key to if (v) "1" else "0")?.let { Store.say(it) } } }
+    WAYS.filter { !it.seeder || seed }.forEach { w ->
+        val always = w.seeder && seed && Net.way.optBoolean("always")
+        val live = !w.seeder || seed && !always
+        WayRow(w.name, w.text, if (live) w.warn else if (always) "Du nutzt immer eine Brücke." else "Nur in der Rolle Seeder", live) {
+            Toggle(live && Cfg[w.key] == "1", w.name, live = live) { v -> work { Cfg.set(w.key to if (v) "1" else "0")?.let { Store.say(it) } } }
         }
     }
     Sec("Verzeichnis", 12.dp)
@@ -517,7 +590,7 @@ private fun ColumnScope.Help() {
     val p = pal
     T("Was willst du tun?", 13.5f, 600, modifier = Modifier.padding(top = 16.dp))
     listOf(
-        "Ich will meine Videos von zuhause anbieten." to "Wähle „Seeder“. Den Weg sucht dein Node selbst: Ist dein Port offen, gibt er direkt ab, ohne Brücke. Sonst verbindet er sich mit einer Brücke. Ändert sich das später, wechselt er von allein.",
+        "Ich will meine Videos von zuhause anbieten." to "Wähle „Seeder“. Den Weg sucht dein Node selbst: Ist dein Port offen, laden alle direkt bei dir. Ist er zu, laden andere LBRY Oxide trotzdem direkt bei dir, und für die übrigen LBRY-Apps sucht dein Node eine Brücke. Ändert sich das später, wechselt er von allein.",
         "Meine IP-Adresse soll nicht bei meinen Videos stehen." to "Schalte bei „Seeder“ die Option „Immer über eine Brücke“ ein. Dann sieht sie der Betreiber der Brücke, aber nicht jeder, der dein Video lädt. Dein Node nimmt weiter am LBRY-Netz teil und ist dort als Teilnehmer sichtbar, nur nicht als Anbieter deiner Videos.",
         "Ich will auf keinen Fall eine Brücke." to "Wähle „Nur direkt“. Das klappt nur, wenn dein Port von außen offen ist.", "Ich will nur schauen und nichts abgeben." to "Wähle unter „Mitmachen“ den Punkt „Nur zuschauen“.",
         "Soll ich selbst eine Brücke betreiben?" to "Nur wenn du das willst. Für deine eigenen Videos brauchst du keine. Eine Brücke reicht Daten anderer weiter, und nach außen steht dabei deine IP-Adresse. Mit „Nur Eingeladene“ nutzen sie nur Geräte, die du einträgst, zum Beispiel dein Node zuhause.",

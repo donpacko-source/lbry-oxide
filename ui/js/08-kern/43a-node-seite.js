@@ -15,6 +15,7 @@ function nodeHead(){const s=cur;if(!s||!s.rr)return;const r=s.rr,up='Läuft seit
  else if(!s.dht_contacts){t='Keine Verbindung zum Netz';x='Dein Node findet gerade keinen anderen Node. Prüfe die Internetverbindung.';c='bad'}
  else if(s.dht_contacts<5){t='Verbindet sich noch';x=s.dht_contacts+' Kontakte, Netz wird noch erkundet';c='warn'}
  else if(r.state==='bruecke')x=up+', erreichbar über eine Brücke';
+ else if(r.state==='mesh')x=up+', erreichbar ohne offenen Port';
  else if(r.state==='suche'){t='Noch keine Brücke verbunden';x='Bis dahin kann niemand bei dir laden, dein Node sucht weiter';c='warn'}
  else if(r.state!=='handy'&&(!s.visible||r.state==='aus')){t='Läuft, bietet nichts an';x='Sichtbarkeit ist aus, es wird nichts angekündigt'}
  else if(r.state==='zu'){t='Von außen nicht erreichbar';x='Dein Node gibt nichts ab. Port '+s.tcp_port+' öffnen oder unter „Netz“ die Rolle „Seeder“ wählen';c='bad'}
@@ -26,8 +27,8 @@ function nodeHead(){const s=cur;if(!s||!s.rr)return;const r=s.rr,up='Läuft seit
  $('n_state').textContent=t;$('n_state').className=c;$('n_sub').textContent=x}
 /*Die Zeilen, nach jedem Status*/
 function nodePaint(){const s=cur;if(!s||!s.rr)return;const r=s.rr,t=s.traffic,dy=t.day,a=s.announce,rf=s.reflector||{},dot=(id,c)=>{$(id).className='nd '+c},unk=s.way&&s.way.reach==='unknown';
- const rc=r.state==='ok'&&!unk||r.state==='bruecke'||r.state==='handy'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn',
-  rt=r.state==='ok'?(unk?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
+ const rc=r.state==='ok'&&!unk||r.state==='bruecke'||r.state==='mesh'||r.state==='handy'?'ok':r.state==='fehlt'||r.state==='zu'?'bad':'warn',
+  rt=r.state==='ok'?(unk?'eingetragen, ungeprüft':'von außen ok'):r.state==='bruecke'?'über die Brücke':r.state==='mesh'?'ohne offenen Port':r.state==='suche'?'sucht eine Brücke':r.state==='fehlt'?'nicht auffindbar':r.state==='zu'?'nicht erreichbar':r.state==='aus'?'unsichtbar':'wird geprüft';
  $('no_ret').textContent=r.state==='handy'?'Verbunden':rc==='ok'?'Erreichbar':'Erreichbarkeit';
  $('no_res').textContent=(r.state==='handy'?'':rt+', ')+npN(s.dht_contacts)+' Kontakte';npIc('no_re',s.dht_running?rc:'warn');
  dot('nd_dht',s.dht_running?'ok':'bad');$('nv_dht').textContent=s.dht_running?(s.dht_contacts>=5?'verbunden':s.dht_contacts>0?'schwach':'keine Kontakte'):'aus';$('nw_c').textContent=npN(s.dht_contacts);
@@ -45,7 +46,11 @@ function nodePaint(){const s=cur;if(!s||!s.rr)return;const r=s.rr,t=s.traffic,dy
  $('no_anv').textContent=a.wanted?npN(a.wanted):'';
  $('no_ans').textContent=!s.visible||r.state==='aus'?'ausgeschaltet':a.open?'noch '+npN(a.open)+' offen':a.ago<0?'noch nichts gemeldet':'alles gemeldet, zuletzt '+ago(a.ago);
  npIc('no_an',s.visible&&r.state!=='aus'?'ok':'off');
- nodeHead();nodeDev()}
+ nodeMesh(s.way);nodeHead();nodeDev()}
+/*Abgeben an andere LBRY Oxide, auch wenn der Router zu ist (mesh.rs)*/
+function nodeMesh(w){const m=w&&w.mesh,on=!!m&&m.on,ro=$('nr_mesh'),sd=!!w&&w.role==='seed';ro.hidden=!m||!sd&&!(w.role==='plain'&&shareOn());if(ro.hidden)return;
+ $('nd_mesh').className='nd '+(on&&m.entered>=m.videos?'ok':on?'warn':'off');$('nv_mesh').textContent=on?(m.entered>=m.videos?'an':'trägt ein …'):!sd?(w.mobile?'erst im WLAN':m.allowed?'nicht nötig':'aus'):!m.asked?'noch nicht gewählt':m.allowed?'nicht nötig':'aus';
+ $('ns_mesh').textContent=on?npN(m.entered)+' von '+npN(m.videos)+' Videos eingetragen'+(m.guests?', '+npN(m.guests)+' verbunden':'')+(m.given?', '+npSz(m.given)+' abgegeben':''):''}
 /*Stunden und Gegenstellen: nur, solange sie aufgeklappt sind*/
 function nodeOut(){const s=cur;if(!s||!$('no_out').open)return;const t=s.traffic;
  const ch=$('chart');ch.textContent='';const mx=Math.max(1,...t.hours.map(h=>h[0]));

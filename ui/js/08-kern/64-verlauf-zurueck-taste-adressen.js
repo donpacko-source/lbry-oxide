@@ -61,11 +61,7 @@ if(NAV.ok){
   }
   setTimeout(navSync,0);
  });
- /* Start: Adresse #/tab hat Vorrang vor dem gemerkten Tab; Eintrag anlegen ohne neuen Schritt */
- try{
-  const m=/^#\/([a-z]+)$/.exec(location.hash||'');
-  if(m&&NAVT.includes(m[1])&&m[1]!==tabNow&&document.querySelector('section[data-tab="'+m[1]+'"]')&&!GUEST){NAV.silent=true;_showTab(m[1]);NAV.silent=false}
-  history.replaceState({t:tabNow,d:0},'',navUrl(tabNow));
- }catch(e){}
+ /* Start: Eintrag anlegen ohne neuen Schritt. Welche Seite zuerst kommt, entscheidet start/08-bild.js */
+ try{history.replaceState({t:tabNow,d:0},'',navUrl(tabNow))}catch(e){}
 }
 

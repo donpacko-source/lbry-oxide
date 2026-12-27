@@ -17,19 +17,20 @@ const tick=()=>{const now=Date.now();let slow=0,long=0;P.forEach(t0=>{const a=no
  const d=box();if(!d)return;
  if(slow){d.classList.add('on');ldrPlace(d);d.classList.toggle('lg',!!long);d.lastChild.textContent=long?(en()?'Taking longer than usual …':'Dauert länger als üblich …'):(en()?'Loading …':'Lädt …')}else d.classList.remove('on');
  if(!P.size&&timer){clearInterval(timer);timer=null;d.classList.remove('on')}};
-const track=(pr)=>{const id=++seq;P.set(id,Date.now());if(!timer)timer=setInterval(tick,400);const done=()=>{P.delete(id)};pr.then(done,done)};
+let own=0;window.netBusy=()=>own>0;/*Abfragen, die der Node selbst beantwortet*/
+const track=(pr,us)=>{if(us&&!HUB.test(us)){own++;const d=()=>{own--};pr.then(d,d)}const id=++seq;P.set(id,Date.now());if(!timer)timer=setInterval(tick,400);const done=()=>{P.delete(id)};pr.then(done,done)};
 if(/(^|[#&])ladetest/.test(location.hash)){const id=++seq;P.set(id,Date.now()-9000);if(!timer)timer=setInterval(tick,400);setTimeout(()=>P.delete(id),6000)}/* Test: Adresse mit #ladetest zeigt das Ladezeichen 6 Sekunden lang */
 window.fetch=function(u,o){try{const m=((o&&o.method)||'GET').toUpperCase(),us=typeof u==='string'?u:(u&&u.url)||'';
  const p0=(m==='GET'?'':m+' ')+us.split('?')[0],f0=FQ.m[p0]||(FQ.m[p0]=[0,0]);f0[0]++;
- if(m!=='GET'){C.clear();post=Date.now();const r=of(u,o);if(!SKIP.test(us))track(r);return r}
+ if(m!=='GET'){C.clear();post=Date.now();const r=of(u,o);if(!SKIP.test(us))track(r,us);return r}
  if(o&&o.signal)return of(u,o);
  const q=us.indexOf('?'),pth=q<0?us:us.slice(0,q),ttl=calm(pth)?CALM[pth]:TTL[pth];
- if(!ttl){const r=of(u,o);if(!SKIP.test(us))track(r);return r}
+ if(!ttl){const r=of(u,o);if(!SKIP.test(us))track(r,us);return r}
  const now=Date.now(),e=C.get(us);
  if(e){if(e.p){f0[1]++;return e.p.then(r=>r.clone())}
   if(now-e.t<ttl||(document.hidden&&now-e.t<60000)){f0[1]++;return Promise.resolve(new Response(e.b,{status:e.s,headers:{'Content-Type':e.ct}}))}}
  const pr=of(u,o).then(async r=>{if(r.status!==200){C.delete(us);return r}const b=await r.clone().text();C.set(us,{t:Date.now(),b:b,s:r.status,ct:r.headers.get('Content-Type')||'application/json'});return r},err=>{C.delete(us);throw err});
- C.set(us,{p:pr});track(pr);return pr.then(r=>r.clone())}catch(e){}return of(u,o)}})();
+ C.set(us,{p:pr});track(pr,us);return pr.then(r=>r.clone())}catch(e){}return of(u,o)}})();
 let PQ=0,LASTIN=Date.now(),QC=0;
 ['pointerdown','keydown','touchstart','wheel','scroll'].forEach(ev=>window.addEventListener(ev,()=>{LASTIN=Date.now()},{passive:true,capture:true}));
 /* Leerlauf-Bremse: 60 s ohne Eingabe, nicht im Tab "Node", kein Video läuft → nur jeder 4. Takt fragt ab */

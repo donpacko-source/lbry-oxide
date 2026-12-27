@@ -83,7 +83,7 @@ object Files {
         if (f.exists() && f.length() > 0) return f
         prep(x)
         Lib.know(x)
-        val j = Api.post("/api/get/" + x.sd)
+        val j = Api.post("/api/get/" + x.sd + "?watch=1")
         if (!j.optBoolean("ok")) throw IOException(j.optString("error", "Fehler"))
         withContext(Dispatchers.IO) {
             val t = File(dir(c), x.sd + ".teil")

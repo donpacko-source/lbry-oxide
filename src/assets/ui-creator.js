@@ -17,7 +17,7 @@ function paint(){if(!home)return;home.hidden=open;hd.hidden=!open;const s=open&&
 window.crHome=()=>!!home&&!open&&!sec.hidden;window.crMenu=()=>{window.crSet('pub');window.scrollTo(0,0)};window.crOpen=()=>!!home&&open;
 function init(){
  const old=document.getElementById('ntb_cr');sec=document.querySelector('section[data-tab=upload]');
- if(!old||!sec||!window.crSet||old.querySelectorAll('.fc').length<10){if(++tries<60)setTimeout(init,300);return}
+ if(!old||!sec||!window.crSet||old.querySelectorAll('.fc').length<10){if(++tries<90)setTimeout(init,tries<30?10:300);return}
  const mk=(t,id,c)=>{const e=document.createElement(t);if(id)e.id=id;if(c)e.className=c;if(t==='button')e.type='button';return e},go=k=>()=>{window.crSet(k);window.scrollTo(0,0)},ic=p=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg><span></span>';
  home=mk('div','cr_home','ownonly');hd=mk('div','cr_head','ownonly');sub=mk('div','cr_sub','fchips ntb ownonly');
  const up=mk('button','cr_up');up.innerHTML=ic(UP);up.lastChild.textContent=T('Video oder Datei hochladen');up.onclick=()=>{go('up')();if(window.upPick)window.upPick()};home.appendChild(up);

@@ -56,7 +56,7 @@ async function cbzOpen(x){bkOpen(x);const body=$('bkbody'),tool=$('bktool');body
  BK.cleanup=()=>{body.ontouchstart=body.ontouchend=null};
  await show()}
 /* Datei komplett auf den Node laden (mit Fortschritt), damit der Browser sie sofort und vollständig bekommt */
-async function pcFetchFull(x,st){await pcPrep(x);const j0=await (await fetch('/api/get/'+x.sd_hash,{method:'POST'})).json();if(!j0.ok)throw new Error(j0.error||'start');
+async function pcFetchFull(x,st){await pcPrep(x);const j0=await (await fetch('/api/get/'+x.sd_hash+'?watch=1',{method:'POST'})).json();if(!j0.ok)throw new Error(j0.error||'start');
  const t0=Date.now();st.textContent='lädt auf deinen Node …';
  for(;;){if($('pcdlg').hidden)throw new Error('abbruch');if(Date.now()-t0>10*60*1000)throw new Error('timeout');
   await new Promise(r=>setTimeout(r,1500));

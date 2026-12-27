@@ -337,7 +337,7 @@ private fun ColumnScope.Streams() {
                 12.5f, 400, if (x.complete) OK else p.mut, Modifier.padding(top = 5.dp), raw = true,
             )
             Row {
-                if (!x.complete) T("Fehlende nachladen", 13f, 500, p.ac, Modifier.tap { work { Api.post("/api/get/" + x.sd); Store.say("gestartet …") } }.padding(0.dp, 8.dp, 16.dp, 4.dp))
+                if (!x.complete) T("Fehlende nachladen", 13f, 500, p.ac, Modifier.tap { work { Api.post("/api/get/" + x.sd + "?watch=1"); Store.say("gestartet …") } }.padding(0.dp, 8.dp, 16.dp, 4.dp))
                 if (x.have > 0) T(if (x.complete) "Abspielen" else "Ansehen", 13f, 500, p.mut, Modifier.tap { see(x) }.padding(0.dp, 8.dp, 16.dp, 4.dp))
             }
         }

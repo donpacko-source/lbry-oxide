@@ -199,6 +199,7 @@ fun StartScreen(grid: LazyGridState) {
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "head", contentType = "head") {
             Column {
+                ShareAsk(Modifier.padding(top = 14.dp))
                 First()
                 Tabs(listOf("abos" to "Meine Abos", "disc" to "Entdecken", "resume" to "Weiterschauen"), Feed.mode, Modifier.padding(top = 10.dp)) { Feed.setMode2(it) }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,7 +212,7 @@ fun StartScreen(grid: LazyGridState) {
                 }
                 SearchBar()
                 if (Feed.mode == "disc") Topics()
-                if (!Store.ready) {
+                if (!Store.ready && (Feed.items.isEmpty() || Store.waited > 40)) {
                     T(
                         if (Store.waited > 360) "Der Node antwortet nicht. Bitte die App beenden und neu öffnen." else "Der Node startet …",
                         13.5f, 400, p.mut, Modifier.padding(top = 16.dp),

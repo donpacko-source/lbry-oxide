@@ -221,6 +221,11 @@ pub fn reserve_bytes(disk_total: u64) -> u64 {
 /// Reicht die Reserve noch, wenn `extra` Bytes dazukommen? Werte aus `df`, höchstens alle 20 s neu gemessen.
 /// Klappt `df` nicht, wird nicht blockiert (das Speicher-Limit gilt trotzdem).
 pub fn room_for(extra: u64) -> bool {
+    short_by(extra) == 0
+}
+
+/// So viele Bytes fehlen auf der Platte, wenn `extra` dazukommen und die Reserve frei bleiben soll.
+pub fn short_by(extra: u64) -> u64 {
     static C: Mutex<Option<(Instant, u64, u64)>> = Mutex::new(None);
     let mut g = C.lock().unwrap_or_else(|e| e.into_inner());
     let fresh = matches!(*g, Some((t, _, _)) if t.elapsed() < Duration::from_secs(20));
@@ -229,7 +234,10 @@ pub fn room_for(extra: u64) -> bool {
         *g = Some((Instant::now(), df.map(|d| d.0).unwrap_or(0), df.map(|d| d.2).unwrap_or(0)));
     }
     let (_, total, avail) = (*g).unwrap_or((Instant::now(), 0, 0));
-    total == 0 || avail.saturating_sub(extra) >= reserve_bytes(total)
+    if total == 0 {
+        return 0;
+    }
+    (reserve_bytes(total) + extra).saturating_sub(avail)
 }
 
 /// `df` höchstens alle 10 s neu starten (die Oberfläche fragt alle 5 s, jeder Aufruf wäre ein neuer Prozess).

@@ -17,14 +17,15 @@
 Written in Rust, used in the browser or as an app. LBRY Oxide speaks the protocols of the LBRY network. Existing wallets, channels and videos keep
 working, and LBRY apps can download from you.
 
-> **Early version (0.7.9).** The node runs every day on the maintainer's server, PC and phone. What is marked **in test** below has not been tried by
+> **Early version (0.8.0).** The node runs every day on the maintainer's server, PC and phone. What is marked **in test** below has not been tried by
 > many people yet. Keep wallet amounts small and keep your 12 words.
 
 ## What is new
 
 **Carrying the network**
 
-- **No open port needed:** a phone, laptop or NAS behind any router helps out. A bridge makes it reachable.
+- **Share what you watch** *(in test)*: whoever watches a video has downloaded it anyway. With your Yes, other LBRY Oxide nodes fetch it straight from you, without a big server in between. Without a Yes nothing happens.
+- **No open port needed:** a phone, laptop or NAS behind any router helps out. Other LBRY Oxide nodes download straight from it **[in test]**, a bridge makes it reachable for the other LBRY apps.
 - **Home seeding** *(in test)*: offer many terabytes from home, through your own small server.
 - **Preserving videos** *(in test)*: one tap on the shield and the node keeps a video or a whole channel for good, checks it and shows how many others still have it. If you like, it looks for rare videos by itself.
 
@@ -66,7 +67,8 @@ The files do not come from a store, so Windows, macOS and Android ask before you
    start, [this is how you allow it](docs/HANDBOOK.md#1-getting-started). On Linux extract the archive and run `./lbry-oxide`. On Android open the file and allow your
    browser to install apps.
 2. **Open it.** The apps for Windows, macOS and Android show the interface themselves, otherwise open **http://127.0.0.1:5580** in the browser.
-3. **Watch.** You need no account for that. If you want to help, tap **Seeder** under **Network**, the node finds the way itself.
+3. **Watch.** You need no account for that. The node asks once whether it may share what you watch. If you want to help more, tap **Seeder** under
+   **Network**, it finds the way itself.
 
 To publish and comment, create an account under **Wallet** or bring your old one along with its 12 words.
 

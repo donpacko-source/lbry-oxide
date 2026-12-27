@@ -60,10 +60,20 @@ object Nd {
 
     fun roleName(r: String) = tr(if (r == "serve") "Brücke" else if (r == "seed") "Seeder" else "aus")
 
-    suspend fun setRole(r: String): String? = when (r) {
-        "serve" -> Cfg.set("offer_seed" to "0", "offer_dir" to "1", "offer_onramp" to "1")
-        "seed" -> Cfg.set("offer_seed" to "1", "offer_dir" to "0", "offer_onramp" to "0")
-        else -> Cfg.set("offer_seed" to "0", "offer_dir" to "0", "offer_onramp" to "0")
+    suspend fun setRole(r: String): String? {
+        val e = when (r) {
+            "serve" -> Cfg.set("offer_seed" to "0", "offer_dir" to "1", "offer_onramp" to "1")
+            "seed" -> Cfg.set("offer_seed" to "1", "offer_dir" to "0", "offer_onramp" to "0")
+            else -> Cfg.set("offer_seed" to "0", "offer_dir" to "0", "offer_onramp" to "0")
+        }
+        // Mit der Rolle schaltet der Node auch „Direkt abgeben“ ein
+        if (e == null) try {
+            Cfg.pull()
+        } catch (x: kotlinx.coroutines.CancellationException) {
+            throw x
+        } catch (x: Exception) {
+        }
+        return e
     }
 }
 
@@ -87,9 +97,10 @@ fun NodeScreen() {
                 T(if (s.length() == 0) "…" else if (Nd.running) "Läuft" else "DHT aus", 25f, 600, ls = -.02f)
                 T(tr("seit") + " " + up(s.optLong("uptime")), 13f, 400, p.mut, Modifier.padding(top = 7.dp), raw = true)
             }
-            val ok = Nd.running && Nd.giving in setOf("phone", "bridge", "direct")
+            val ok = Nd.running && Nd.giving in setOf("phone", "bridge", "direct", "mesh", "share")
             T(if (ok) "● online" else if (Nd.running) "● eingeschränkt" else "● aus", 13f, 600, if (ok) p.ac else if (Nd.running) WARN else BAD)
         }
+        DirectAsk(s.sub("way"), Modifier.padding(top = 16.dp))
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp)) {
             listOf(
                 nf(Nd.contacts) to "Kontakte", nf(s.sub("traffic").optInt("peers")) to "Peers", nf(s.optLong("blobs")) to "Blobs", sz(s.optLong("used_bytes")) to "belegt",
@@ -107,6 +118,17 @@ fun NodeScreen() {
         Line(6.dp)
         Sec("Dienste", 18.dp)
         Kv("DHT", tr(if (!Nd.running) "aus" else if (Nd.contacts >= 5) "verbunden" else if (Nd.contacts > 0) "schwach" else "keine Kontakte"), dot = if (Nd.running) p.ac else BAD)
+        val way = s.sub("way")
+        val seed = way.optString("role") == "seed"
+        if (seed || way.sub("share").optString("set") == "1") way.sub("mesh").let { m ->
+            val on = m.optBoolean("on")
+            val n = m.optInt("entered")
+            val all = m.optInt("videos")
+            Kv(
+                "Direkt ohne offenen Port", tr(if (on) (if (n >= all) "an" else "trägt ein …") else if (!seed && way.optBoolean("mobile")) "erst im WLAN" else if (seed && !m.optBoolean("asked")) "noch nicht gewählt" else "aus"),
+                sub = if (on) nf(n) + " " + tr("von") + " " + nf(all) + " " + tr("Videos") else "", dot = if (on && n >= all) p.ac else WARN,
+            )
+        }
         if (Nd.br.optBoolean("available")) {
             val run = Nd.br.optString("mode").takeIf { it == "serve" || it == "seed" } ?: "off"
             val want = Nd.role

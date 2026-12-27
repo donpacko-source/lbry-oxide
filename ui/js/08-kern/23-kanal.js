@@ -80,10 +80,10 @@ function chMenu(){const old=$('chmenu');if(old){old.remove();return}
  document.querySelector('.top').appendChild(m)}
 $('who').onclick=e=>{e.stopPropagation();chMenu()};$('who').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chMenu()}};
 document.addEventListener('click',()=>{const m=$('chmenu');if(m)m.remove()});
-async function loadChannels(){if(GUEST){try{const j=await (await fetch('/api/profile')).json();chans=j.channels||[];mychPaint()}catch(e){}return}
+async function loadChannels(){if(GUEST){try{const j=await (await fetch('/api/profile')).json();chans=j.channels||[];mychSoft()}catch(e){}return}
 try{const j=await (await fetch('/api/channel/list')).json();const L=$('chlist');L.textContent='';
  wiz.c=!!(j.channels&&j.channels.length);renderWiz();
  chans=j.channels||[];paintWho();
- if(!j.channels||!j.channels.length){L.textContent='Noch kein Kanal.';mychPaint();return}
- j.channels.forEach(c=>{const d=el('div',null,c.name+' · Einsatz '+lbc(c.bid)+' · '+new Date(c.time*1000).toLocaleDateString()+' · ');d.appendChild(txLink(c.txid,true));L.appendChild(d)});mychPaint()}catch(e){}}
+ if(!j.channels||!j.channels.length){L.textContent='Noch kein Kanal.';mychSoft();return}
+ j.channels.forEach(c=>{const d=el('div',null,c.name+' · Einsatz '+lbc(c.bid)+' · '+new Date(c.time*1000).toLocaleDateString()+' · ');d.appendChild(txLink(c.txid,true));L.appendChild(d)});mychSoft()}catch(e){}}
 

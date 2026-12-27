@@ -126,7 +126,7 @@ fn scope_filter(mut s: HashSet<H48>) -> HashSet<H48> {
             s
         }
         _ => {
-            for sd in crate::subs_run::no_announce() {
+            for sd in crate::subs_run::not_offered() {
                 if let Some(m) = crate::streams::meta(&sd) {
                     for (h, _) in &m.blobs {
                         s.remove(h);
@@ -232,10 +232,10 @@ fn role_sig() -> String {
     let mode = configured_mode();
     let feed = crate::feed_net::enabled() && !crate::settings::viewer();
     if mode.starts_with("seed:") {
-        format!("{mode}|{}|{feed}", crate::settings::get("offer_direct_ok").as_deref() == Some("1"))
+        format!("{mode}|{feed}")
     } else if mode.is_empty() {
-        // Keine Brücken-Rolle, aber der Feed ist an: nur der gemeinsame Endpunkt mit Gossip
-        if feed { "feed".to_string() } else { mode }
+        // Keine Brücken-Rolle, aber der Feed ist an, oder der Nutzer gibt weiter, was er schaut: nur der gemeinsame Endpunkt
+        if feed || crate::way::shares() { format!("home|{feed}") } else { mode }
     } else {
         format!("{mode}|{feed}")
     }
@@ -261,8 +261,8 @@ fn start_role(sig: &str) -> Option<Role> {
             return None;
         }
     };
-    let task = if mode == "feed" {
-        rt.spawn(run_feed_only())
+    let task = if mode == "home" {
+        rt.spawn(run_home())
     } else if mode == "serve" {
         rt.spawn(run_bridge())
     } else if let Some(id) = mode.strip_prefix("seed:") {
@@ -276,7 +276,26 @@ fn start_role(sig: &str) -> Option<Role> {
     Some(Role { sig: sig.to_string(), rt, task })
 }
 
+/// Der Endpunkt eines Nodes zu Hause, damit er sich verabschieden kann.
+static HOME: Mutex<Option<Endpoint>> = Mutex::new(None);
+
+/// Schließt ihn ordentlich. Sonst merken Besucher erst nach vielen Sekunden, dass hier niemand mehr ist, und laden so lange nicht woanders.
+fn say_goodbye(rt: &tokio::runtime::Handle) {
+    let Some(ep) = HOME.lock().unwrap_or_else(|e| e.into_inner()).take() else { return };
+    let _ = rt.block_on(async { tokio::time::timeout(Duration::from_secs(1), ep.close()).await });
+}
+
+/// Das Programm endet.
+pub fn on_exit() {
+    hist_flush();
+    let rt = RT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(rt) = rt {
+        say_goodbye(&rt);
+    }
+}
+
 fn stop_role(r: Role) {
+    say_goodbye(r.rt.handle());
     // Zuerst den Zugriff von außen sperren, dann die Laufzeit beenden.
     *STATE.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *RT.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -284,6 +303,7 @@ fn stop_role(r: Role) {
     SEED_OWN.lock().unwrap_or_else(|e| e.into_inner()).clear();
     SEED_LINKS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     BRIDGE_ID.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    crate::mesh::closed();
     HELLO_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     crate::feed_net::detach();
     r.task.abort();
@@ -1041,6 +1061,10 @@ fn dht_find_cached(id: [u8; 32]) -> Vec<(std::net::Ipv4Addr, u16)> {
     v
 }
 
+/// Erst nach dieser Zeit gibt die Suche im LBRY-Netz ihr Ergebnis heraus. Unter der Adresse dort meldet sich manchmal ein anderes Gerät
+/// am selben Anschluss, und dessen Antwort beendet den Verbindungsaufbau. Steht der Weg über den Vermittler schon, schadet das nicht mehr.
+const DHT_LATER: Duration = Duration::from_secs(3);
+
 #[derive(Debug, Clone)]
 struct DhtLookup;
 
@@ -1052,6 +1076,7 @@ impl AddressLookup for DhtLookup {
         use n0_future::StreamExt;
         let id = *endpoint_id.as_bytes();
         let fut = async move {
+            let later = tokio::time::Instant::now() + DHT_LATER;
             let found = tokio::task::spawn_blocking(move || {
                 if !crate::dht::wait_ready(Duration::from_secs(3)) {
                     return Vec::new();
@@ -1065,6 +1090,7 @@ impl AddressLookup for DhtLookup {
             }
             let addrs: Vec<std::net::SocketAddr> = found.into_iter().map(|(ip, p)| std::net::SocketAddr::from((ip, p))).collect();
             info!("iroh-DHT: {} Adresse(n) für {} gefunden", addrs.len(), &endpoint_id.to_string()[..8]);
+            tokio::time::sleep_until(later).await;
             Some(Ok(Item::new(EndpointInfo::new(endpoint_id).with_ip_addrs(addrs), "lbry-dht", None)))
         };
         Some(n0_future::stream::once_future(fut).filter_map(|x| x).boxed())
@@ -1123,7 +1149,46 @@ fn transport() -> iroh::endpoint::QuicTransportConfig {
 }
 
 fn builder() -> iroh::endpoint::Builder {
-    Endpoint::builder(presets::N0).transport_config(transport())
+    with_own_relay(Endpoint::builder(presets::N0).transport_config(transport()))
+}
+
+/// Eigener Vermittlungsserver (iroh-relay) statt derer von n0: `LBRY_IROH_RELAY=https://name[:port]`, dazu bei einem selbst
+/// ausgestellten Zertifikat `LBRY_IROH_CA=/pfad/ca.der`. Beide Seiten müssen denselben eintragen, denn die ID allein verrät ihn nicht.
+fn own_relay() -> Option<&'static iroh::RelayUrl> {
+    static R: OnceLock<Option<iroh::RelayUrl>> = OnceLock::new();
+    R.get_or_init(|| {
+        let v = std::env::var("LBRY_IROH_RELAY").ok().filter(|v| !v.trim().is_empty())?;
+        v.trim().parse().inspect_err(|e| warn!("LBRY_IROH_RELAY ist keine Adresse: {e}")).ok()
+    })
+    .as_ref()
+}
+
+fn with_own_relay(mut b: iroh::endpoint::Builder) -> iroh::endpoint::Builder {
+    let Some(r) = own_relay() else { return b };
+    b = b.relay_mode(iroh::RelayMode::Custom(iroh::RelayMap::from(r.clone())));
+    match std::env::var("LBRY_IROH_CA").ok().map(std::fs::read) {
+        Some(Ok(der)) => b.ca_tls_config(iroh::tls::CaTlsConfig::custom_roots([der.into()])),
+        Some(Err(e)) => {
+            warn!("LBRY_IROH_CA nicht lesbar: {e}");
+            b
+        }
+        None => b,
+    }
+}
+
+pub(crate) fn with_relay(to: EndpointAddr) -> EndpointAddr {
+    match own_relay() {
+        Some(r) => to.with_relay_url(r.clone()),
+        None => to,
+    }
+}
+
+/// Endpunkt für einen Besuch: Er findet andere, trägt sich aber selbst nirgends ein. `DhtLookup` fehlt mit Absicht, was dort steht,
+/// steht auch im Eintrag des Videos.
+pub(crate) async fn guest_endpoint(key: SecretKey) -> Result<Endpoint, String> {
+    use iroh::address_lookup::{DnsAddressLookup, PkarrResolver};
+    let b = builder().clear_address_lookup().address_lookup(PkarrResolver::n0_dns()).address_lookup(DnsAddressLookup::n0_dns());
+    b.secret_key(key).bind().await.map_err(|e| e.to_string())
 }
 
 /// Endpunkt binden: zuerst mit festem UDP-Port (IPv4 und IPv6), klappt das nicht, wie bisher mit zufälligem Port.
@@ -1234,7 +1299,7 @@ fn clean_ip(t: &str) -> String {
 }
 
 /// IP-Adresse des Seeders, soweit eine direkte Verbindung besteht (über Relay ist keine bekannt).
-fn ip_of(conn: &Connection) -> String {
+pub(crate) fn ip_of(conn: &Connection) -> String {
     let list = conn.paths();
     let mut any = String::new();
     for p in list.iter() {
@@ -2370,230 +2435,6 @@ pub fn has(hash: &str) -> bool {
 
 // ───────────── Seeder ─────────────
 
-// ───────────── Direktverbindung (Client) ─────────────
-
-/// Eigener kleiner Client (Laufzeit mit einem Arbeiter-Thread und ein Endpunkt mit Zufallsschlüssel), erst beim ersten Gebrauch.
-/// Der Schlüssel ist nicht der der Brücke oder des Seeders: der Client bleibt anonym und belegt keine ID.
-static DIRECT: OnceLock<Option<(tokio::runtime::Runtime, Endpoint)>> = OnceLock::new();
-static DIRECT_FAIL: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
-static DIRECT_DISC: Mutex<Option<Instant>> = Mutex::new(None);
-
-fn direct_client() -> Option<&'static (tokio::runtime::Runtime, Endpoint)> {
-    DIRECT
-        .get_or_init(|| {
-            let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).thread_name("iroh-rt1").enable_all().build().ok()?;
-            let ep = rt.block_on(async { builder().secret_key(SecretKey::generate()).bind().await }).ok()?;
-            info!("direkt: Client bereit");
-            Some((rt, ep))
-        })
-        .as_ref()
-}
-
-/// Brücken zum Fragen: gefundene (schnellste zuerst). Gibt es keine, läuft im Hintergrund eine Suche (höchstens alle 10 Minuten).
-fn direct_bridges() -> Vec<String> {
-    let v: Vec<String> = FOUND.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|f| f.id.clone()).take(3).collect();
-    if !v.is_empty() {
-        return v;
-    }
-    let mut g = DIRECT_DISC.lock().unwrap_or_else(|e| e.into_inner());
-    if g.map(|t| t.elapsed() > Duration::from_secs(600)).unwrap_or(true) {
-        *g = Some(Instant::now());
-        crate::thr::spawn(|| {
-            let n = discover_blocking("").len();
-            info!("direkt: Suche nach Brücken fertig, {n} gefunden");
-        });
-    }
-    Vec::new()
-}
-
-async fn direct_seeder(ep: &Endpoint, id: &str, hash: &str) -> Option<Vec<u8>> {
-    let t: EndpointId = id.parse().ok()?;
-    let c = tokio::time::timeout(Duration::from_secs(10), ep.connect(t, DIRECT_ALPN)).await.ok()?.ok()?;
-    let got = tokio::time::timeout(Duration::from_secs(15), get_from(&c, hash)).await;
-    c.close(0u32.into(), b"fertig");
-    match got {
-        Ok(Ok(d)) if crate::blob::hash_hex(&d) == hash => {
-            info!("direkt: {} von Seeder {} (auf Anfrage gemeldet) geholt ({} B)", short(hash), short(id), d.len());
-            Some(d)
-        }
-        _ => None,
-    }
-}
-
-async fn direct_try(ep: &Endpoint, bridge: &str, hash: &str) -> Option<Vec<u8>> {
-    use rand::seq::SliceRandom;
-    let target: EndpointId = bridge.parse().ok()?;
-    let conn = tokio::time::timeout(Duration::from_secs(8), ep.connect(target, DIR_ALPN)).await.ok()?.ok()?;
-    let resp = tokio::time::timeout(Duration::from_secs(5), send_line(&conn, &Req::Who(hash.to_string()))).await.ok()?.ok()?;
-    conn.close(0u32.into(), b"fertig");
-    let mut ids = match resp {
-        Resp::Peers(v) => v,
-        _ => return None,
-    };
-    ids.shuffle(&mut rand::rng());
-    for id in ids.into_iter().take(3) {
-        let t: EndpointId = match id.parse() {
-            Ok(t) => t,
-            Err(_) => continue,
-        };
-        let c = match tokio::time::timeout(Duration::from_secs(10), ep.connect(t, DIRECT_ALPN)).await {
-            Ok(Ok(c)) => c,
-            _ => {
-                info!("direkt: Seeder {} nicht erreichbar", short(&id));
-                continue;
-            }
-        };
-        let got = tokio::time::timeout(Duration::from_secs(15), get_from(&c, hash)).await;
-        c.close(0u32.into(), b"fertig");
-        match got {
-            Ok(Ok(d)) if crate::blob::hash_hex(&d) == hash => {
-                info!("direkt: {} direkt von {} geholt ({} B)", short(hash), short(&id), d.len());
-                return Some(d);
-            }
-            Ok(Err(e)) => info!("direkt: Seeder {} lieferte {} nicht: {e}", short(&id), short(hash)),
-            _ => info!("direkt: Seeder {} lieferte {} nicht (Zeit oder Hash)", short(&id), short(hash)),
-        }
-    }
-    None
-}
-
-/// Blob direkt von einem Seeder holen: Brücke nach dem Seeder fragen (nur Verzeichnis), dann ohne die Brücke verbinden.
-/// Blockierend; `None` bei Fehlschlag, dann nimmt der Aufrufer den Weg über die Brücke oder die Peers.
-/// Aus, solange `direct_client` nicht auf 1 steht (die Adresse des Clients wird dem Seeder sichtbar).
-pub fn direct_get(hash: &str) -> Option<Vec<u8>> {
-    if crate::settings::get("direct_client").as_deref() != Some("1") || !is_hash(hash) {
-        return None;
-    }
-    {
-        let mut g = DIRECT_FAIL.lock().unwrap_or_else(|e| e.into_inner());
-        let m = g.get_or_insert_with(HashMap::new);
-        if m.len() > 2000 {
-            m.retain(|_, t| t.elapsed() < Duration::from_secs(300));
-        }
-        if m.get(hash).map(|t| t.elapsed() < Duration::from_secs(300)).unwrap_or(false) {
-            return None;
-        }
-    }
-    let bridges = direct_bridges();
-    if bridges.is_empty() {
-        return None;
-    }
-    let (rt, ep) = direct_client()?;
-    let hash_s = hash.to_string();
-    let got = rt.block_on(async {
-        // Zuerst Seeder, die auf „Wer hat das noch?“ geantwortet haben
-        for id in crate::whohas::seeders() {
-            if let Some(d) = direct_seeder(ep, &id, &hash_s).await {
-                return Some(d);
-            }
-        }
-        for b in bridges {
-            if let Some(d) = direct_try(ep, &b, &hash_s).await {
-                return Some(d);
-            }
-        }
-        None
-    });
-    if got.is_none() {
-        DIRECT_FAIL.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(hash_s, Instant::now());
-    }
-    got
-}
-
-
-/// Testmodus `direct_first` (nur zusammen mit `direct_client`): Blöcke zuerst direkt bei den Seedern holen, die auf
-/// „Wer hat das noch?“ geantwortet haben, über eine einzige Verbindung je Seeder. Was fehlt, holen danach die üblichen Wege.
-/// Die Brücke wird dafür nicht gebraucht. Blockierend; gibt die Zahl der direkt geholten Blöcke zurück.
-/// In der Quellenliste am Player erscheinen diese Blöcke als „iroh:<ID>“.
-pub fn direct_first_pass(sd: &str, hashes: &[String], limit_gb: u64) -> usize {
-    use crate::network::Network;
-    let on = |k: &str| crate::settings::get(k).as_deref() == Some("1");
-    if !on("direct_first") || !on("direct_client") || crate::anon::on() {
-        return 0;
-    }
-    let todo: Vec<String> = hashes.iter().filter(|h| is_hash(h) && !Network::have(h)).cloned().collect();
-    if todo.is_empty() {
-        return 0;
-    }
-    let ids = crate::whohas::seeders();
-    if ids.is_empty() {
-        info!("direkt: keine Seeder gemeldet (erst „Wer hat das noch?“ antippen), es gelten die üblichen Wege");
-        return 0;
-    }
-    let Some((rt, ep)) = direct_client() else { return 0 };
-    let sd_s = sd.to_string();
-    rt.block_on(async {
-        let mut got = 0usize;
-        let mut todo = todo;
-        for id in ids.into_iter().take(3) {
-            if todo.is_empty() {
-                break;
-            }
-            let t: EndpointId = match id.parse() {
-                Ok(t) => t,
-                Err(_) => continue,
-            };
-            let peer = format!("iroh:{}", &id[..id.len().min(16)]);
-            let c = match tokio::time::timeout(Duration::from_secs(10), ep.connect(t, DIRECT_ALPN)).await {
-                Ok(Ok(c)) => c,
-                _ => {
-                    info!("direkt: Seeder {} nicht erreichbar", short(&id));
-                    continue;
-                }
-            };
-            let mut rest: Vec<String> = Vec::new();
-            let mut failed = false;
-            for h in todo.drain(..) {
-                if failed {
-                    rest.push(h);
-                    continue;
-                }
-                if Network::have(&h) {
-                    continue;
-                }
-                crate::blobtrack::begin(&h, &sd_s, -1, &peer);
-                let t0 = Instant::now();
-                let r = tokio::time::timeout(Duration::from_secs(15), get_from(&c, &h)).await;
-                let ms = t0.elapsed().as_millis() as u64;
-                match r {
-                    Ok(Ok(d)) if crate::blob::hash_hex(&d) == h => match Network::save_blob(limit_gb, &h, &d) {
-                        Ok(()) => {
-                            crate::blobtrack::end(&h, &sd_s, -1, &peer, None, d.len() as u64, ms);
-                            got += 1;
-                        }
-                        Err(e) => {
-                            crate::blobtrack::end(&h, &sd_s, -1, &peer, Some(&e), 0, ms);
-                            failed = true;
-                            rest.push(h);
-                        }
-                    },
-                    Ok(Ok(_)) => {
-                        crate::blobtrack::end(&h, &sd_s, -1, &peer, Some("Hash falsch"), 0, ms);
-                        failed = true;
-                        rest.push(h);
-                    }
-                    Ok(Err(e)) => {
-                        crate::blobtrack::end(&h, &sd_s, -1, &peer, Some(&e), 0, ms);
-                        if !e.starts_with("Seeder:") {
-                            failed = true; // Verbindung kaputt; „hat er nicht“ dagegen betrifft nur diesen Block
-                        }
-                        rest.push(h);
-                    }
-                    Err(_) => {
-                        crate::blobtrack::end(&h, &sd_s, -1, &peer, Some("Zeit"), 0, ms);
-                        failed = true;
-                        rest.push(h);
-                    }
-                }
-            }
-            c.close(0u32.into(), b"fertig");
-            info!("direkt: Seeder {}: {} Blöcke geholt, {} offen", short(&id), got, rest.len());
-            todo = rest;
-        }
-        got
-    })
-}
-
 async fn send_line(conn: &Connection, req: &Req) -> Result<Resp, String> {
     let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
     send.write_all(encode_req(req).as_bytes()).await.map_err(|e| e.to_string())?;
@@ -2631,33 +2472,41 @@ fn seed_limit_bytes() -> u64 {
 }
 static SEED_DAY: Mutex<(u64, u64)> = Mutex::new((0, 0)); // (Tag seit Epoche, Bytes heute)
 static SEED_LAST_GET: Mutex<Option<Instant>> = Mutex::new(None);
-static SEED_HIST: Mutex<Option<(std::collections::BTreeMap<u64, u64>, Instant)>> = Mutex::new(None);
+/// Gelieferte Bytes je Tag, und ob davon etwas noch nicht auf der Platte steht.
+type Hist = (std::collections::BTreeMap<u64, u64>, bool);
+static SEED_HIST: Mutex<Option<Hist>> = Mutex::new(None);
+static HIST_SAVE: crate::thr::Sweeper = crate::thr::Sweeper::new(Duration::from_secs(20), hist_flush);
 const HIST_FILE: &str = "seed_days.txt";
 
-fn hist_load() -> std::collections::BTreeMap<u64, u64> {
-    let mut m = std::collections::BTreeMap::new();
-    if let Ok(t) = std::fs::read_to_string(HIST_FILE) {
-        for l in t.lines() {
-            let mut it = l.split_whitespace();
-            if let (Some(Ok(d)), Some(Ok(b))) = (it.next().map(|x| x.parse::<u64>()), it.next().map(|x| x.parse::<u64>())) {
-                m.insert(d, b);
-            }
-        }
-    }
-    m
+fn hist<R>(f: impl FnOnce(&mut Hist) -> R) -> R {
+    let mut g = SEED_HIST.lock().unwrap_or_else(|e| e.into_inner());
+    f(g.get_or_insert_with(|| {
+        let t = std::fs::read_to_string(HIST_FILE).unwrap_or_default();
+        let day = |l: &str| l.split_once(' ').and_then(|(d, b)| Some((d.parse().ok()?, b.trim().parse().ok()?)));
+        (t.lines().filter_map(day).collect(), false)
+    }))
 }
 
-/// Zählt gelieferte Bytes je Tag (für die 7-Tage-Anzeige) und schreibt sie höchstens alle 30 s in `seed_days.txt`.
+/// Zählt gelieferte Bytes je Tag, für die 7-Tage-Anzeige und das Tageslimit. In `seed_days.txt` stehen sie kurz danach.
 fn hist_add(day: u64, n: u64) {
-    let mut g = SEED_HIST.lock().unwrap_or_else(|e| e.into_inner());
-    let (m, last) = g.get_or_insert_with(|| (hist_load(), Instant::now()));
-    *m.entry(day).or_insert(0) += n;
-    m.retain(|d, _| d + 14 > day);
-    if last.elapsed() > Duration::from_secs(30) {
-        let t: String = m.iter().map(|(d, b)| format!("{d} {b}\n")).collect();
-        let _ = std::fs::write(HIST_FILE, t);
-        *last = Instant::now();
+    hist(|(m, dirty)| {
+        *m.entry(day).or_insert(0) += n;
+        m.retain(|d, _| d + 14 > day);
+        *dirty = true;
+    });
+    HIST_SAVE.wake();
+}
+
+/// true = alles stand schon auf der Platte.
+fn hist_flush() -> bool {
+    let Some(t) = hist(|(m, dirty)| std::mem::take(dirty).then(|| m.iter().map(|(d, b)| format!("{d} {b}\n")).collect::<String>())) else {
+        return true;
+    };
+    let tmp = format!("{HIST_FILE}.tmp");
+    if let Err(e) = std::fs::write(&tmp, t).and_then(|_| std::fs::rename(&tmp, HIST_FILE)) {
+        warn!("{HIST_FILE}: {e}");
     }
+    false
 }
 
 /// Zahlen für die Oberfläche (Seeder): heute geliefert, Limit, letzter Abruf, Angebot, letzte 7 Tage (ältester zuerst).
@@ -2665,12 +2514,7 @@ fn seed_stats_json() -> String {
     let day = day_no();
     let today = day_used();
     let last = SEED_LAST_GET.lock().unwrap_or_else(|e| e.into_inner()).map(|t| t.elapsed().as_secs() as i64).unwrap_or(-1);
-    let week: Vec<String> = {
-        let mut g = SEED_HIST.lock().unwrap_or_else(|e| e.into_inner());
-        let (m, _) = g.get_or_insert_with(|| (hist_load(), Instant::now()));
-        let v: Vec<String> = (0..7u64).rev().map(|i| m.get(&day.saturating_sub(i)).copied().unwrap_or(0).to_string()).collect();
-        v
-    };
+    let week: Vec<String> = hist(|(m, _)| (0..7u64).rev().map(|i| m.get(&day.saturating_sub(i)).copied().unwrap_or(0).to_string()).collect());
     format!(
         "{{\"today\":{},\"limit\":{},\"last_get\":{},\"offered\":{},\"videos\":{},\"checking\":{},\"week\":[{}]}}",
         today,
@@ -2683,14 +2527,14 @@ fn seed_stats_json() -> String {
     )
 }
 
-/// Selbst eingestelltes Tageslimit eines Seeders. Es gilt auf beiden Wegen; die Vorgabe (2048 MB) nur über die Brücke.
+/// Selbst eingestelltes Tageslimit. Es gilt auf allen Wegen; die Vorgabe (2048 MB) nur über die Brücke und auf dem Handy.
 fn own_day_limit() -> u64 {
     static C: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
     let mut c = C.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, v)) = c.filter(|(t, _)| t.elapsed() < Duration::from_secs(5)) {
         return v;
     }
-    let v = if is_seeder() { crate::settings::get_u64("seed_mb_day").unwrap_or(0).saturating_mul(1_048_576) } else { 0 };
+    let v = if counts_today() { crate::settings::get_u64("seed_mb_day").unwrap_or(0).saturating_mul(1_048_576) } else { 0 };
     *c = Some((Instant::now(), v));
     v
 }
@@ -2699,30 +2543,45 @@ fn is_seeder() -> bool {
     MODE.lock().unwrap_or_else(|e| e.into_inner()).starts_with("seed:")
 }
 
-fn day_used() -> u64 {
-    let g = SEED_DAY.lock().unwrap_or_else(|e| e.into_inner());
-    if g.0 == day_no() { g.1 } else { 0 }
+/// Zählt, was dieser Node abgibt, zum Tageslimit? Als Seeder, und wenn er weitergibt, was jemand schaut.
+fn counts_today() -> bool {
+    is_seeder() || crate::way::shares()
 }
 
-/// Darf direkt (ohne Brücke) heute noch geliefert werden?
+/// Neuer Tag: von vorn zählen. Nach einem Neustart geht es mit dem weiter, was heute schon abging, sonst hätte jeder Start sein eigenes Limit.
+fn day_roll(g: &mut (u64, u64), day: u64, kept: impl FnOnce() -> u64) {
+    if g.0 != day {
+        *g = (day, if g.0 == 0 { kept() } else { 0 });
+    }
+}
+
+fn day_now() -> std::sync::MutexGuard<'static, (u64, u64)> {
+    let mut g = SEED_DAY.lock().unwrap_or_else(|e| e.into_inner());
+    let day = day_no();
+    day_roll(&mut g, day, || hist(|(m, _)| m.get(&day).copied().unwrap_or(0)));
+    g
+}
+
+fn day_used() -> u64 {
+    day_now().1
+}
+
+/// Darf direkt (ohne Brücke) heute noch geliefert werden? Auf dem Handy gilt auch hier die Vorgabe.
 pub fn direct_allowed() -> bool {
-    let lim = own_day_limit();
+    let lim = if crate::limits::phone() { seed_limit_bytes() } else { own_day_limit() };
     lim == 0 || day_used() < lim
 }
 
-/// Direkt gelieferte Menge eines Seeders in dieselbe Tagessumme zählen.
+/// Direkt gelieferte Menge in dieselbe Tagessumme zählen.
 pub fn direct_sent(n: u64) {
-    if !is_seeder() {
+    if !counts_today() {
         return;
     }
-    let day = day_no();
-    {
-        let mut g = SEED_DAY.lock().unwrap_or_else(|e| e.into_inner());
-        if g.0 != day {
-            *g = (day, 0);
-        }
+    let day = {
+        let mut g = day_now();
         g.1 += n;
-    }
+        g.0
+    };
     *SEED_LAST_GET.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     hist_add(day, n);
 }
@@ -2730,15 +2589,12 @@ pub fn direct_sent(n: u64) {
 /// true = darf noch liefern; zählt `n` Bytes hinzu.
 fn seed_allow(n: u64) -> bool {
     let lim = seed_limit_bytes();
-    let day = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86400).unwrap_or(0);
-    let mut g = SEED_DAY.lock().unwrap_or_else(|e| e.into_inner());
-    if g.0 != day {
-        *g = (day, 0);
-    }
+    let mut g = day_now();
     if lim != 0 && g.1 + n > lim {
         return false;
     }
     g.1 += n;
+    let day = g.0;
     drop(g);
     hist_add(day, n);
     true
@@ -2762,64 +2618,51 @@ fn seeder_get_reply(h: &str) -> Vec<u8> {
     }
 }
 
-/// Eigene Seeder-ID, wenn dieser Node Direktverbindungen ausdrücklich anbietet (Seeder-Rolle und „Direktverbindung erlaubt“).
+/// Eigene Seeder-ID, wenn dieser Node andere LBRY Oxide direkt zu sich lässt.
 pub fn direct_offer() -> Option<String> {
     let id = SEED_OWN.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    if id.is_empty() || crate::settings::get("offer_direct_ok").as_deref() != Some("1") {
-        None
-    } else {
-        Some(id)
-    }
+    (!id.is_empty() && crate::way::mesh_allowed()).then_some(id)
 }
 
-/// Eigenes ALPN für Direktverbindungen zwischen Nodes unseres Typs (nur GET und PING, keine Registrierung).
-const DIRECT_ALPN: &[u8] = b"lbry-node/direct/0";
-
-#[derive(Debug, Clone)]
-struct DirectProto;
-
-impl ProtocolHandler for DirectProto {
-    async fn accept(&self, conn: Connection) -> Result<(), AcceptError> {
-        let mut n = 0u32;
-        while let Ok((mut send, mut recv)) = conn.accept_bi().await {
-            n += 1;
-            if n > 600 {
-                conn.close(4u32.into(), b"zu viele Anfragen");
-                break;
-            }
-            tokio::spawn(async move {
-                let reply: Vec<u8> = match recv.read_to_end(MAX_LINE).await {
-                    Ok(b) => match parse_req(&String::from_utf8_lossy(&b)) {
-                        Ok(Req::Get(h)) => seeder_get_reply(&h),
-                        Ok(Req::Ping) => encode_resp(&Resp::Ok).into_bytes(),
-                        _ => encode_resp(&Resp::No("nur GET".into())).into_bytes(),
-                    },
-                    Err(_) => return,
-                };
-                let _ = send.write_all(&reply).await;
-                let _ = send.finish();
-            });
-        }
-        Ok(())
-    }
+/// Braucht gerade jemand die Liste der vollständigen Videos? Ein Seeder immer, sonst nur, wer von Haus zu Haus abgibt.
+pub fn seedset_wanted() -> bool {
+    let seeder = MODE.lock().unwrap_or_else(|e| e.into_inner()).starts_with("seed:");
+    seeder || crate::way::now().mesh
 }
 
-/// Seeder: hält bis zu drei Verbindungen zu verschiedenen Brücken. `first` ist eine eingetragene ID oder "auto".
-/// Nur der Feed (keine Brücken-Rolle): ein Endpunkt mit demselben Schlüssel und Port, nur mit Gossip.
-async fn run_feed_only() {
-    let ep = match bind_endpoint("feed").await {
+/// Keine Brücken-Rolle: ein Endpunkt mit demselben Schlüssel und Port, für den Feed und für das Abgeben von Haus zu Haus.
+async fn run_home() {
+    let ep = match bind_endpoint("home").await {
         Ok(e) => e,
         Err(e) => {
-            warn!("feed: Endpoint: {e}");
+            warn!("iroh: Endpoint: {e}");
             return;
         }
     };
-    let Some(g) = crate::feed_net::make_gossip(&ep) else { return };
-    let _router = Router::builder(ep.clone()).accept(iroh_gossip::ALPN, g.clone()).accept(crate::feed_img::ALPN, crate::feed_img::ImgProto).accept(crate::feed_meet::ALPN, crate::feed_meet::MeetProto).accept(crate::plive::ALPN, crate::plive::LiveProto).accept(crate::plive::SPEED_ALPN, crate::plive::SpeedProto).spawn();
-    crate::feed_net::attach(ep, g);
+    let _router = serve_home(&ep);
     std::future::pending::<()>().await;
 }
 
+/// Was jeder Node zu Hause annimmt: andere LBRY Oxide, die Videos holen, und bei eingeschaltetem Feed dessen Nachrichten.
+fn serve_home(ep: &Endpoint) -> Router {
+    *SEED_OWN.lock().unwrap_or_else(|e| e.into_inner()) = ep.id().to_string();
+    *HOME.lock().unwrap_or_else(|e| e.into_inner()) = Some(ep.clone());
+    // Ob jemand herein darf, entscheidet sich bei jedem Besuch neu
+    crate::mesh::opened(ep);
+    let rb = Router::builder(ep.clone()).accept(crate::mesh::ALPN, crate::mesh::Proto);
+    let Some(g) = crate::feed_net::make_gossip(ep) else { return rb.spawn() };
+    let router = rb
+        .accept(iroh_gossip::ALPN, g.clone())
+        .accept(crate::feed_img::ALPN, crate::feed_img::ImgProto)
+        .accept(crate::feed_meet::ALPN, crate::feed_meet::MeetProto)
+        .accept(crate::plive::ALPN, crate::plive::LiveProto)
+        .accept(crate::plive::SPEED_ALPN, crate::plive::SpeedProto)
+        .spawn();
+    crate::feed_net::attach(ep.clone(), g);
+    router
+}
+
+/// Seeder: hält bis zu drei Verbindungen zu verschiedenen Brücken. `first` ist eine eingetragene ID oder "auto".
 async fn run_seeder(first: String) {
     // Eingetragene Brücke kann `ID@IP:PORT` sein: ID bleibt überall die Kennung, die Adresse wird nur zum Verbinden gemerkt.
     let first = match split_pinned(&first) {
@@ -2841,27 +2684,8 @@ async fn run_seeder(first: String) {
     };
     let own = ep.id().to_string();
     info!("seeder: eigene ID {own}");
-    crate::seedset::start(|| MODE.lock().unwrap_or_else(|e| e.into_inner()).starts_with("seed:"));
-    *SEED_OWN.lock().unwrap_or_else(|e| e.into_inner()) = own.clone();
-    // Direktverbindung nur, wenn der Betreiber sie erlaubt hat (Karte „Was bietest du an?“).
-    let direct_ok = crate::settings::get("offer_direct_ok").as_deref() == Some("1");
-    let gossip = crate::feed_net::make_gossip(&ep);
-    let _direct = if direct_ok || gossip.is_some() {
-        let mut rb = Router::builder(ep.clone());
-        if direct_ok {
-            info!("seeder: Direktverbindung erlaubt");
-            rb = rb.accept(DIRECT_ALPN, DirectProto);
-        }
-        if let Some(g) = &gossip {
-            rb = rb.accept(iroh_gossip::ALPN, g.clone()).accept(crate::feed_img::ALPN, crate::feed_img::ImgProto).accept(crate::feed_meet::ALPN, crate::feed_meet::MeetProto).accept(crate::plive::ALPN, crate::plive::LiveProto).accept(crate::plive::SPEED_ALPN, crate::plive::SpeedProto);
-        }
-        Some(rb.spawn())
-    } else {
-        None
-    };
-    if let Some(g) = gossip {
-        crate::feed_net::attach(ep.clone(), g);
-    }
+    crate::seedset::start(seedset_wanted);
+    let _router = serve_home(&ep);
     const MAX_LINKS: usize = 3;
     let mut links: Vec<(String, tokio::task::JoinHandle<()>)> = Vec::new();
     loop {
@@ -3162,7 +2986,7 @@ fn path_summary(conn: &Connection) -> String {
 }
 
 /// "direkt", "Relay" oder "unbekannt": der Weg, der gerade zum Senden gewählt ist.
-fn selected_kind(conn: &Connection) -> &'static str {
+pub(crate) fn selected_kind(conn: &Connection) -> &'static str {
     let list = conn.paths();
     for p in list.iter() {
         if p.is_selected() {
@@ -3364,10 +3188,14 @@ mod pinned_tests {
     const ID: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
     #[test]
-    fn direct_first_aus_holt_nichts() {
-        // Standard: direct_first und direct_client sind aus, es wird nichts versucht und nichts geändert
-        let h = vec!["a".repeat(96)];
-        assert_eq!(direct_first_pass(&"b".repeat(96), &h, 1), 0);
+    fn tageslimit_zaehlt_ueber_einen_neustart_weiter() {
+        let mut g = (0, 0);
+        day_roll(&mut g, 20_000, || 700); // frisch gestartet: heute gingen schon 700 ab
+        g.1 += 50;
+        day_roll(&mut g, 20_000, || panic!("nur beim ersten Mal"));
+        assert_eq!(g, (20_000, 750));
+        day_roll(&mut g, 20_001, || panic!("nur beim ersten Mal"));
+        assert_eq!(g, (20_001, 0), "am nächsten Tag von vorn");
     }
 
     #[test]

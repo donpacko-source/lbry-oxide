@@ -420,7 +420,7 @@ object FileSheet {
     suspend fun full(x: Item, tell: (String) -> Unit) {
         Files.prep(x)
         Lib.know(x)
-        val j = Api.post("/api/get/" + x.sd)
+        val j = Api.post("/api/get/" + x.sd + "?watch=1")
         if (!j.optBoolean("ok")) throw IOException(j.optString("error", "Fehler"))
         tell(tr("lädt auf deinen Node …"))
         val t0 = System.currentTimeMillis()

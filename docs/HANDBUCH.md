@@ -3,7 +3,7 @@
 So richtest du LBRY Oxide ein und nutzt es. Wie es innen arbeitet, steht in [TECHNIK.md](TECHNIK.md). English version:
 [HANDBOOK.md](HANDBOOK.md).
 
-Stand: Version 0.7.9, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
+Stand: Version 0.8.0, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
 noch nicht mit vielen unabhängigen Menschen erprobt. Was kein Zeichen trägt, läuft im Alltag.
 
 ## Inhalt
@@ -74,25 +74,39 @@ beim Server also über den Tunnel.
 
 <p align="center"><img src="../assets/screenshots/de/m-netz.webp" alt="Eigene Geräte hinter der eigenen Brücke" width="260"></p>
 
-Jeder kann ohne Einstellung zuschauen. Alles andere ist freiwillig. Unter **Netzwerk → Iroh** tippst du eine Rolle an, sie gilt sofort.
+Jeder kann ohne Einstellung zuschauen. Alles andere ist freiwillig. Beim ersten Start fragt der Node einmal, ob er weitergeben darf, was du
+schaust. Mehr geht unter **Netzwerk → Iroh**: Tippe eine Rolle an, sie gilt sofort.
 
 | Rolle | Für wen | Was der Node tut |
 |---|---|---|
-| Zuschauer | alle | Lädt und spielt Videos. Kein offener Port nötig |
-| Seeder | alle, die Videos weitergeben wollen, auch hinter Router oder Mobilfunk | Wählt den Weg selbst: direkt, wenn der Port offen ist, sonst über eine Brücke |
+| Zuschauer | alle | Lädt und spielt Videos. Kein offener Port nötig. Gibt nur weiter, was du schaust, wenn du es erlaubst **[im Test]** |
+| Seeder | alle, die Videos weitergeben wollen, auch hinter Router oder Mobilfunk | Wählt den Weg selbst: Ist der Port offen, laden alle direkt. Ist er zu, laden andere LBRY Oxide trotzdem direkt, für die übrigen LBRY-Apps hilft eine Brücke |
 | Nur direkt | Nodes mit offenem Port | Nutzt nie eine Brücke |
 | Brücke, freiwillig | Server mit öffentlicher IP | Reicht Videos anderer unter der eigenen IP-Adresse weiter |
 | Reflector | Server mit viel Platz | Nimmt Videos von Leuten an, die veröffentlichen |
 | Helfer | Nodes mit guter Leitung | Gibt Livestreams weiter **[im Test]** |
 
-**Seeder.** Rolle antippen, fertig. Der Node sucht bis zu drei Brücken selbst. Für eine bestimmte Brücke trägst du ihre ID ein
-(64 Zeichen). Das Tageslimit steht auf 2048 MB, `0` heißt unbegrenzt. Gemeldet werden nur vollständige Videos. Über eine Brücke
-steht deine eigene Adresse nicht als Anbieter im DHT.
+**Weitergeben, was du schaust [im Test].** Beim Schauen lädt dein Node das Video ohnehin ganz. Sagst du auf die Frage **Ja**, bleibt es liegen,
+bis der Platz gebraucht wird, und andere LBRY Oxide laden es direkt bei dir, auch wenn dein Port zu ist. So kommt das Netz ohne große Server
+aus. Zwei Dinge solltest du vorher wissen: Bei allen vollständigen Videos auf deinem Node steht dann öffentlich deine IP-Adresse, und rechtlich
+bist du damit Anbieter. Bei geschützten Filmen oder Musik kann das teuer werden. Ohne Ja wird nichts davon angeboten, und nur Angesehenes wird
+danach gelöscht. Ändern kannst du es jederzeit unter **Mitmachen**.
 
-**Direkt abgeben.** Im Router **TCP 5555** (Videos) und **UDP 5557** (DHT) freigeben oder den Node den Router fragen lassen (UPnP,
+**Seeder.** Rolle antippen, fertig. Angeboten werden nur vollständige Videos.
+
+**Ohne offenen Port [im Test].** Kommt durch deinen Router niemand durch, laden andere LBRY Oxide trotzdem direkt bei dir. Dein Node trägt
+seine vollständigen Videos dafür ins LBRY-Netz ein, mit deiner IP-Adresse, wie jeder LBRY-Seeder. Du brauchst weder eine Brücke noch eine
+Freigabe, und mehrere Geräte hinter demselben Router stören sich nicht. Wer schon Seeder war, wird einmal gefragt, ob er das möchte.
+Schalten kannst du es unter **Netzwerk → Iroh → Wege** mit **Direkt abgeben** und **Direkt holen**. Nicht jeder Anschluss lässt es zu: Hat eine
+Seite kein IPv6 und einen strengen Router, wie in manchen Mobilfunknetzen, lädt der andere woanders.
+
+**Die übrigen LBRY-Apps** erreichen dich ohne offenen Port nur über eine Brücke. Der Node sucht bis zu drei selbst. Für eine bestimmte trägst
+du ihre ID ein (64 Zeichen). Über eine Brücke gilt ein Tageslimit von 2048 MB, auf dem Handy immer, `0` heißt unbegrenzt. Soll deine Adresse
+nirgends bei deinen Videos stehen, wähle **Immer über eine Brücke**.
+
+**Mit offenem Port.** Im Router **TCP 5555** (Videos) und **UDP 5557** (DHT) freigeben oder den Node den Router fragen lassen (UPnP,
 NAT-PMP). Auf einem Server mit dem Skript oben ist es UDP 4444. Alle 10 Minuten prüft eine Brücke mit einem Rückruf, ob der Port offen
-ist. Ist er offen, gibt der Node direkt ab. Wer bei dir lädt, sieht dann deine IP-Adresse; mit **Immer über eine Brücke** vermeidest
-du das.
+ist. Ist er offen, laden alle direkt bei dir und sehen dabei deine IP-Adresse; mit **Immer über eine Brücke** vermeidest du das.
 
 **Windows-Firewall [im Test].** Auch wenn der Router offen ist, lässt Windows von sich aus niemanden durch. Unter **Netzwerk → Iroh → Wege**
 gibt der Schalter **Windows-Firewall** den Node frei, nur dieses Programm und sonst nichts. Windows fragt dabei nach deiner Erlaubnis. Hast du
@@ -112,7 +126,8 @@ Blobs (rund 6 TB) brauchten beim Seeder höchstens 126 MB Arbeitsspeicher. Mit e
 **Reflector.** Unter **Netzwerk → Reflector** legst du fest, wie viele GB du für andere reservierst, und machst **TCP 5566** von außen
 erreichbar.
 
-**Handys** tragen sich nie selbst ins Netz ein und nehmen keine Verbindungen von außen an. Als Seeder geben sie nur über eine Brücke ab.
+**Handys** tragen von sich aus nichts ins Netz ein und geben nichts ab. Erlaubst du das Weitergeben, laden andere LBRY Oxide direkt bei deinem
+Handy, aber nur im WLAN und höchstens 2 GB am Tag. Wählst du dort die Rolle Seeder, kommen die übrigen LBRY-Apps über eine Brücke dazu.
 
 ## 3. Ansehen und sammeln
 
@@ -120,7 +135,7 @@ erreichbar.
 
 - **Abspielen beim Laden:** Das Video startet, sobald das erste Stück da ist. Springst du, holt der Node zuerst die Stelle, die du
   sehen willst.
-- **Behalten:** **Laden** unter einem Video holt es ganz auf deinen Node. Der Knopf zeigt, wie weit es ist, und am Ende **Fertig**. Fehlt gerade ein
+- **Behalten:** Nur angesehen heißt noch nicht behalten. **Laden** unter einem Video holt es ganz auf deinen Node. Der Knopf zeigt, wie weit es ist, und am Ende **Fertig**. Fehlt gerade ein
   Teil, macht **Nochmal** an derselben Stelle weiter.
 - **Langfristig sichern [im Test]:** Tippe auf das Schild unter einem Video. Der Node lädt es ganz, löscht es nie von selbst, prüft es alle
   30 Tage und zeigt, wie viele andere Nodes es noch haben. Alles beisammen steht unter **Bibliothek → Gesichert**, das Seltenste zuerst. Gezählt
@@ -132,7 +147,8 @@ erreichbar.
   Fotos und Software unter **Medien**.
 - **Ganzen Kanal laden:** Im Menü einer Kanalseite holt **Alle Videos laden** ein Video nach dem anderen, auch bei geschlossener Seite.
   Stelle vorher das Speicherlimit ein, große Kanäle haben viele hundert GB.
-- **Zuschauer-Modus:** Gesehene Videos werden nach 6 Stunden ohne Nutzung gelöscht, und du bietest nichts an. Was vorher da war, bleibt.
+- **Zuschauer-Modus:** Gesehene Videos werden nach 6 Stunden ohne Nutzung gelöscht, und du bietest nichts an. Was vorher da war, bleibt. Gibst
+  du weiter, was du schaust, liegen sie einen Tag und werden so lange angeboten.
 - **Gast-Link:** Unter **Einstellungen → Zugriff** erzeugst du einen Link, mit dem andere bei dir stöbern und schauen können. Wallet,
   Einstellungen und Verwaltung bleiben gesperrt.
 
@@ -271,6 +287,7 @@ er das zurück. Ohne Freigabe wird nichts ausgegeben.
 Unter **Node → Speicher**. Alles liegt als Dateien im Ordner `blobs`, eine Datenbank gibt es nicht.
 
 - **Limit:** Ist es erreicht, lädt der Node nichts Neues. Auf Wunsch löscht er die ältesten Videos. Langfristig Gesichertes und eigene Uploads bleiben.
+  Nur Angesehenes geht immer zuerst, das am längsten nicht gesehene vorneweg.
 - **Externe Laufwerke [im Test]:** Festplatte, SSD, USB-Stick, SD-Karte oder Netzlaufwerk als Speicher nutzen. Der Node kopiert alles, prüft
   die Kopie und läuft dabei weiter. Es ist immer ein Laufwerk in Benutzung. Ziehst du es ab, wartet er und macht später weiter.
 - **Viele Terabyte [im Test]:** Ab einer Million Blobs verteilt der Node neue auf Unterordner, denn ein einzelner Ordner fasst auf
@@ -359,7 +376,7 @@ die neue Datei über die alte App, unter Linux ersetzt du die Datei `lbry-oxide`
 |---|---|
 | Die Seite unter 5580 lädt nicht | Läuft der Node? Beim Server: Ist der SSH-Tunnel offen? |
 | Es gibt keine Kontakte ins Netz | Ein paar Minuten warten, dann den UDP-Port in Router und Firewall prüfen |
-| Andere finden mich nicht | Ist der Port von außen offen? Unter Windows zuerst **Netzwerk → Iroh → Wege → Windows-Firewall** ansehen. Sonst die Rolle **Seeder** wählen, dann geht es über eine Brücke |
+| Andere finden mich nicht | Ist der Port von außen offen? Unter Windows zuerst **Netzwerk → Iroh → Wege → Windows-Firewall** ansehen. Sonst die Rolle **Seeder** wählen: Andere LBRY Oxide laden dann auch ohne offenen Port bei dir, für die übrigen LBRY-Apps hilft eine Brücke |
 | Seeder meldet nichts an | Läuft die Brücke, stimmt ihre ID (genau 64 Zeichen, 0–9 und a–f), sind beide Nodes aktuell? |
 | Suche und Kanäle bleiben leer | Der Wallet-Server antwortet nicht. **Einstellungen → Server** zeigt, welcher benutzt wird und ob es Ersatz gibt |
 | Es kommt kein Handelspaar | KDF muss laufen. Unter **Paare** lassen sich weitere Coins nachladen |

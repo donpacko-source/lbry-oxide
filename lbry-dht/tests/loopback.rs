@@ -703,6 +703,109 @@ fn gesammelt_mit_absender_und_ohne_doppelte() {
     }
 }
 
+/// Kommt die fremde Adresse nicht durch (Firewall, Mobilfunknetz nach vielen Anfragen), prüft unsere eigene. Sonst stünde der Node
+/// ganz ohne Kontakte da.
+#[test]
+fn fremde_adresse_kommt_nicht_durch() {
+    let me = server(4444);
+    let only: Vec<_> = (0..4).map(|_| fake(Some(me.local_addr()), None)).collect();
+    // Drei Fremde, die nur uns antworten, reichen als Beleg noch nicht aus, wenn ein anderer der fremden Adresse antwortet
+    let (open, _s, _) = fake(None, None);
+    let all: Vec<_> = only.iter().map(|x| x.0).collect();
+    let mixed: Vec<_> = all.iter().copied().chain([open]).collect();
+    assert_eq!(me.bootstrap(&mixed), 1);
+    assert_eq!(me.contact_addrs().iter().map(|c| c.1).collect::<Vec<_>>(), vec![open]);
+    // Und jetzt eine Adresse, der niemand antwortet
+    let me = server(4445);
+    let only: Vec<_> = (0..4).map(|_| fake(Some(me.local_addr()), None)).collect();
+    let all: Vec<_> = only.iter().map(|x| x.0).collect();
+    assert_eq!(me.bootstrap(&all[..2]), 0, "zwei können auch einfach hinter einem Router stehen");
+    assert_eq!(me.bootstrap(&all), 4);
+    assert_eq!(me.routing_len(), 4);
+}
+
+/// Kurz ohne Netz: Wer da nicht antwortet, darf danach wieder herein.
+#[test]
+fn ohne_antwort_von_irgendwem_wird_niemand_gestrichen() {
+    let me = server(4444);
+    let sock = UdpSocket::bind(lo()).unwrap();
+    knock(&sock, addr(&me));
+    std::thread::sleep(Duration::from_secs(17)); // zwei Versuche von beiden Adressen
+    assert_eq!(me.routing_len(), 0);
+    let s = sock.try_clone().unwrap();
+    std::thread::spawn(move || {
+        let (mut buf, id) = ([0u8; 2048], random_id());
+        while let Ok((n, src)) = s.recv_from(&mut buf) {
+            if let Ok(Message::Request(q)) = decode_message(&buf[..n]) {
+                let _ = s.send_to(&answer(&q, id, Value::bytes("pong")), src);
+            }
+        }
+    });
+    knock(&sock, addr(&me));
+    wait_routing(&me, 1);
+    assert_eq!(me.routing_len(), 1);
+}
+
+/// Nachgebauter Node, der wie das Go-Programm im LBRY-Netz den Token an Adresse, Port und Kennung des Fragenden bindet.
+fn strict() -> (lbry_dht::routing::Contact, Seen) {
+    let sock = UdpSocket::bind(lo()).unwrap();
+    let SocketAddr::V4(at) = sock.local_addr().unwrap() else { unreachable!() };
+    let (seen, id): (Seen, _) = (Default::default(), random_id());
+    let log = seen.clone();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 2048];
+        while let Ok((n, src)) = sock.recv_from(&mut buf) {
+            let Ok(Message::Request(q)) = decode_message(&buf[..n]) else { continue };
+            let own: Vec<u8> = q.node_id.iter().copied().take(46).chain(src.port().to_be_bytes()).collect();
+            let result = match &q.method {
+                Method::FindValue { .. } => Value::Dict(std::collections::BTreeMap::from([(b"token".to_vec(), Value::Bytes(own)), (b"contacts".to_vec(), Value::List(vec![]))])),
+                Method::Store { token, .. } if *token != own => continue,
+                Method::Store { .. } => {
+                    log.lock().unwrap().push((src, q.clone()));
+                    Value::bytes("OK")
+                }
+                _ => Value::bytes("pong"),
+            };
+            let _ = sock.send_to(&answer(&q, id, result), src);
+        }
+    });
+    (lbry_dht::routing::Contact { id, addr: at }, seen)
+}
+
+/// So trägt sich ein Seeder hinter einem Router ein: Statt der Node-ID steht dort seine iroh-ID mit der IPv6-Adresse, dazu der
+/// iroh-Port. Beides muss bei jedem Suchenden unverändert ankommen.
+#[test]
+fn andere_kennung_und_anderer_port_ohne_rundfrage() {
+    let (nodes, mut list) = crowd(20);
+    let (hard, seen) = strict();
+    list.push(hard);
+    let me = server(4444);
+    assert!(me.net_map_listed().is_none(), "ohne Liste keine Karte");
+    me.set_directory(list, Duration::ZERO);
+    let who = random_id();
+    let mut keys: Vec<_> = (0..40).map(|_| random_id()).collect();
+    keys.push(hard.id); // hier gehört der strenge Node sicher zu den nächsten
+    let mut map = me.net_map_listed().expect("Karte aus der Liste");
+    let res = me.announce_bulk_as(&mut map, &keys, Duration::from_secs(20), who, 7843);
+    assert!(res.len() == keys.len() && res.iter().all(|b| b.stored == 8), "{res:?}");
+    assert!(stores(&seen).iter().any(|s| (s.1, s.2) == (who, 7843)), "auch wer den Token streng prüft, nimmt den Eintrag");
+    // Gewöhnliche Einträge desselben Nodes laufen daneben weiter unter seiner Node-ID
+    assert!(me.announce_bulk(&mut map, &keys[..5], Duration::from_secs(20)).iter().all(|b| b.stored == 8));
+    for (i, key) in keys.iter().enumerate() {
+        let mut got: Vec<_> = nodes[0].find_all(*key).into_iter().map(|p| (p.node_id, p.tcp_port)).collect();
+        got.sort_unstable();
+        let mut want = vec![(who, 7843)];
+        if i < 5 {
+            want.push((me.node_id(), 4444));
+        }
+        want.sort_unstable();
+        assert_eq!(got, want);
+    }
+    // Ohne eigene Adressen ginge der Eintrag unter der falschen Kennung hinaus
+    let (plain, _) = (node(KeyStyle::Bytes, 4445), ());
+    assert!(plain.announce_bulk_as(&mut map, &keys, Duration::from_secs(5), who, 7843).is_empty());
+}
+
 #[test]
 fn ohne_netz_bleibt_die_liste_stehen() {
     let me = server(4444);

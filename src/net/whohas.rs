@@ -1,7 +1,6 @@
 //! „Wer hat das noch?“: Wer ein Video nicht laden kann, fragt im Gossip-Thema des Kanals nach.
-//! Nodes, die das Video haben und Direktverbindungen ausdrücklich erlauben (Seeder, „Direktverbindung erlaubt“),
-//! antworten mit ihrer iroh-ID. Die Antworten helfen nur, wenn der Fragende die Direktabholung eingeschaltet hat:
-//! Dann probiert der Node diese Seeder direkt, bevor er eine Brücke fragt. Beide Seiten sehen dabei die IP-Adresse des anderen.
+//! Seeder, die das Video haben und andere LBRY Oxide direkt zu sich lassen (mesh.rs), antworten mit ihrer iroh-ID. Beim nächsten
+//! Versuch lädt der Node auch bei ihnen. Beide Seiten sehen dabei die IP-Adresse des anderen.
 //! Nichts wird gespeichert, Anfragen und Antworten sind unsigniert und leben nur im Arbeitsspeicher.
 
 use std::collections::HashMap;
@@ -105,22 +104,13 @@ pub fn accept(line: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Seeder, die auf unsere Fragen geantwortet haben (neueste zuerst, höchstens fünf, ohne Doppel).
-pub fn seeders() -> Vec<String> {
+/// Seeder, die zu diesem Video geantwortet haben (neueste zuerst, höchstens fünf).
+pub fn seeders(sd: &str) -> Vec<String> {
     let t = now();
     let g = ANS.lock().unwrap_or_else(|e| e.into_inner());
-    let mut v: Vec<&(String, String, u64)> = g.iter().filter(|x| t.saturating_sub(x.2) < TTL).collect();
+    let mut v: Vec<&(String, String, u64)> = g.iter().filter(|x| x.0 == sd.trim() && t.saturating_sub(x.2) < TTL).collect();
     v.sort_by(|a, b| b.2.cmp(&a.2));
-    let mut out: Vec<String> = Vec::new();
-    for x in v {
-        if !out.contains(&x.1) {
-            out.push(x.1.clone());
-        }
-        if out.len() >= 5 {
-            break;
-        }
-    }
-    out
+    v.into_iter().take(5).map(|x| x.1.clone()).collect()
 }
 
 pub fn json(sd: &str) -> String {
@@ -132,7 +122,7 @@ pub fn json(sd: &str) -> String {
         "{{\"ok\":true,\"asked\":{asked},\"found\":{},\"ids\":[{}],\"direct\":{}}}",
         ids.len(),
         ids.join(","),
-        crate::settings::get("direct_client").as_deref() == Some("1")
+        crate::mesh::loading()
     )
 }
 
@@ -146,10 +136,11 @@ mod tests {
         let id = "cd".repeat(32);
         let line = format!("{{\"ra\":1,\"sd\":\"{sd}\",\"id\":\"{id}\",\"ts\":{}}}", now());
         assert_eq!(accept(&line).unwrap(), false);
-        assert!(seeders().is_empty());
+        assert!(seeders(&sd).is_empty());
         map_set(&ASKED, &sd);
         assert_eq!(accept(&line).unwrap(), true);
-        assert_eq!(seeders(), vec![id.clone()]);
+        assert_eq!(seeders(&sd), vec![id.clone()]);
+        assert!(seeders(&"b".repeat(96)).is_empty(), "nur zu diesem Video");
         assert_eq!(accept(&line).unwrap(), false, "Doppel");
         let alt = format!("{{\"ra\":1,\"sd\":\"{sd}\",\"id\":\"{id}\",\"ts\":1}}");
         assert!(accept(&alt).is_err());
