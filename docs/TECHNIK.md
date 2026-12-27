@@ -412,6 +412,10 @@ beim ersten Start rund 480 MB Header laden müsste. Dort steht bei jeder Zahlung
 Transaktionen einer Seite zugleich, samt denen der Kanäle, die der Hub gleich mitnennt. Mit 100 ms Laufzeit braucht die erste Seite von „Entdecken“
 im Nachbau 0,3 bis 0,5 statt 2,9 Sekunden. Zahlungen abschicken und Header abgleichen: dafür nimmt er immer eine frische.
 
+**Listen der Startseite** (`src/net/hublists.rs`): An jeder neuen Liste rechnet der Hub selbst eine bis drei Sekunden, danach hält er sie bis zum nächsten Block bereit
+(gemessen am 27. Dezember, `scripts/suchserver-messen.py`). Der Node gibt deshalb sofort, was er vor kurzem bekam, und frischt es nebenher auf: Trends und Beliebtes
+bis 30 Minuten lang, Neues bis 10 Minuten. Die nächste Seite holt er gleich mit, im Mobilfunk erst auf Wunsch.
+
 **Große Kanäle:** Ein Hub zählt und liefert je Frage nur den Anfang einer Liste, ältere bis 10.000 Einträge, neuere bis 1.000. Der Node fragt danach mit dem
 Zeitpunkt des letzten Eintrags weiter (`channel_list` in `src/net/hub.rs`) und zeigt so jede Seite. Die ganze Zahl kommt aus seiner eigenen Zählung
 (`chansize.tsv`). Bis sie fertig ist, steht ein „+“ dahinter.

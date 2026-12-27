@@ -163,15 +163,15 @@ fn fetch(lang: &str, now: u64) -> Result<Vec<Card>, String> {
     let hs: Vec<(&'static str, _)> = [("new", 0u64), ("trend", 0), ("top", 7)]
         .into_iter()
         .map(|(o, days)| {
-            let lang = lang.to_string();
-            (o, crate::thr::spawn(move || crate::hub::discover(o, &lang, "", days, 0)))
+            let ask = crate::hublists::Ask { kind: "video".into(), order: o.into(), lang: lang.into(), days, ..Default::default() };
+            (o, crate::thr::spawn(move || crate::hublists::one(&ask)))
         })
         .collect();
     let mut lists: Vec<Vec<Card>> = Vec::new();
     let mut err = String::new();
     for (o, h) in hs {
         match h.join() {
-            Ok(Ok(a)) => lists.push(a.items.into_iter().filter(|r| is_id(&r.claim_id)).map(|r| Card { why: o, ts: r.info.release_time.max(0) as u64, add: 0, r }).collect()),
+            Ok(Ok(a)) => lists.push(a.items.iter().filter(|r| is_id(&r.claim_id)).map(|r| Card { why: o, ts: r.info.release_time.max(0) as u64, add: 0, r: r.clone() }).collect()),
             Ok(Err(e)) => err = e,
             Err(_) => err = "Abfrage abgebrochen".into(),
         }

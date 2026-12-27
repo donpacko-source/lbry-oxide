@@ -244,9 +244,11 @@ private fun First() {
         if (!Subs.loaded) Subs.pull()
         pub = Api.get("/api/publish/list").list("published").isNotEmpty()
     }
-    val w = Acc.exists ?: return
-    val done = listOf(w, Acc.chans.isNotEmpty(), pub ?: return, Subs.all.isNotEmpty())
-    if (done.all { it }) return
+    // Solange der Node noch startet, gilt der Stand vom letzten Mal. Sonst schiebt die Karte eine Sekunde später alles nach unten
+    val now = Acc.exists?.let { w -> pub?.let { listOf(w, Acc.chans.isNotEmpty(), it, Subs.all.isNotEmpty()) } }
+    LaunchedEffect(now) { if (now != null) Store.put("wizDone", now.joinToString("") { if (it) "1" else "0" }) }
+    val done = now ?: Store.get("wizDone").map { it == '1' }
+    if (done.size < 4 || done.all { it }) return
     val r = RoundedCornerShape(12.dp)
     Card(Modifier.padding(top = 10.dp)) {
         Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -74,6 +74,8 @@ mod dht;
 mod hub;
 #[path = "net/hubfind.rs"]
 mod hubfind;
+#[path = "net/hublists.rs"]
+mod hublists;
 #[path = "wallet/lbrykeys.rs"]
 mod lbrykeys;
 #[path = "content/subs.rs"]

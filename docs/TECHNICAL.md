@@ -402,6 +402,10 @@ download about 480 MB of headers at the first start. There, every payment is mar
 go: all transactions of a page at once, together with those of the channels the hub names along with them. With 100 ms of latency the first page of “Discover” takes 0.3 to
 0.5 instead of 2.9 seconds in a rebuilt setup. For sending payments and syncing headers it always uses a fresh connection.
 
+**Lists of the home page** (`src/net/hublists.rs`): for every new list the hub itself computes for one to three seconds, then it keeps the result until the next block (measured on
+December 27, `scripts/suchserver-messen.py`). So the node gives at once what it got a short while ago and refreshes it alongside: trends and popular items for up to 30 minutes,
+new items for up to 10. It fetches the next page along with it, in mobile networks only on demand.
+
 **Large channels:** per question a hub counts and returns only the beginning of a list, older ones up to 10,000 entries, newer ones up to 1,000. After that the
 node goes on asking with the time of the last entry (`channel_list` in `src/net/hub.rs`) and can show every page. The full number comes from its own count
 (`chansize.tsv`). Until that is finished, a “+” stands behind it.

@@ -460,6 +460,7 @@ fn idle_put(addr: &str, c: Conn) {
 
 /// Schon einmal verbinden, weil gleich jemand fragt (die Oberfläche wird gerade geöffnet).
 pub fn warm() {
+    crate::hublists::wake();
     if crate::anon::on() || !idle().is_empty() {
         return;
     }
@@ -1189,6 +1190,7 @@ pub fn by_ids_cached(ids: &[String], f: impl Fn(&Answer) -> String) -> Result<St
 pub fn claims_forget() {
     CLAIMS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    crate::hublists::forget();
 }
 
 pub fn resolve(url: &str) -> Result<Answer, String> {
@@ -1750,12 +1752,8 @@ pub fn discover_params_k(kind: &str, order: &str, lang: &str, tags: &[String], d
     p
 }
 
-/// Feed ohne Abos: neueste, Trends oder beliebteste Videos, auf Wunsch nach Sprache und Thema gefiltert.
-pub fn discover(order: &str, lang: &str, tags: &str, days: u64, offset: u64) -> Result<Answer, String> {
-    discover_kind("video", order, lang, tags, days, offset)
-}
-
-/// Wie `discover`, aber für einen Dateibereich: "software", "3d", "other" (sonst Videos).
+/// Feed ohne Abos: neueste, Trends oder beliebteste Videos, auf Wunsch nach Sprache und Thema gefiltert, oder ein Dateibereich ("software", "3d",
+/// "other"). Für die Oberfläche geht das über `hublists`.
 pub fn discover_kind(kind: &str, order: &str, lang: &str, tags: &str, days: u64, offset: u64) -> Result<Answer, String> {
     let n = 12usize;
     let offset = offset.min(100_000);
