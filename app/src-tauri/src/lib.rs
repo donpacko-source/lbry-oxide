@@ -62,10 +62,11 @@ pub fn run() {
                 tauri::webview::NewWindowResponse::Deny
             });
             #[cfg(target_os = "macos")]
-            let win = win.on_download(|_, e| mac::download(e));
+            let win = win.maximized(false).on_download(|_, e| mac::download(e));
             let win = win.build()?;
             #[cfg(target_os = "macos")]
             {
+                win.with_webview(mac::fill_screen)?;
                 win.with_webview(mac::dialogs)?;
                 mac::keep_running();
             }

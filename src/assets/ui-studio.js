@@ -234,7 +234,7 @@ async function start(){const t=ty();if(!t){say(T('Dieser Browser kann nicht aufn
   rec.ondataavailable=e=>{if(e.data&&e.data.size){r.parts.push(e.data);r.size+=e.data.size}};rec.onerror=e=>{r.bad=String(e.error&&e.error.message||'');finish()};
   rec.start(1000);pv.srcObject=src.stream;pv.play().catch(()=>{});ui(true);say(src.warn);window.addEventListener('beforeunload',lock);
   r.iv=setInterval(()=>{tm.textContent='● '+clock(len(r))+' · '+Math.round(r.size/1048576)+' MB'},500)
- }catch(e){if(src)src.stop();R=null;ui(false);say(e&&e.name==='NotAllowedError'?T('Nicht freigegeben. Erlaube Kamera, Mikrofon oder Bildschirm im Browser und versuche es noch einmal.'):e&&e.name==='NotFoundError'?T('Keine Kamera oder kein Mikrofon gefunden.'):T('Aufnahme nicht möglich')+': '+(e&&e.message||e))}finally{go.disabled=false}}
+ }catch(e){if(src)src.stop();R=null;ui(false);say(e&&e.name==='NotAllowedError'?T('Nicht freigegeben. Erlaube Kamera, Mikrofon oder Bildschirm im Browser und versuche es noch einmal.'):e&&/^(NotFound|Overconstrained)Error$/.test(e.name)?T('Keine Kamera oder kein Mikrofon gefunden.'):T('Aufnahme nicht möglich')+': '+(e&&e.message||e))}finally{go.disabled=false}}
 const len=r=>(r.t+(r.rec.state==='recording'?performance.now()-r.at:0))/1000;
 pa.onclick=()=>{const r=R;if(!r)return;if(r.rec.state==='recording'){r.t+=performance.now()-r.at;r.rec.pause();pa.textContent=T('Weiter')}else if(r.rec.state==='paused'){r.at=performance.now();r.rec.resume();pa.textContent=T('Pause')}};
 async function finish(){const r=R;if(!r||r.done)return;r.done=true;go.disabled=pa.disabled=true;clearInterval(r.iv);

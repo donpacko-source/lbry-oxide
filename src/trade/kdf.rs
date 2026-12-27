@@ -1270,11 +1270,16 @@ fn fetch(url: &str, max: u64, secs: u64) -> Result<Vec<u8>, String> {
     r.max_body = max;
     r.timeout = Duration::from_secs(secs);
     r.headers.push(("User-Agent", "lbry-node".into()));
-    let resp = crate::http::send_follow(&r, 5, &mut |n: &str| if n.starts_with("https://") { Ok(None) } else { Err("Weiterleitung nicht erlaubt".to_string()) })?;
-    if resp.head.status != 200 {
-        return Err(format!("Server antwortet mit {}", resp.head.status));
+    // GitHub weist gelegentlich eine Anfrage ab (503). Ein, zwei Sekunden später geht sie durch
+    for pause in [2, 5, 0] {
+        let resp = crate::http::send_follow(&r, 5, &mut |n: &str| if n.starts_with("https://") { Ok(None) } else { Err("Weiterleitung nicht erlaubt".to_string()) })?;
+        match resp.head.status {
+            200 => return Ok(resp.body),
+            429 | 500..=599 if pause > 0 => std::thread::sleep(Duration::from_secs(pause)),
+            s => return Err(format!("Server antwortet mit {s}")),
+        }
     }
-    Ok(resp.body)
+    Err("Server antwortet nicht".into())
 }
 
 /// Kennt das laufende KDF alle ladbaren Coins? Es liest die Datei `kdf/coins` nur beim Start.

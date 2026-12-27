@@ -8,7 +8,7 @@ use block2::Block;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{sel, MainThreadMarker};
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField, NSWindow};
 use objc2_foundation::{NSActivityOptions, NSBundle, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
 use objc2_web_kit::WKWebView;
 use std::ffi::CStr;
@@ -84,6 +84,16 @@ pub fn dialogs(w: PlatformWebview) {
         // WebKit merkt sich beim Setzen, was der Empfänger kann. Also noch einmal setzen
         view.setUIDelegate(None);
         view.setUIDelegate(Some(&delegate));
+    }
+}
+
+/// Fenster so groß wie der freie Platz auf dem Bildschirm. Nicht über „maximiert“: Das nimmt macOS zurück, sobald ein Video aus dem Vollbild
+/// kommt, und das Fenster springt auf eine andere Größe.
+pub fn fill_screen(w: PlatformWebview) {
+    // SAFETY: `ns_window` ist das Fenster dieser Oberfläche und lebt während des Aufrufs, wir sind im Hauptthread.
+    let window: &NSWindow = unsafe { &*w.ns_window().cast() };
+    if let Some(screen) = window.screen() {
+        window.setFrame_display(screen.visibleFrame(), true);
     }
 }
 

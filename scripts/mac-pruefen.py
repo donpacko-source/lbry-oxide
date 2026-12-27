@@ -280,7 +280,9 @@ skript(f'tell application "{NAME}" to activate')
 
 # Datei auswählen
 open("/tmp/bild zum hochladen.txt", "w").write("12345")
-nr = js_los("return await new Promise(ok=>{const i=document.createElement('input');i.type='file';i.onchange=()=>ok([...i.files].map(f=>[f.name,f.size]));i.oncancel=()=>ok('abgebrochen');i.click()})")
+js("showTab('upload')")
+time.sleep(2)
+nr = js_los("return await new Promise(ok=>{const i=document.getElementById('upf');i.addEventListener('change',()=>ok([...i.files].map(f=>[f.name,f.size])),{once:true,capture:true});document.getElementById('up_pick').click()})")
 time.sleep(3)
 skript('tell application "System Events" to keystroke "g" using {command down, shift down}')
 time.sleep(2)
@@ -291,7 +293,9 @@ for _ in range(2):   # Pfad bestätigen, dann „Öffnen“
     skript('tell application "System Events" to key code 36')
     time.sleep(2)
 a = js_da(nr, 15)
-pruef("Datei auswählen", a == [["bild zum hochladen.txt", 5]], a)
+time.sleep(2)
+bild("mac-24-datei-danach", 1024)
+pruef("Datei auswählen", a == [["bild zum hochladen.txt", 5]] and "bild zum hochladen" in js("return document.getElementById('up_box').textContent"), a)
 
 # Link nach draußen, Zwischenablage, Vollbild
 js(f"const a=document.createElement('a');a.href='{SRV}/draussen';a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove()")
@@ -344,7 +348,7 @@ js("document.querySelectorAll('video').forEach(v=>v.pause())")
 w = api("/api/wallet/create", '{"pw":"nur ein probelauf 1"}', 60)
 f = f"{DATA}/wallet_vault.txt"
 pruef("Wallet anlegen, sperren, entsperren", len(w.get("phrase", "").split()) == 12 and api("/api/wallet/lock", "{}").get("ok") and not api("/api/wallet/unlock", '{"pw":"falsches passwort"}', 60).get("unlocked")
-      and bool(api("/api/wallet/unlock", '{"pw":"nur ein probelauf 1"}', 60).get("ok")), {k: v for k, v in api("/api/wallet/state").items() if k in ("exists", "unlocked")})
+      and bool(warte(40, lambda: api("/api/wallet/unlock", '{"pw":"nur ein probelauf 1"}', 60).get("ok"), 3)), {k: v for k, v in api("/api/wallet/state").items() if k in ("exists", "unlocked")})
 pruef("Wallet-Datei nur für den Besitzer lesbar", os.path.exists(f) and oct(os.stat(f).st_mode)[-3:] == "600", oct(os.stat(f).st_mode)[-3:] if os.path.exists(f) else "fehlt")
 del w
 
