@@ -79,11 +79,11 @@ try:
         gut = bool(m)
         while time.time() < ENDE and p.poll() is None:
             n = len(re.findall(r"Blob gesendet: .*\(iroh\)", log()))
-            if n >= LADENDE * (STUECKE + 1):
+            if n >= LADENDE * STUECKE:  # die letzte Bestätigung geht verloren, wenn der andere danach sofort endet
                 time.sleep(15)
                 break
             time.sleep(5)
-        print("abgegeben:", len(re.findall(r"Blob gesendet: .*\(iroh\)", log())), "Stücke, erwartet", LADENDE * (STUECKE + 1))
+        print("abgegeben:", len(re.findall(r"Blob gesendet: .*\(iroh\)", log())), "Stücke, erwartet etwa", LADENDE * (STUECKE + 1))
     else:
         # Beide zugleich, damit der eine dem anderen keine Zeit nimmt
         V = {r: dict(sd=video(r, False)[0], teile=video(r, False)[1], erst=None, voll=None) for r in ("seeder", "schauen")}

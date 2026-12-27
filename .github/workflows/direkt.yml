@@ -1,4 +1,4 @@
-name: Direkter Weg
+name: Im echten Netz
 
 # Prüft von Hand gestartet, was sich zu Hause schlecht prüfen lässt: Rechner an verschiedenen Orten, alle ohne offenen Port, finden sich über das
 # echte LBRY-DHT und laden direkt voneinander, ohne Brücke. Die Videos sind erfunden, und die Einträge liegen an eigenen Stellen
@@ -6,6 +6,11 @@ name: Direkter Weg
 # ohne IPv6 gibt es keinen direkten Weg.
 on:
   workflow_dispatch:
+    inputs:
+      nur:
+        description: "suchserver: nur messen, wie schnell die Wallet-Server antworten (leer: der direkte Weg)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ env:
 jobs:
   bauen:
     name: Bauen (${{ matrix.os }})
+    if: inputs.nur == ''
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -36,7 +42,7 @@ jobs:
   geben:
     name: Abgeben (${{ matrix.rolle }})
     needs: bauen
-    if: ${{ !cancelled() }}  # auch, wenn es für eines der Systeme gerade keinen Rechner gibt
+    if: ${{ !cancelled() && inputs.nur == '' }}  # auch, wenn es für eines der Systeme gerade keinen Rechner gibt
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     strategy:
@@ -53,7 +59,7 @@ jobs:
   holen:
     name: Laden (${{ matrix.os }})
     needs: bauen
-    if: ${{ !cancelled() }}  # auch, wenn es für eines der Systeme gerade keinen Rechner gibt
+    if: ${{ !cancelled() && inputs.nur == '' }}  # auch, wenn es für eines der Systeme gerade keinen Rechner gibt
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -71,3 +77,12 @@ jobs:
       - run: |
           P="$BIN"; [ "$RUNNER_OS" = Windows ] && P="$BIN.exe"
           chmod +x "$P"; PYTHONIOENCODING=utf-8 python3 scripts/direkt-pruefen.py "$P" holen "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 20
+
+  suchserver:
+    name: Wallet-Server messen
+    if: inputs.nur == 'suchserver'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/suchserver-messen.py
