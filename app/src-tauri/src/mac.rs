@@ -12,6 +12,7 @@ use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField, NSWindow};
 use objc2_foundation::{NSActivityOptions, NSBundle, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
 use objc2_web_kit::WKWebView;
 use std::ffi::CStr;
+use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::webview::{DownloadEvent, PlatformWebview};
@@ -127,7 +128,8 @@ pub fn open_again() -> bool {
     let exe = std::env::current_exe().unwrap_or_default();
     let Some(app) = exe.ancestors().nth(3).filter(|p| p.extension().is_some_and(|e| e == "app")) else { return false };
     let wait = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec open \"$2\"";
-    std::process::Command::new("/bin/sh").args(["-c", wait, "sh", &std::process::id().to_string()]).arg(app).spawn().is_ok()
+    // Eigene Prozessgruppe: macOS beendet mit einer App alles, was noch zu ihrer Gruppe gehört
+    std::process::Command::new("/bin/sh").args(["-c", wait, "sh", &std::process::id().to_string()]).arg(app).process_group(0).spawn().is_ok()
 }
 
 /// KDF (Handel) liegt in der App neben dem Programm, weil es für macOS nirgends fertig zu laden ist (app/kdf/README.md).

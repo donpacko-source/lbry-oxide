@@ -305,11 +305,57 @@ sh("killall", "Safari")
 skript(f'tell application "{NAME}" to activate')
 time.sleep(1)
 print("Zwischenablage:", js("await navigator.clipboard.writeText('lbry://pruefung');return 'geschrieben'"), sh("pbpaste"))
-lage = lambda: skript(f'tell application "System Events" to tell process "{NAME}" to return ((position of window 1) & (size of window 1)) as text')
-v = lage()
-a = js("await document.documentElement.requestFullscreen();await new Promise(r=>setTimeout(r,2500));const v=!!document.fullscreenElement;await document.exitFullscreen();return v")
-time.sleep(4)
-pruef("Vollbild und zurück", a is True and lage() == v, f"{a}, Fenster vorher {v}, danach {lage()}")
+lage = lambda: skript(f'''tell application "System Events" to tell process "{NAME}"
+ set t to ""
+ repeat with w in windows
+  set {{x, y}} to position of w
+  set {{b, h}} to size of w
+  set t to t & x & "," & y & " " & b & "x" & h & (" voll:" & (value of attribute "AXFullScreen" of w)) & "; "
+ end repeat
+ return t
+end tell''')
+
+
+def aufloesung(breite=0):
+    """Bildschirmgröße der Prüfrechner ändern, 0 = nur anzeigen. Gilt, solange dieses Programm läuft."""
+    import ctypes as c
+    q = c.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    f = c.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+    for n in ("CGDisplayCopyAllDisplayModes", "CGDisplayCopyDisplayMode"):
+        getattr(q, n).restype = c.c_void_p
+    f.CFArrayGetValueAtIndex.restype = c.c_void_p
+    f.CFArrayGetCount.restype = c.c_long
+    for n in ("CGDisplayModeGetWidth", "CGDisplayModeGetHeight"):
+        getattr(q, n).restype = c.c_size_t
+        getattr(q, n).argtypes = [c.c_void_p]
+    d = q.CGMainDisplayID()
+    mass = lambda m: (q.CGDisplayModeGetWidth(m), q.CGDisplayModeGetHeight(m))
+    if breite:
+        l = c.c_void_p(q.CGDisplayCopyAllDisplayModes(d, None))
+        ms = [f.CFArrayGetValueAtIndex(l, c.c_long(i)) for i in range(f.CFArrayGetCount(l))]
+        print("Mögliche Größen:", sorted({mass(m) for m in ms}))
+        m = min(ms, key=lambda m: abs(mass(m)[0] - breite))
+        q.CGDisplaySetDisplayMode(d, c.c_void_p(m), None)
+        time.sleep(3)
+    return mass(q.CGDisplayCopyDisplayMode(d))
+
+
+for versuch in ("", "größerer Bildschirm "):
+    if versuch:
+        print("Bildschirm jetzt:", aufloesung(1920))
+        print("  Fenster:", lage())
+    else:
+        print("Bildschirm:", aufloesung())
+    v = lage()
+    nr = js_los("await document.documentElement.requestFullscreen();await new Promise(r=>setTimeout(r,5000));const v=!!document.fullscreenElement;await document.exitFullscreen();return v")
+    for _ in range(7):
+        time.sleep(1.2)
+        print("  ", lage(), flush=True)
+    a = js_da(nr)
+    print("   nach dem Vollbild:", lage())
+    time.sleep(3)
+    pruef(versuch + "Vollbild und zurück", a is True and lage() == v, f"{a}, Fenster vorher {v}, danach {lage()}")
+bild("mac-26-vollbild-danach", 1024)
 
 # Kamera, Mikrofon, Bildschirm: Diese Rechner haben nichts davon. Zu sehen ist nur, was das System fragt und die Oberfläche meldet
 for was, code in {"Mikrofon": "getUserMedia({audio:true})", "Kamera": "getUserMedia({video:true})", "Bildschirm": "getDisplayMedia({video:true})"}.items():
@@ -389,7 +435,9 @@ print("\n".join(x for x in sh("ps", "-axo", "pid,rss,%cpu,comm").split("\n") if 
 # ================================================================ neu starten, beenden
 alt = pid()
 print("Neustart:", api("/api/restart", "{}"))
-pruef("Node neu starten", bool(warte(60, lambda: pid() not in (0, alt) and api("/api/resources"))), f"{alt} -> {pid()}")
+if not pruef("Node neu starten", bool(warte(60, lambda: pid() not in (0, alt) and api("/api/resources"))), f"{alt} -> {pid()}"):
+    sh("open", APP)
+    da()
 pruef("KDF endet mit der App", not kdf(), kdf())
 time.sleep(6)
 bild("mac-40-neustart", 1024)
