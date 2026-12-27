@@ -149,7 +149,7 @@ def js(code, t=30):
 
 
 if DMG == "fenster":
-    print(sh("swiftc", "-o", "/tmp/fenster", "scripts/mac-fenster.swift", t=300, ok=False), sh("sw_vers", "-productVersion"))
+    print(sh("clang", "-fobjc-arc", "-framework", "Cocoa", "-framework", "WebKit", "-o", "/tmp/fenster", "scripts/mac-fenster.m", t=300, ok=False), sh("sw_vers", "-productVersion"))
     print(sh("/tmp/fenster", t=200, ok=False))
     sys.exit()
 
