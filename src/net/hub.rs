@@ -254,6 +254,8 @@ struct Conn {
     id: u64,
     /// Stand von einer früheren Frage noch offen und hat auf diese noch nicht geantwortet. Sie kann inzwischen getrennt sein.
     old: bool,
+    /// Fragen aus `send`, deren Antwort noch niemand abgeholt hat, und die Antwort, falls sie schon da ist.
+    open: Vec<(u64, Option<Json>)>,
 }
 
 impl Conn {
@@ -280,6 +282,7 @@ impl Conn {
             buf: Vec::new(),
             id: 0,
             old: false,
+            open: Vec::new(),
         };
         let v = c.call("server.version", "[\"blobex/0.1\",\"1.2\"]")?;
         let _ = c.s.set_read_timeout(Some(CALL_TIMEOUT));
@@ -291,36 +294,34 @@ impl Conn {
 
     /// Eine Anfrage; `params` ist fertiges JSON. Gibt den Inhalt von "result" zurück.
     fn call(&mut self, method: &str, params: &str) -> Result<Json, String> {
+        let id = self.send(method, params)?;
+        self.take(method, id)
+    }
+
+    /// Eine Frage hinausschicken. Die Antwort holt `take`, dazwischen dürfen andere Fragen über dieselbe Verbindung gehen.
+    fn send(&mut self, method: &str, params: &str) -> Result<u64, String> {
         self.id += 1;
-        let id = self.id;
-        let line = format!(
-            "{{\"id\":{},\"method\":{},\"params\":{}}}\n",
-            id,
-            jstr(method),
-            params
-        );
-        self.s
-            .write_all(line.as_bytes())
-            .map_err(|e| format!("senden: {e}"))?;
+        let line = format!("{{\"id\":{},\"method\":{},\"params\":{}}}\n", self.id, jstr(method), params);
+        self.s.write_all(line.as_bytes()).map_err(|e| format!("senden: {e}"))?;
+        self.open.push((self.id, None));
+        Ok(self.id)
+    }
+
+    fn take(&mut self, method: &str, id: u64) -> Result<Json, String> {
         loop {
+            if let Some(i) = self.open.iter().position(|x| x.0 == id && x.1.is_some()) {
+                return unpack(method, &self.open.swap_remove(i).1.unwrap_or(Json::Null));
+            }
             let text = self.read_line()?;
-            let v = parse_json(&text)?;
-            if v.get("id").and_then(|x| x.as_f64()) != Some(id as f64) {
-                continue; // Benachrichtigung o. ä.
-            }
-            if let Some(e) = v.get("error") {
-                if *e != Json::Null {
-                    let m = e
-                        .get("message")
-                        .and_then(|m| m.as_str())
-                        .unwrap_or("Fehler");
-                    return Err(format!("{method}: {m}"));
-                }
-            }
-            return v
-                .get("result")
-                .cloned()
-                .ok_or_else(|| format!("{method}: Antwort ohne result"));
+            self.keep(parse_json(&text)?);
+        }
+    }
+
+    /// Eine Antwort, auf die gerade niemand wartet: aufheben, wenn sie noch jemand abholt. Sonst ist es eine Benachrichtigung o. ä.
+    fn keep(&mut self, v: Json) {
+        let id = v.get("id").and_then(|x| x.as_f64());
+        if let Some(x) = self.open.iter_mut().find(|x| Some(x.0 as f64) == id) {
+            x.1 = Some(v);
         }
     }
 
@@ -387,17 +388,14 @@ impl Conn {
             let text = self.read_line()?;
             let v = parse_json(&text)?;
             let Some(idn) = v.get("id").and_then(|x| x.as_f64()) else { continue };
-            let Some(pos) = ids.iter().position(|i| *i as f64 == idn) else { continue };
+            let Some(pos) = ids.iter().position(|i| *i as f64 == idn) else {
+                self.keep(v);
+                continue;
+            };
             if res[pos].is_some() {
                 continue;
             }
-            let r = match v.get("error") {
-                Some(e) if *e != Json::Null => {
-                    Err(format!("{method}: {}", e.get("message").and_then(|m| m.as_str()).unwrap_or("Fehler")))
-                }
-                _ => v.get("result").cloned().ok_or_else(|| format!("{method}: Antwort ohne result")),
-            };
-            res[pos] = Some(r);
+            res[pos] = Some(unpack(method, &v));
             left -= 1;
         }
         Ok(res.into_iter().map(|r| r.unwrap_or_else(|| Err("keine Antwort".to_string()))).collect())
@@ -406,6 +404,14 @@ impl Conn {
     fn tx_hex(&mut self, txid: &str) -> Result<Vec<u8>, String> {
         let r = self.call("blockchain.transaction.get", &format!("[{}]", jstr(txid)))?;
         claim::from_hex(r.as_str().ok_or("transaction.get: result ist kein Text")?)
+    }
+}
+
+/// Inhalt einer Antwort oder die Fehlermeldung darin.
+fn unpack(method: &str, v: &Json) -> Result<Json, String> {
+    match v.get("error") {
+        Some(e) if *e != Json::Null => Err(format!("{method}: {}", e.get("message").and_then(|m| m.as_str()).unwrap_or("Fehler"))),
+        _ => v.get("result").cloned().ok_or_else(|| format!("{method}: Antwort ohne result")),
     }
 }
 
@@ -1766,8 +1772,8 @@ pub fn discover_kind(kind: &str, order: &str, lang: &str, tags: &str, days: u64,
     r.ok_or_else(|| "keine Antwort".to_string())
 }
 
-/// Mehrere Seiten hintereinander, `out` bekommt jede, sobald sie fertig ist. Die Fragen gehen zugleich hinaus: Der Suchserver rechnet dann nur einmal.
-/// Einzeln gestellt finge er oft für jede Seite von vorn an, denn seinen Zwischenspeicher leert er alle paar Sekunden.
+/// Mehrere Seiten hintereinander, `out` bekommt jede, sobald sie fertig ist. Die erste Frage geht allein hinaus, damit nichts sie aufhält. Kaum ist
+/// sie beantwortet, folgen die anderen zugleich: Meist weiß der Suchserver dann noch, was er gerechnet hat, und wenn nicht, wartet niemand darauf.
 #[allow(clippy::too_many_arguments)]
 pub fn discover_pages(kind: &str, order: &str, lang: &str, tags: &str, days: u64, offset: u64, pages: usize, out: &mut dyn FnMut(Answer)) -> Result<(), String> {
     const M: &str = "blockchain.claimtrie.search";
@@ -1778,9 +1784,14 @@ pub fn discover_pages(kind: &str, order: &str, lang: &str, tags: &str, days: u64
     let params: Vec<String> = (0..pages).map(|i| discover_params_k(kind, order, lang, &tags, days, at(i), n, now)).collect();
     let mut done = 0;
     with_hub_mut(true, |c, addr| {
-        let from = done;
-        for r in c.call_many(M, &params[from..])? {
-            let o = read_outputs(M, &r?)?;
+        let mut ids = vec![c.send(M, &params[done])?];
+        while let Some(&id) = ids.first() {
+            let r = c.take(M, id)?;
+            ids.remove(0);
+            if ids.is_empty() && done + 1 < pages {
+                ids = params[done + 1..].iter().map(|p| c.send(M, p)).collect::<Result<_, _>>()?;
+            }
+            let o = read_outputs(M, &r)?;
             let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
             let (items, rejected) = build(c, &txos, &o.extra)?;
             out(Answer { server: addr.to_string(), items, rejected, notes: Vec::new(), total: o.total, offset: at(done) });

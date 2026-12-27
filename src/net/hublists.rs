@@ -4,7 +4,7 @@
 //! mit scripts/suchserver-messen.py). Deshalb:
 //!
 //!  * Was der Node vor kurzem bekam, gibt er sofort und frischt es nebenher auf.
-//!  * Drei Seiten fragt er zugleich, daran rechnet der Server nur einmal. Ist die letzte davon dran, holt er schon die nächsten drei.
+//!  * Er holt drei Seiten hintereinander, die erste gibt er gleich weiter. Ist die letzte davon dran, kommen schon die nächsten drei.
 //!  * Zwei gleiche Fragen zur selben Zeit gehen nur einmal hinaus.
 
 use crate::hub::{Answer, DISCOVER_PAGE as PAGE};

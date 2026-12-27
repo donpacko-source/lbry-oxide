@@ -414,7 +414,7 @@ im Nachbau 0,3 bis 0,5 statt 2,9 Sekunden. Zahlungen abschicken und Header abgle
 
 **Listen der Startseite** (`src/net/hublists.rs`): An jeder neuen Liste rechnet der Hub selbst eine bis drei Sekunden, und wenige Sekunden später fängt er dafür wieder von
 vorn an (gemessen am 27. Dezember, `scripts/suchserver-messen.py`). Der Node gibt deshalb sofort, was er vor kurzem bekam, und frischt es nebenher auf: Trends und
-Beliebtes bis 30 Minuten lang, Neues bis 10 Minuten. Drei Seiten fragt er zugleich, daran rechnet der Hub nur einmal.
+Beliebtes bis 30 Minuten lang, Neues bis 10 Minuten. Er holt immer drei Seiten hintereinander, damit beim Blättern niemand wartet.
 
 **Große Kanäle:** Ein Hub zählt und liefert je Frage nur den Anfang einer Liste, ältere bis 10.000 Einträge, neuere bis 1.000. Der Node fragt danach mit dem
 Zeitpunkt des letzten Eintrags weiter (`channel_list` in `src/net/hub.rs`) und zeigt so jede Seite. Die ganze Zahl kommt aus seiner eigenen Zählung

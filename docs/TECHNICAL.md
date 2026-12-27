@@ -404,7 +404,7 @@ go: all transactions of a page at once, together with those of the channels the 
 
 **Lists of the home page** (`src/net/hublists.rs`): for every new list the hub itself computes for one to three seconds, and a few seconds later it starts all over again for it
 (measured on December 27, `scripts/suchserver-messen.py`). So the node gives at once what it got a short while ago and refreshes it alongside: trends and popular items for up
-to 30 minutes, new items for up to 10. It asks for three pages at a time, the hub computes only once for them.
+to 30 minutes, new items for up to 10. It always fetches three pages in a row, so nobody waits while paging.
 
 **Large channels:** per question a hub counts and returns only the beginning of a list, older ones up to 10,000 entries, newer ones up to 1,000. After that the
 node goes on asking with the time of the last entry (`channel_list` in `src/net/hub.rs`) and can show every page. The full number comes from its own count

@@ -26,13 +26,43 @@ fn call_many_ordnet_antworten_zu() {
         }
     });
     let st = TcpStream::connect(addr).unwrap();
-    let mut c = Conn { s: st, buf: Vec::new(), id: 0, old: false };
+    let mut c = Conn { s: st, buf: Vec::new(), id: 0, old: false, open: Vec::new() };
     let rs = c.call_many("m", &["[1]".to_string(), "[2]".to_string(), "[3]".to_string()]).unwrap();
     t.join().unwrap();
     assert_eq!(rs.len(), 3);
     assert_eq!(rs[0].as_ref().unwrap().as_str(), Some("r0"));
     assert!(rs[1].is_err());
     assert_eq!(rs[2].as_ref().unwrap().as_str(), Some("r2"));
+}
+
+/// Zwei Fragen sind unterwegs, dazwischen wird anderes gefragt. Jede Antwort findet zu ihrer Frage, gleich in welcher Reihenfolge sie kommen.
+#[test]
+fn antworten_duerfen_warten_bis_sie_jemand_abholt() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    let t = std::thread::spawn(move || {
+        let (s, _) = l.accept().unwrap();
+        let (mut w, mut r) = (s.try_clone().unwrap(), BufReader::new(s).lines());
+        let mut id = || parse_json(&r.next().unwrap().unwrap()).unwrap().get("id").and_then(|x| x.as_f64()).unwrap() as u64;
+        let mut say = |id: u64, x: &str| w.write_all(format!("{{\"id\":{id},{x}}}\n").as_bytes()).unwrap();
+        let (a, b, c) = (id(), id(), id());
+        say(b, "\"error\":{\"message\":\"kaputt\"}");
+        say(c, "\"result\":\"c\"");
+        let (d, e) = (id(), id());
+        say(e, "\"result\":\"e\"");
+        say(a, "\"result\":\"a\"");
+        say(99, "\"result\":\"fremd\"");
+        say(d, "\"result\":\"d\"");
+    });
+    let mut c = Conn { s: TcpStream::connect(addr).unwrap(), buf: Vec::new(), id: 0, old: false, open: Vec::new() };
+    let (a, b) = (c.send("a", "[]").unwrap(), c.send("b", "[]").unwrap());
+    assert_eq!(c.call("c", "[]").unwrap().as_str(), Some("c"));
+    let r = c.call_many("m", &["[4]".to_string(), "[5]".to_string()]).unwrap();
+    assert_eq!(r.iter().map(|x| x.as_ref().unwrap().as_str().unwrap()).collect::<Vec<_>>(), ["d", "e"]);
+    assert_eq!(c.take("a", a).unwrap().as_str(), Some("a"));
+    assert_eq!(c.take("b", b).unwrap_err(), "b: kaputt");
+    assert!(c.open.is_empty());
+    t.join().unwrap();
 }
 
 #[test]
