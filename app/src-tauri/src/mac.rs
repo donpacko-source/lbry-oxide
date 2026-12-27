@@ -91,8 +91,8 @@ pub fn dialogs(w: PlatformWebview) {
     }
 }
 
-/// Kommt ein Video aus dem Vollbild, bekommt das Fenster wieder die Größe von vorher. macOS 26 nimmt auf kleinen Bildschirmen sonst das
-/// Maximieren zurück, und das Fenster springt auf seine Anfangsgröße.
+/// Kommt ein Video aus dem Vollbild, bekommt das Fenster wieder die Größe von vorher. macOS 26 nimmt dabei sonst das Maximieren zurück, und das
+/// Fenster springt von 1920 auf 1180 Punkte Breite (gemessen; macOS 15 lässt es in Ruhe).
 pub fn keep_size(w: PlatformWebview) {
     // SAFETY: `ns_window` ist das Fenster dieser Oberfläche, `retain` hält es am Leben. Wir sind im Hauptthread, ebenso die Meldungen.
     let Some(window) = (unsafe { Retained::retain(w.ns_window().cast::<NSWindow>()) }) else { return };

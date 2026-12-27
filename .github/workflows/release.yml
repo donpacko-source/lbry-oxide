@@ -194,7 +194,8 @@ jobs:
   mac:
     name: mac-app
     if: (inputs.nur == '' || inputs.nur == 'mac') && inputs.lauf == ''
-    runs-on: macos-latest
+    # Auf dem Intel-Mac: Auf die mit Apple-Chip wartet man bei GitHub oft lange, und nach 15 Minuten bricht es den Lauf ab
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
