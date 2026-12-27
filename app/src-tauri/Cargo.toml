@@ -21,7 +21,7 @@ lbry-oxide = { path = "../.." }
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSBundle", "NSDate", "NSGeometry", "NSNotification", "NSOperation", "NSProcessInfo", "NSString", "NSTimer"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSButton", "NSControl", "NSPanel", "NSResponder", "NSTextField", "NSView", "NSWindow"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "bitflags", "NSAlert", "NSButton", "NSControl", "NSPanel", "NSResponder", "NSTextField", "NSView", "NSWindow"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKUIDelegate", "WKWebView"] }
 
 [profile.release]

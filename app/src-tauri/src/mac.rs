@@ -8,7 +8,7 @@ use block2::{Block, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{sel, MainThreadMarker};
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField, NSWindow, NSWindowDidExitFullScreenNotification, NSWindowWillEnterFullScreenNotification};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSTextField, NSWindow, NSWindowDidExitFullScreenNotification, NSWindowStyleMask, NSWindowWillEnterFullScreenNotification};
 use objc2_foundation::{NSActivityOptions, NSBundle, NSNotification, NSNotificationCenter, NSPoint, NSProcessInfo, NSRect, NSSize, NSString, NSTimer};
 use objc2_web_kit::WKWebView;
 use std::cell::Cell;
@@ -91,27 +91,32 @@ pub fn dialogs(w: PlatformWebview) {
     }
 }
 
-/// Kommt ein Video aus dem Vollbild, bekommt das Fenster wieder die Größe von vorher. macOS 26 nimmt dabei sonst das Maximieren zurück, und
-/// das Fenster springt auf seine Anfangsgröße.
+/// Kommt ein Video aus dem Vollbild, bekommt das Fenster wieder die Größe von vorher. macOS 26 nimmt auf kleinen Bildschirmen sonst das
+/// Maximieren zurück, und das Fenster springt auf seine Anfangsgröße.
 pub fn keep_size(w: PlatformWebview) {
     // SAFETY: `ns_window` ist das Fenster dieser Oberfläche, `retain` hält es am Leben. Wir sind im Hauptthread, ebenso die Meldungen.
     let Some(window) = (unsafe { Retained::retain(w.ns_window().cast::<NSWindow>()) }) else { return };
-    let before = Rc::new(Cell::new(window.frame()));
+    let before: Rc<Cell<Option<NSRect>>> = Rc::default();
     let (w1, b1) = (window.clone(), before.clone());
-    let enter = RcBlock::new(move |_: NonNull<NSNotification>| b1.set(w1.frame()));
+    // Das Vollbild eines Videos ist ein eigenes Fenster von WebKit. Geht unser Fenster selbst ins Vollbild, regelt macOS alles
+    let enter = RcBlock::new(move |n: NonNull<NSNotification>| {
+        // SAFETY: Die Meldung ist während des Aufrufs gültig.
+        let ours = unsafe { n.as_ref() }.object().is_some_and(|o| std::ptr::eq(Retained::as_ptr(&o).cast(), Retained::as_ptr(&w1)));
+        b1.set((!ours && !w1.styleMask().contains(NSWindowStyleMask::FullScreen)).then(|| w1.frame()));
+    });
     let exit = RcBlock::new(move |_: NonNull<NSNotification>| {
-        let (w, b) = (window.clone(), before.clone());
+        let Some(size) = before.take() else { return };
+        let w = window.clone();
         let back = move || {
-            if w.frame() != b.get() {
-                w.setFrame_display(b.get(), true);
+            if w.frame() != size {
+                w.setFrame_display(size, true);
             }
         };
         back();
         // Manchmal ändert das System die Größe erst einen Augenblick danach
         let later = RcBlock::new(move |_: NonNull<NSTimer>| back());
-        for s in [0.3, 1.0] {
-            unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(s, false, &later) };
-        }
+        // SAFETY: Der Block läuft im Hauptthread wie dieser Aufruf.
+        unsafe { NSTimer::scheduledTimerWithTimeInterval_repeats_block(0.4, false, &later) };
     });
     let all = NSNotificationCenter::defaultCenter();
     // SAFETY: Die Blöcke nehmen genau eine Meldung. Beobachtet wird, bis die App endet

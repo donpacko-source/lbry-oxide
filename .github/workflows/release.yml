@@ -260,7 +260,7 @@ jobs:
   mac-pruefen:
     name: mac-${{ matrix.chip }}
     needs: mac
-    if: "!cancelled() && needs.mac.result != 'failure' && (inputs.nur == '' || inputs.nur == 'mac')"
+    if: "!cancelled() && (needs.mac.result == 'success' || inputs.lauf != '')"
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
