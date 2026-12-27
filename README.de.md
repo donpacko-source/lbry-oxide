@@ -52,7 +52,7 @@ bleiben nutzbar, und LBRY-Apps können bei dir laden.
 | Gerät | Datei |
 |---|---|
 | Windows 10 und 11 (64 Bit) | [Installer (.exe)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-windows-setup.exe) |
-| Mac mit macOS 13 oder neuer (Apple-Chip oder Intel), *im Test* | [App (.dmg), ab Version 0.7.9](https://github.com/donpacko-source/lbry-oxide/releases) |
+| Mac mit macOS 13 oder neuer (Apple-Chip oder Intel), *im Test* | [App (.dmg)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-macos.dmg) |
 | Linux (64 Bit) | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-x86_64.tar.gz) |
 | Raspberry Pi und andere ARM64-Geräte | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-arm64.tar.gz) |
 | Server | [Einrichtung mit einem Skript](docs/HANDBUCH.md#1-starten) |
