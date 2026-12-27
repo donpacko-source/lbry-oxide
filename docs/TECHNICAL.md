@@ -3,7 +3,7 @@
 For everyone who wants to understand the node, talk to it or build on it. How to use it is described in [HANDBOOK.md](HANDBOOK.md). Deutsche
 Fassung: [TECHNIK.md](TECHNIK.md).
 
-As of version 0.7.7, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
+As of version 0.7.8, December 2026. **[in test]** means: built and running on the maintainer's devices, but not yet tried with many independent
 nodes. What has been measured and what has not is in section 11.
 
 ## Contents
@@ -474,7 +474,7 @@ Plain text, UTF-8, at most 64 KiB, one `key=value` per line after a first line `
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.7.7
+ver=lbry-oxide-0.7.8
 at=1796375100
 up=86400
 streams=300
@@ -487,7 +487,7 @@ cover=<8192 hex characters>
 
 | Key | Meaning |
 |---|---|
-| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.7`. Use your own client name so mixed networks can be told apart |
+| `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.7.8`. Use your own client name so mixed networks can be told apart |
 | `at` | Time of the measurement, seconds since 1970 |
 | `up` | Uptime in seconds |
 | `streams` | Streams known (complete or not) |
@@ -808,7 +808,7 @@ Before the release, the public history of the LBRY SDK (`lbrynet`) was read for 
 1,806 issues and the neighbouring projects (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android, lbcd). This is a review, not a benchmark. These gaps were found
 in our node:
 
-| Gap | Old problem | State in 0.7.7 |
+| Gap | Old problem | State in 0.7.8 |
 |---|---|---|
 | A client that does not read blocks a session forever | #950 | fixed: 30 s without progress end it |
 | A trickling peer holds a downloader | #2070, #701 | fixed: at least 64 KB per 20 s, at most 5 minutes per blob |

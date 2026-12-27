@@ -1514,7 +1514,9 @@ def kanal():
             shot("w5_artikel")
     # Neue Version: Glocke, Mitteilung, Node-Seite
     falsch(("/api/nichts",))
-    MELD["/api/update"] = dict(ok=True, on=True, own="0.7.7", version="0.7.8", newer=True, via="github", checked=int(time.time()), project="LBRY Oxide", channel="", url="https://github.com/donpacko-source/lbry-oxide/releases/latest")
+    own = re.search(r'versionName = "([0-9.]+)"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app/build.gradle.kts"), encoding="utf-8").read()).group(1)
+    nxt = own.rsplit(".", 1)[0] + "." + str(int(own.rsplit(".", 1)[1]) + 1)
+    MELD["/api/update"] = dict(ok=True, on=True, own=own, version=nxt, newer=True, via="github", checked=int(time.time()), project="LBRY Oxide", channel="", url="https://github.com/donpacko-source/lbry-oxide/releases/latest")
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     neu(16)
     b = find("LBRY OXIDE")

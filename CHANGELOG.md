@@ -1,8 +1,8 @@
 # Changes
 
-## Next version
+## 0.7.8
 
-- New versions: the bell, the Node page and a notification on the phone tell you when there is one. The node checks once a day, first in the LBRY network, otherwise at GitHub. It never installs anything by itself, and you can switch it off in the settings
+- New versions: the bell, the Node page and a notification on the phone tell you when there is one. The node checks once a day at GitHub. It never installs anything by itself, and you can switch it off in the settings
 - Channels: every page used to lack two of its twelve entries, and on the phone the list ended after 10,000. Now nothing is missing, back to the oldest entry
 - Channels show their real numbers, also above 10,000. The tabs Videos and Articles each show only what belongs there, and the years go back to 2005
 - Software projects in channels are found again, playlists and the library load more than ten entries at once

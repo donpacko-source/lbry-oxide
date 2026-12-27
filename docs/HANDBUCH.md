@@ -3,7 +3,7 @@
 So richtest du LBRY Oxide ein und nutzt es. Wie es innen arbeitet, steht in [TECHNIK.md](TECHNIK.md). English version:
 [HANDBOOK.md](HANDBOOK.md).
 
-Stand: Version 0.7.7, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
+Stand: Version 0.7.8, Dezember 2026. **[im Test]** heißt: Es läuft auf den Geräten des Betreuers (Server, PC, Handy), ist aber
 noch nicht mit vielen unabhängigen Menschen erprobt. Was kein Zeichen trägt, läuft im Alltag.
 
 ## Inhalt
@@ -304,8 +304,8 @@ Du kannst zum Beispiel einen Node zu Hause, einen Server und ein Handy betreiben
   Node nur der App selbst, andere Apps kommen ohne Schlüssel nicht heran.
 - **Zensus:** Zweimal am Tag meldet der Node Kennzahlen (Zahl der Videos, Größe, Laufzeit), damit man sieht, was im Netz selten ist. Titel,
   Namen und Dateien sind nicht dabei. Abschalten unter **Netzwerk → Gewicht** oder mit `census_public` = 0.
-- **Neue Versionen:** Einmal am Tag sieht der Node nach, ob es eine neuere Version gibt, zuerst im LBRY-Netz, sonst bei GitHub. GitHub sieht dabei
-  deine IP-Adresse. Abschalten unter **Einstellungen → Aussehen** oder mit `update_hint` = 0.
+- **Neue Versionen:** Einmal am Tag sieht der Node bei GitHub nach, ob es eine neuere Version gibt. GitHub sieht dabei deine IP-Adresse. Er lädt und
+  installiert nichts von selbst. Abschalten unter **Einstellungen → Aussehen** oder mit `update_hint` = 0.
 - **Sichere diese Dateien:** `bridge_key.bin`, dein Wallet und seine `.chankeys`-Datei.
 
 **Anonym-Modus über Tor [im Test].** Einschalten unter **Netzwerk → Netz & Abgabe**, dann neu starten. Tor selbst musst du vorher starten. Alle

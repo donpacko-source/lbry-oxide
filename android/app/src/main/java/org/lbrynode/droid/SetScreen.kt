@@ -287,7 +287,7 @@ private fun looks(): List<Sets.Opt> {
         },
         Sets.Opt(
             "Auf neue Versionen hinweisen",
-            "Der Node sieht einmal am Tag nach, zuerst im LBRY-Netz, sonst bei GitHub. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.",
+            "Der Node sieht einmal am Tag bei GitHub nach. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.",
         ) {
             Toggle(Cfg["update_hint"] != "0", "Auf neue Versionen hinweisen") { v -> work { Cfg.set("update_hint" to if (v) "1" else "0")?.let { Store.say(it) }; Fresh.look() } }
         },

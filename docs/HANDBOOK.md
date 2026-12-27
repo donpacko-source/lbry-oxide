@@ -3,7 +3,7 @@
 How to set up LBRY Oxide and use it. How it works inside is described in [TECHNICAL.md](TECHNICAL.md). Deutsche Fassung:
 [HANDBUCH.md](HANDBUCH.md).
 
-As of version 0.7.7, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
+As of version 0.7.8, December 2026. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
 tried with many independent people. Everything without a mark is in everyday use.
 
 ## Contents
@@ -288,8 +288,8 @@ You can, for example, run a node at home, a server and a phone, all with the sam
   app itself, other apps cannot get in without a key.
 - **Census:** twice a day the node reports figures (number of videos, size, uptime), so that it becomes visible what is rare in the network. Titles, names and files are
   not included. Turn it off under **Network → Weight** or with `census_public` = 0.
-- **New versions:** once a day the node checks whether there is a newer version, first in the LBRY network, otherwise at GitHub. GitHub sees your IP address then.
-  Turn it off under **Settings → Appearance** or with `update_hint` = 0.
+- **New versions:** once a day the node checks at GitHub whether there is a newer version. GitHub sees your IP address then. It never downloads or installs anything by
+  itself. Turn it off under **Settings → Appearance** or with `update_hint` = 0.
 - **Back up these files:** `bridge_key.bin`, your wallet and its `.chankeys` file.
 
 **Anonymous mode over Tor [in test].** Turn it on under **Network → Network & sharing**, then restart. You have to start Tor yourself first. All connections then go through Tor, there is no
