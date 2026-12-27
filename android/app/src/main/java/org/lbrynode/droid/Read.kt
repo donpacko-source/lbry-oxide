@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -398,6 +399,9 @@ fun ReaderScreen(x: Item) {
     val t = remember(x.claim) { if (Reader.kind == "text" && x.claim.isNotEmpty()) Talk(x.claim, x.channelId) else null }
     LaunchedEffect(Reader.at) { s.scrollToItem(0) }
     val k = if (Reader.kind == "epub") Reader.zoom / 100f else 1f
+    // Das Vorschaubild ist meist dasselbe wie das erste Bild im Text, nur unter anderer Adresse: Es steht nur da, wenn der Text kein eigenes zeigen kann
+    val pics = remember(Reader.blocks) { Md.pics(Reader.blocks) }
+    val lost = remember(Reader.blocks) { mutableStateListOf<String>() }
     Column(Modifier.fillMaxSize().background(p.card).tap { }) {
         Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp, 6.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
             T(Reader.title, 16f, 700, max = 1, raw = true, modifier = Modifier.weight(1f))
@@ -433,7 +437,7 @@ fun ReaderScreen(x: Item) {
                         }
                         if (x.url.isNotEmpty()) T("Teilen", 14f, 400, p.mut, Modifier.tap { share(ctx, x) }.then(b))
                     }
-                    thumbUrl(x.thumb)?.let { AsyncImage(it, null, Modifier.padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) }
+                    if (lost.containsAll(pics)) thumbUrl(x.thumb)?.let { AsyncImage(it, null, Modifier.padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop) }
                 }
             }
             if (Reader.msg.isNotEmpty()) item("msg") {
@@ -442,7 +446,7 @@ fun ReaderScreen(x: Item) {
                     if (Reader.retry) T("Nochmal versuchen", 14f, 500, p.ac, Modifier.tap { Reader.load() }.padding(vertical = 12.dp))
                 }
             }
-            items(Reader.blocks) { MdBlock(it, k) }
+            items(Reader.blocks) { MdBlock(it, k, lost = { u -> lost.add(u) }) }
             // Unter dem Artikel, sobald er da ist (oder feststeht, dass er nicht lädt)
             if (t != null && (Reader.blocks.isNotEmpty() || Reader.retry)) {
                 item("talk") {

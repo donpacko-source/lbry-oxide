@@ -76,7 +76,7 @@ function liveInit(id,name,bar,acts){liveStop();
  acts.appendChild(lb);liveCheck(id,bar,name);liveT=setInterval(()=>{if(document.hidden)return;if(!chanCtx||chanCtx.id!==id||!bar.isConnected){liveStop();return}liveCheck(id,bar,name)},90000)}
 /* Jahresleiste für große Kanäle */
 let chanYear=0;const CHY={},CHYF={};
-function chYears(id){if(!CHYF[id])CHYF[id]=fetch('/api/chanyears?id='+encodeURIComponent(id)).then(r=>r.json()).then(j=>{if(j&&j.ok)CHY[id]=j;else delete CHYF[id];return j}).catch(()=>{delete CHYF[id];return null});return CHYF[id]}
+function chYears(id){if(!CHYF[id])CHYF[id]=fetch('/api/chanyears?id='+encodeURIComponent(id)+'&type=media').then(r=>r.json()).then(j=>{if(j&&j.ok)CHY[id]=j;else delete CHYF[id];return j}).catch(()=>{delete CHYF[id];return null});return CHYF[id]}
 function yearPaint(bar,id){const c=CHY[id];if(!c||!c.years||c.years.length<2||c.total<100||!chanCtx||chanCtx.id!==id||chanTab==='i'||chanTab==='p'||chanTab==='r'||chanTab==='f'||chanTab==='sw'||chanTab==='d'){bar.hidden=true;return}
  bar.hidden=false;bar.textContent='';
  const f=v=>v.toLocaleString(LANG==='en'?'en':'de');
@@ -92,7 +92,7 @@ function chanHeader(j){
  const ban=el('div','mban');h.appendChild(ban);
  const hd=el('div','mhd');hd.appendChild(avatar(chanCtx.name,'av',chanCtx.id));
  hd.appendChild(el('div','mnm',cleanName(chanCtx.name)||chanCtx.name));
- const st=el('div','mst');const tsp=el('span',null,'Kanal');tsp.dataset.chtot=chanCtx.id;tsp.dataset.srv='';if(j.total)chTotSet(tsp,chanCtx.id,j.total>=10000?'10.000+':String(j.total),false);else tsp.textContent='Kanal';st.appendChild(tsp);chTypes(chanCtx.id);
+ const st=el('div','mst');const tsp=el('span',null,'Kanal');tsp.dataset.chtot=chanCtx.id;tsp.dataset.srv='';{const n=chAll(chanCtx.id,j.total);if(n)chTotSet(tsp,chanCtx.id,n);else tsp.textContent='Kanal'}st.appendChild(tsp);chTypes(chanCtx.id);
  hd.appendChild(st);
  {const fo=el('span');fo.style.cssText='margin-left:6px';st.appendChild(fo);const fid=chanCtx.id;fetch('/api/followers?ch='+encodeURIComponent(fid)).then(r=>r.json()).then(f=>{if(f&&f.ok&&f.count>0)fo.textContent=' · '+f.count.toLocaleString(LANG==='en'?'en':'de')+' '+T0('Follower')}).catch(()=>{})}
  if(mine){const pb=el('button','alt mpen','✎ Bearbeiten');pb.type='button';pb.onclick=()=>{mySel=chanCtx.id;try{localStorage.setItem('mych',mySel)}catch(e){}myEdit=true;showTab('kanal');window.scrollTo(0,0);mychPaint()};hd.appendChild(pb)}
@@ -107,19 +107,21 @@ function chanHeader(j){
  sel2.onchange=()=>{chanOrder=sel2.value;loadChannel(chanCtx.id,0,chanCtx.name)};const ctl=el('div','acts');ctl.style.cssText='padding:2px 14px 8px';ctl.appendChild(sel2);ctl.appendChild(vsw());const lva=el('div','acts');chanLva=lva;if(!GUEST)liveInit(chanCtx.id,chanCtx.name,livebar,lva);
  h.appendChild(acts);
  const tb=el('div','fchips');tb.style.cssText='padding:4px 14px 12px';
- [['v','Videos'],['p','Artikel'],['sw','Projekte'],['r','Reposts'],['d','Diskussion'],['f','Feed'],['i','Info']].forEach(o=>{const b=el('button','fc'+(o[0]===chanTab?' on':''),o[1]);b.type='button';b.dataset.chtab=o[0];if(o[0]==='sw'&&chanTab!=='sw')b.style.display='none';b.onclick=()=>{chanTab=o[0];if(lastClaims||chanCtx)showClaims(chanLast)};tb.appendChild(b)});
+ [['v','Videos'],['p','Artikel'],['sw','Projekte'],['r','Reposts'],['d','Diskussion'],['f','Feed'],['i','Info']].forEach(o=>{const b=el('button','fc'+(o[0]===chanTab?' on':''),o[1]);b.type='button';b.dataset.chtab=o[0];if(o[0]==='sw'&&chanTab!=='sw')b.style.display='none';b.onclick=()=>chanGo(o[0]);tb.appendChild(b)});
  h.appendChild(tb);chTabPaint(chanCtx.id);if(chanTab==='v'||chanTab==='p')h.appendChild(ctl);
- {const sz=el('div','mszrow');try{chanSize(chanCtx.id,j.total|0,sz)}catch(e){}
+ {const sz=el('div','mszrow');try{chanSize(chanCtx.id,chAll(chanCtx.id,j.total),sz)}catch(e){}
   if(!GUEST&&!loOn()){const cid=chanCtx.id;const ga=el('div','sm mut');ga.style.cssText='padding:0 14px 8px';ga.hidden=true;h.appendChild(ga);window._gaEl=ga;gaPoll(cid)}
   chanSzRow=sz}
  return h}
 let chanLast=null,chanLva=null,chanSzRow=null;
+/*Reiter wechseln. Videos und Artikel sortiert der Suchserver, jede Liste wird deshalb eigens geholt. Der Kopf bleibt stehen*/
+function chanGo(k){if(!chanCtx)return;chanTab=k;if((k==='v'||k==='p')&&!(chanLast&&chanLast._id===chanCtx.id&&chanLast._tab===k)){loadChannel(chanCtx.id,0,chanCtx.name);return}showClaims(chanLast)}
 /* Zeile mit dem eigenen Stand: wie viel dieses Kanals auf dem Node liegt und ob neue Videos automatisch geladen werden */
 function chanNode(id,nd){
  const sub=(subList||[]).find(x=>x.id===id);
- const put=loc=>{nd.textContent='';const a=el('span',null,loc?chSzFmt(loc)+' '+T0('auf deinem Node'):T0('Noch nichts auf deinem Node'));nd.appendChild(a);
-  if(sub){nd.appendChild(el('span',null,'·'));nd.appendChild(el('span',null,T0('Neue automatisch laden')+': '+(sub.auto?T0('an'):T0('aus'))))}
-  else if(!GUEST&&!loOn()){nd.appendChild(el('span',null,'·'));nd.appendChild(el('span',null,T0('nicht abonniert')))}};
+ const put=loc=>{nd.textContent='';nd.append(el('span',null,loc?chSzFmt(loc)+' '+T0('auf deinem Node'):T0('Noch nichts auf deinem Node')));
+  if(sub)nd.append(' · ',el('span',null,T0('Neue automatisch laden')+': '+(sub.auto?T0('an'):T0('aus'))));
+  else if(!GUEST&&!loOn())nd.append(' · ',el('span',null,T0('nicht abonniert')))};
  put(0);if(GUEST)return;
  fetch('/api/chansize?ids='+id).then(r=>r.json()).then(j=>{const v=j&&j.ok&&j.sizes&&j.sizes[id];if(v&&v.local&&nd.isConnected)put(v.local)}).catch(()=>{})}
 /* Reiter Diskussion: Kommentare unter dem Kanal selbst, Namen führen zum Verfasser */
@@ -162,21 +164,21 @@ function chanInfoView(box,j){
   if(chanLva&&!GUEST)c.appendChild(chanLva);
   if(!GUEST&&!loOn()){const dt=el('details');dt.style.margin='6px 0';dt.appendChild(el('summary','sm mut',T0('Abo-Optionen')));dt.appendChild(subRow(id,nm));c.appendChild(dt)}
   if(!p){c.appendChild(el('div','mut',T0('Keine Kanalinfo gefunden.')));return}
-  if(p.description){const d=el('div','mdesc');d.style.cssText='display:block;-webkit-line-clamp:unset;overflow:visible;font-size:14px;margin:0';d.textContent=p.description;c.appendChild(d)}
+  if(p.description){const d=el('div','mdesc');d.style.cssText='display:block;-webkit-line-clamp:unset;overflow:visible;font-size:14px;margin:0';mdLines(p.description,d);c.appendChild(d)}
   else c.appendChild(el('div','sm mut',T0('Der Kanal hat keine Beschreibung.')));
   const rows=[];
   if(/^https?:\/\//i.test(p.website||'')){const a=el('a',null,p.website.replace(/^https?:\/\//i,'').replace(/\/$/,''));a.href=p.website;a.target='_blank';a.rel='noopener noreferrer nofollow';rows.push(['Website',a])}
   if(p.email)rows.push(['E-Mail',p.email]);
   if(p.tags&&p.tags.length){const w=el('span');p.tags.forEach(t=>{const b=el('button','fc','#'+t);b.type='button';b.style.margin='0 4px 4px 0';b.onclick=()=>doSearch(t,'stream');w.appendChild(b)});rows.push(['Tags',w])}
   if(p.url||p.short_url)rows.push(['Adresse',p.short_url||p.url]);
-  rows.push([chLabel(id),String(j.total||p.videos||0)]);
+  rows.push([chLabel(id),chNum(id,chAll(id,j.total)||p.videos||0)]);
   {const nd=el('span');chanNode(id,nd);rows.unshift(['Auf deinem Node',nd])}
   const am=chanAmt({ea:p.effective_amount,am:p.amount});if(am)rows.push(['Unterstützt mit',am[1]]);
-  if(j.items&&j.items[0]&&j.items[0].release_time&&chanOrder==='release_time'&&!(j.offset|0))rows.push(['Zuletzt aktualisiert',new Date(j.items[0].release_time*1000).toLocaleDateString()]);
+  {const nd=el('span',null,'…');rows.push(['Zuletzt aktualisiert',nd]);chFetch(id,0,1).then(k=>{const t=k&&k.ok&&k.items&&k.items[0]&&k.items[0].release_time;nd.textContent=t?new Date(t*1000).toLocaleDateString(LOC):'–'})}
   if(p.release_time)rows.push(['Erstellt',new Date(p.release_time*1000).toLocaleDateString()]);
   if(p.height)rows.push(['Block',String(p.height)]);
   rows.push(['Kanal-ID',p.claim_id||id]);
-  const g=el('div');g.style.cssText='display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin-top:14px;font-size:14px;word-break:break-all';
+  const g=el('div');g.style.cssText='display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin-top:14px;font-size:14px;overflow-wrap:anywhere';
   rows.forEach(r=>{const k=el('div','mut',T0(r[0]));const v=el('div');if(typeof r[1]==='string')v.textContent=r[1];else v.appendChild(r[1]);g.appendChild(k);g.appendChild(v)});
   c.appendChild(g)})}
 let resLen='',lastClaims=null;
@@ -187,15 +189,16 @@ function showClaims(j0){
  try{document.querySelector('section[data-tab=suchen]').classList.toggle('inch',!!chanCtx)}catch(e){}
  let j=j0;if(!chanCtx)lastClaims=j0;
  if(!chanCtx&&resLen&&j0.ok){j=Object.assign({},j0,{items:(j0.items||[]).filter(x=>x.kind==='channel'||lenMatch(resLen,x))})}
- const box=$('cres-list');box.textContent='';
- if(!j.ok){claimMsg(j.error||'Fehler');return}
+ const box=$('cres-list');
+ /*Derselbe Kanal, derselbe Reiter: den Kopf stehen lassen, sonst flackert er bei jeder Seite*/
+ let hd=chanCtx&&box.querySelector(':scope>.mc');if(hd&&(hd._id!==chanCtx.id||hd._tab!==chanTab))hd=null;box.textContent='';
+ if(chanCtx){if(j.ok)chanLast=j0;if(!hd){hd=chanHeader(j);hd._id=chanCtx.id;hd._tab=chanTab}box.appendChild(hd)}
+ if(!j.ok){claimMsg(j.error||'Fehler');if(chanCtx){const e=el('div','full mut',j.error||'Fehler'),b=el('button','alt','Nochmal versuchen');b.type='button';b.style.marginTop='10px';b.onclick=()=>loadChannel(chanCtx.id,0,chanCtx.name);e.append(document.createElement('br'),b);box.appendChild(e)}return}
  let m=(j.items.length?j.items.length+' Treffer':'nichts gefunden')+' von '+j.server;
- if(chanCtx&&j.total)m=chanCtx.name+': '+j.total+' '+T0(chLabel(chanCtx.id));
+ if(chanCtx&&j.total)m=chanMsg(j);
  if(j.rejected)m+=' · '+j.rejected+' wegen Prüffehler verworfen';
  if(j.notes&&j.notes.length)m+=' · '+j.notes.join(', ');
  claimMsg(m);
- if(chanCtx){chanLast=j0;box.appendChild(chanHeader(j));
-  }
  if(chanCtx&&chanTab==='d'){chanDiscView(box);return}
  if(chanCtx&&chanTab==='f'){const fc=el('div','card full');fc.style.cssText='padding:14px';box.appendChild(fc);if(window.fdChanFeed)window.fdChanFeed(chanCtx.id,fc);return}
  if(chanCtx&&chanTab==='r'){window.chanReposts(box,chanCtx.id,0);return}
@@ -203,31 +206,32 @@ function showClaims(j0){
  if(chanCtx&&chanTab==='i'){chanInfoView(box,j);return}
  let fbox=box;if(chanCtx&&chanTab==='v'){const fd=el('details','full');fd.appendChild(el('summary','sm mut',T0('Filter')));box.appendChild(fd);fbox=fd}
  if(chanCtx){const yb=el('div','fchips full');yb.style.cssText='padding:4px 0 6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin';yb.hidden=true;fbox.appendChild(yb);const yid=chanCtx.id;yearPaint(yb,yid);if(!CHY[yid])chYears(yid).then(()=>{if(yb.isConnected)yearPaint(yb,yid)})}
- if(j0.ok&&(chanCtx||(j0.items||[]).some(x=>x.kind!=='channel')))fbox.appendChild(lenChips());
- if(!j.items.length){const e=el('div','full mut',resLen?'Nichts in dieser Länge gefunden.':'Nichts gefunden.');box.appendChild(e)}
- const only=chanCtx?j.items.filter(x=>chanTab==='p'?isTextItem(x):!isTextItem(x)):j.items;
- if(chanCtx&&!only.length&&j.items.length)box.appendChild(el('div','full mut',chanTab==='p'?'Noch keine Artikel.':'Noch keine Videos.'));
+ if(j0.ok&&(chanCtx?chanTab==='v':(j0.items||[]).some(x=>x.kind!=='channel')))fbox.appendChild(lenChips());
+ if(j._wait){skel(box);return}
+ if(!j.items.length){const e=el('div','full mut',resLen&&chanTab!=='p'?'Nichts in dieser Länge gefunden.':!chanCtx||chanYear?'Nichts gefunden.':chanTab==='p'?'Noch keine Artikel.':'Noch keine Videos.');box.appendChild(e)}
+ const only=j.items;
  let softN=0;
  only.forEach(x=>{if(!chanCtx&&isHidden(x))return;if(!chanCtx&&!showSoft&&x.kind!=='channel'&&isSoftItem(x)){softN++;return}if(chanCtx){x._chan=chanCtx.name;x._chanId=chanCtx.id}box.appendChild(vTile(x))});
  if(softN){const n=el('div','full softnote');n.appendChild(el('span','sm','⚠ '+softN+' '+T0(softN===1?'Programm ausgeblendet. Programme können Schadcode enthalten.':'Programme ausgeblendet. Programme können Schadcode enthalten.')));const b=el('button','alt',T0('Anzeigen'));b.onclick=()=>{showSoft=true;showClaims(j0)};n.appendChild(b);box.insertBefore(n,box.firstChild)}
  else if(showSoft&&!chanCtx){const n=el('div','full sm mut');n.appendChild(document.createTextNode(T0('Programme werden angezeigt.')+' '));const b=el('button','alt',T0('Ausblenden'));b.onclick=()=>{showSoft=false;showClaims(j0)};n.appendChild(b);if(only.some(isSoftItem))box.insertBefore(n,box.firstChild)}
  pager(box,j);
 }
-/* Kanalbanner: Gesamtgröße aller Videos. Der Hub liefert je Abfrage höchstens 10.000 Treffer. Darüber hinaus wird per Zeit-Cursor
-   (before=Veröffentlichungszeit) in Abschnitten weitergezählt. Erst eine schnelle Schätzung aus einer Stichprobe (≈), dann genau. */
+/* Kanalbanner: Gesamtgröße aller Inhalte. Gezählt wird auf dem Node. Bis er fertig ist, steht eine Schätzung aus sechs Stichproben da (≈). */
 function chSzFmt(b){const f=(v,d)=>v.toFixed(d).replace('.',DEC);return b>=1099511627776?f(b/1099511627776,2)+' TB':b>=1073741824?f(b/1073741824,b>=10737418240?0:1)+' GB':b>=1048576?f(b/1048576,0)+' MB':b>=1024?Math.round(b/1024)+' KB':b+' B'}
-const chSzRun={},chSzUI={},chSzST={},SEG_N=9996,SEG_CAP=10000;const chSleep=ms=>new Promise(r=>setTimeout(r,ms));
-function chRetry(id,o,n,before,tries){return (async()=>{for(let k=0;k<(tries||4);k++){const r=await chFetch(id,o,n,before);if(r&&r.ok)return r;await chSleep(900*(k+1))}return null})()}
-function chFetch(id,o,n,before,ord){return fetch('/api/channel?id='+encodeURIComponent(id)+'&offset='+o+'&n='+n+'&order='+(ord||'release_time')+(before?'&before='+before:'')).then(r=>r.json()).catch(()=>null)}
+const chSzRun={},chSzUI={},chSzST={};const chSleep=ms=>new Promise(r=>setTimeout(r,ms));
+function chRetry(id,o,n,before,tries,typ){return (async()=>{for(let k=0;k<(tries||4);k++){const r=await chFetch(id,o,n,before,'',typ);if(r&&r.ok)return r;await chSleep(900*(k+1))}return null})()}
+/*typ: nur diese Art („media“ = alles außer Artikeln und anderen Dokumenten), leer = alles*/
+function chFetch(id,o,n,before,ord,typ){return fetch('/api/channel?id='+encodeURIComponent(id)+'&offset='+o+'&n='+n+'&order='+(ord||'release_time')+(typ?'&type='+typ:'')+(before?'&before='+before:'')).then(r=>r.json()).catch(()=>null)}
 function chanSize(id,total,ban){
  const bd=el('div','mbadge'),big=el('big'),s1=el('small'),s2=el('small','loc');bd.appendChild(big);bd.appendChild(s1);bd.appendChild(s2);ban.appendChild(bd);
- if(GUEST||!total){bd.hidden=true;return}
+ if(GUEST||(!total&&CHT[id]&&!CHT[id].total)){bd.hidden=true;return}
  chSzUI[id]={big:big,s1:s1,s2:s2};/* der laufende Zähler schreibt immer in das aktuell sichtbare Banner */
  const en=LANG==='en',nf=v=>v.toLocaleString(en?'en':'de');
  let st=chSzST[id];if(!st)st=chSzST[id]={est:0,cnt:0,srv:null};
  function ago(t){const d=Math.max(0,(st.now||Date.now()/1000)-t);return d<90?(en?'just now':'gerade eben'):d<5400?(en?Math.round(d/60)+' min ago':'vor '+Math.round(d/60)+' Min.'):d<172800?(en?Math.round(d/3600)+' h ago':'vor '+Math.round(d/3600)+' Std.'):(en?Math.round(d/86400)+' days ago':'vor '+Math.round(d/86400)+' Tagen')}
  function paint(){const u=chSzUI[id]||{big:big,s1:s1,s2:s2},sv=st.srv;
-  if(sv&&sv.upd){const ts=document.querySelector('[data-chtot="'+id+'"]');if(ts&&sv.cnt)chTotSet(ts,id,nf(sv.cnt),sv.approx);
+  /*Fertig gezählt: jetzt kennt der Node auch bei großen Kanälen die ganze Zahl*/
+  if(sv&&sv.upd){if(sv.cnt&&!st.re&&CHT[id]&&CHT[id].more!==false){st.re=1;delete CHTF[id];chTypes(id)}
    u.big.textContent=(sv.approx?'≈ ':'')+chSzFmt(sv.bytes);
    u.s1.textContent=(en?'of all content · '+nf(sv.cnt)+' '+({Videos:'videos',Artikel:'articles','Beiträge':'posts'})[chLabel(id)]:'aller Inhalte · '+nf(sv.cnt)+' '+chLabel(id))+(sv.zero?(en?' · '+nf(sv.zero)+' without size in claim (e.g. live streams)':' · '+nf(sv.zero)+' ohne Größenangabe im Claim (z. B. Livestreams)'):'')+(sv.approx?(en?' · extrapolated, the hub did not return every entry':' · hochgerechnet, der Hub liefert nicht alle Einträge'):'')+(sv.counting?(en?' · updating …':' · aktualisiere …'):(en?' · as of '+ago(sv.upd):' · Stand: '+ago(sv.upd)));
    u.s2.textContent=sv.local?chSzFmt(sv.local)+(en?' on your node':' auf deinem Node'):'';return}
@@ -242,37 +246,33 @@ function chanSize(id,total,ban){
   let sv=await pull();
   /* Kein gespeicherter Stand: schnelle Schätzung aus einer Stichprobe, solange der Node noch zählt */
   if(!(sv&&sv.upd)&&!(sv&&sv.part&&sv.part.cnt)){
-   const segs=[];let before=0,estSum=0,cnt=0;
-   for(let g=0;g<60&&alive();g++){
-    const first=await chRetry(id,0,20,before,3);if(!first||!first.ok)break;
-    const t=first.total|0;if(!t)break;const lim=Math.min(t,SEG_N);
-    const offs=[];if(lim>20){for(let k=1;k<=5;k++)offs.push(Math.min(Math.floor(lim*k/6/20)*20,Math.floor((lim-1)/20)*20))}
-    const rs=[first].concat(await Promise.all(offs.filter((o,i)=>o>0&&offs.indexOf(o)===i).map(o=>chFetch(id,o,Math.min(20,SEG_N-o),before))));
-    let sn=0,sb=0;rs.forEach(k=>{const a=sizeOf(k);if(a)a.forEach(x=>{sn++;sb+=(x.size|0)})});
-    const mean=sn?sb/sn:0;segs.push({before:before,t:lim,mean:mean});estSum+=lim*mean;cnt+=lim;
-    st.est=estSum;st.cnt=cnt;if(alive())paint();
-    if(t<SEG_CAP)break;
-    const c=await chRetry(id,SEG_N-1,1,before,3);const it=c&&c.ok&&c.items&&c.items[0];if(!it||!it.release_time)break;before=it.release_time|0}
+   const ct=await chTypes(id).then(()=>CHT[id]).catch(()=>null),ty=ct&&ct.doc?'media':'';/*Artikel wiegen fast nichts und verfälschten die Stichprobe*/
+   const first=await chRetry(id,0,20,0,3,ty),t=!first?0:capped(first.total)?((await chYears(id))||{}).total||0:first.total;
+   if(t&&alive()){const offs=new Set(t>20?[1,2,3,4,5].map(k=>Math.floor(t*k/6/20)*20).filter(o=>o>0):[]),rs=[first].concat(await Promise.all([...offs].map(o=>chFetch(id,o,20,0,'',ty))));
+    let sn=0,sb=0;rs.forEach(k=>{const a=sizeOf(k);if(a)a.forEach(x=>{sn++;sb+=+x.size||0})});st.est=sn?t*sb/sn:0;st.cnt=ty?t+ct.doc:t;if(alive())paint()}
   }
   /* Der Node zählt und speichert. Hier nur den Stand abfragen, solange gezählt wird. */
   for(let k=0;k<2000&&alive();k++){sv=await pull();if(sv&&sv.upd&&!sv.counting)break;await chSleep(sv&&sv.counting?4000:8000)}
  }finally{chSzRun[id]=0}})()}
-async function loadChannel(id,offset,name,seg){
+async function loadChannel(id,offset,name){
  try{document.querySelector('section[data-tab=suchen]').classList.add('inch')}catch(e){}
  const same=chanCtx&&chanCtx.id===id;if(!same){chanTab='v';chanYear=0}
- const bf=(seg!=null&&same&&chanCtx.befores)?chanCtx.befores:[0],si=seg!=null?seg:0;
- chanCtx={id:id,name:name,befores:bf,si:si};{const h=$('chead');if(h&&!/^Kanal/.test(h.textContent))h.textContent='Kanal'}
- claimMsg('lade Kanal …');$('cres-list').textContent='';skel($('cres-list'));
- const yi=chanYear&&chanTab!=='p'&&CHY[id]?CHY[id].years.find(y=>y[0]===chanYear):null;
- /* Jahresauswahl: Zeit-Cursor auf Jahresende (neueste zuerst) bzw. Jahresanfang (älteste zuerst), Rest außerhalb des Jahres wird abgeschnitten */
- const ycur=yi?(chanOrder==='release_time_asc'?Math.round(Date.UTC(chanYear,0,1)/1000)-1:Math.round(Date.UTC(chanYear+1,0,1)/1000)):0;
- try{const get=async o=>{const k=await (await fetch('/api/channel?id='+encodeURIComponent(id)+'&offset='+o+'&order='+chanOrder+(chanTab==='p'?'&type=document':'')+(yi?'&before='+ycur:((chanOrder==='release_time'||chanOrder==='release_time_asc')&&bf[si]?'&before='+bf[si]:'')))).json();
-   if(yi&&k.ok){k.ytotal=yi[1];k.total=CHY[id].total;k.items=(k.items||[]).slice(0,Math.max(0,yi[1]-o))}return k};
+ /*Jahresauswahl: Die Liste beginnt am Ende des Jahres (älteste zuerst: am Anfang), was nicht hineingehört, fällt weg*/
+ const yi=chanYear&&chanTab!=='p'&&CHY[id]?CHY[id].years.find(y=>y[0]===chanYear):null,ya=Date.UTC(chanYear,0,1)/1000,yb=Date.UTC(chanYear+1,0,1)/1000;
+ const cut=yi?chanOrder==='release_time_asc'?ya:yb:0;
+ chanCtx={id:id,name:name};{const h=$('chead');if(h&&!/^Kanal/.test(h.textContent))h.textContent='Kanal'}
+ const tab=chanTab,typ=chType();
+ if(same&&chanLast&&chanLast._id===id){showClaims({ok:true,items:[],total:0,offset:0,_wait:1});claimMsg('lade Kanal …')}else{claimMsg('lade Kanal …');$('cres-list').textContent='';skel($('cres-list'))}
+ try{const get=async o=>{const k=await chFetch(id,o,PAGE,cut,chanOrder,typ);if(!k)throw 0;
+   if(yi&&k.ok){k.ytotal=yi[1];k.items=(k.items||[]).filter(x=>x.release_time>=ya&&x.release_time<yb)}return k};
   const j=await get(offset);
-  if(resLen&&j.ok){let all=(j.items||[]).slice(),o=offset+PAGE,n=0;
-   while((j.ytotal||j.total)&&o<(j.ytotal||j.total)&&o+PAGE<=SEG_CAP&&n<9&&chanCtx&&chanCtx.id===id){claimMsg('lade Kanal … '+Math.min(o,j.total)+' von '+j.total);let k;try{k=await get(o)}catch(e){break}if(!k.ok)break;all=all.concat(k.items||[]);o+=PAGE;n++}
+  if(resLen&&typ==='media'&&j.ok){let all=(j.items||[]).slice(),o=offset+PAGE,n=0;
+   while(o<Math.min(j.ytotal||Infinity,capped(j.total)?Infinity:j.total)&&n<9&&chanCtx&&chanCtx.id===id){claimMsg('lade Kanal … '+Math.min(o,j.total)+' von '+j.total);let k;try{k=await get(o)}catch(e){break}if(!k.ok)break;all=all.concat(k.items||[]);o+=PAGE;n++}
    j.items=all.filter(x=>lenMatch(resLen,x));j.noPager=true}
-  showClaims(j)}catch(e){claimMsg('nicht erreichbar')}
+  if(!chanCtx||chanCtx.id!==id||chanTab!==tab&&(chanTab==='v'||chanTab==='p'))return;
+  /*Nur Artikel im Kanal: gleich die zeigen*/
+  if(!same&&tab==='v'&&j.ok&&!j.total){const c=await chTypes(id).then(()=>CHT[id]);if(chanCtx&&chanCtx.id===id&&chanTab==='v'&&c&&c.doc){chanTab='p';return loadChannel(id,0,name)}}
+  j._id=id;j._tab=tab;showClaims(j)}catch(e){if(chanCtx&&chanCtx.id===id)showClaims({ok:false,error:'nicht erreichbar'})}
 }
 let lastQ='',lastMode='stream';
 async function claimGo(path,v){

@@ -193,9 +193,9 @@ private fun ColumnScope.View(c: Acc.Ch) {
                 val part = s?.optJSONObject("part")
                 val done = (s?.optLong("upd") ?: 0) > 0
                 val by = if (done) s!!.optLong("bytes") else part?.optLong("bytes") ?: 0
-                val pre = if (done) (if (s!!.optBoolean("approx")) "≈ " else "") else "≥ "
+                val pre = if (done) (if (s!!.optInt("approx") == 1) "≈ " else "") else "≥ "
                 if (by > 0) Hint(
-                    pre + big(by) + " " + tr("aller Inhalte") + (s!!.optInt("cnt").let { if (it > 0) " · " + nf(it) + " " + tr("Videos") else "" }) + (s.optLong("local").let { if (it > 0) " · " + big(it) + " " + tr("auf deinem Node") else "" }) +
+                    pre + big(by) + " " + tr("aller Inhalte") + (s!!.optInt("cnt").let { if (it > 0) " · " + nf(it) + " " + tr(kindOf(Mine.types)) else "" }) + (s.optLong("local").let { if (it > 0) " · " + big(it) + " " + tr("auf deinem Node") else "" }) +
                         if (s.optBoolean("counting")) " · " + tr("aktualisiere …") else "",
                     Modifier.padding(top = 10.dp), raw = true,
                 )
@@ -203,7 +203,7 @@ private fun ColumnScope.View(c: Acc.Ch) {
                 val sup = Mine.info?.let { maxOf(it.optLong("effective_amount"), it.optLong("amount")) } ?: 0
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (bid > 0) Hint(tr("Einsatz") + " " + Fmt.lbc(bid), raw = true)
-                    if (Mine.total > 0) Hint(nf(Mine.total) + " " + tr("Einträge"), raw = true)
+                    if (Mine.total > 0) Hint(many(Mine.types, maxOf(Mine.total, Mine.types?.optInt("total") ?: 0)) + " " + tr("Einträge"), raw = true)
                     if (sup > 0) Hint(tr("Unterstützt mit") + " " + Fmt.lbc(sup), raw = true)
                 }
                 Mine.info?.let { i ->

@@ -338,6 +338,20 @@ fn slices_for(count: usize) -> u32 {
     (count / PER_SLICE + 1).min(256) as u32
 }
 
+/// Hat die Bestandsprüfung diese Datei gelesen, seit sie unverändert hier liegt (`since`, Unix-Sekunden)? Dann rechnet die Auslieferung
+/// nicht noch einmal nach. Geprüft wird in der Reihenfolge der Hashes, deshalb reicht der Stand des Durchgangs, eine Liste braucht es nicht.
+pub fn covered(hash: &str, since: u64) -> bool {
+    days() > 0 && h48(hash).is_some_and(|h| with(|s| covers(s, &h, since)))
+}
+
+fn covers(s: &State, h: &H48, since: u64) -> bool {
+    let slice = slice_of(h[0], s.slices);
+    let passed = slice < s.slice || slice == s.slice && h48(&s.last).is_some_and(|l| *h <= l);
+    // Was beim Lesen noch frisch war, hat die Prüfung übersprungen
+    let old = since + FRESH.as_secs();
+    !s.halted && (s.started > old && passed || s.prev_done > 0 && s.prev_started > old)
+}
+
 /// Hashes einer Scheibe, sortiert, nur die nach `last`.
 fn list_slice(dir: &str, slices: u32, slice: u32, last: Option<&H48>) -> Option<Vec<H48>> {
     let mut v: Vec<H48> = crate::shelf::entries_in(std::path::Path::new(dir))
@@ -716,6 +730,28 @@ mod tests {
         m.insert("aa".repeat(48), Bad { found: 1, ..Bad::default() });
         assert_eq!(parse_bad(&bad_text(&m)), m);
         assert!(parse_bad("x\t1\t0\t\t0\t0\t0\t0\t").is_empty());
+    }
+
+    #[test]
+    fn was_der_durchgang_gelesen_hat_gilt_als_geprueft() {
+        let h = |a: u8, b: u8| -> H48 { std::array::from_fn(|i| if i == 0 { a } else { b }) };
+        // Zweiter Durchgang seit 20.000, vier Scheiben, in der zweiten (0x40 bis 0x7f) bis 0x50 0x07…
+        let s = State { started: 20_000, slices: 4, slice: 1, last: hex48(&h(0x50, 7)), prev_started: 10_000, prev_done: 15_000, ..State::default() };
+        for (a, b, since, want, why) in [
+            (0x10, 0, 18_000, true, "vorige Scheibe"),
+            (0x50, 7, 18_000, true, "zuletzt gelesen"),
+            (0x50, 8, 18_000, false, "noch nicht dran, nach dem ersten Durchgang gekommen"),
+            (0x50, 8, 9_000, true, "noch nicht dran, aber im ersten Durchgang gelesen"),
+            (0x10, 0, 20_000, false, "erst nach Beginn des Durchgangs gekommen"),
+            (0x10, 0, 19_500, false, "beim Lesen vielleicht noch frisch und deshalb übersprungen"),
+        ] {
+            assert_eq!(covers(&s, &h(a, b), since), want, "{why}");
+        }
+        assert!(!covers(&State { halted: true, ..s.clone() }, &h(0x10, 0), 900), "angehalten, vielleicht stirbt das Laufwerk");
+        assert!(!covers(&State::default(), &h(0, 0), 0), "nie gelaufen");
+        // Durchgang fertig, der nächste hat noch nicht begonnen
+        assert!(covers(&State { prev_started: 10_000, prev_done: 15_000, ..State::default() }, &h(0xff, 0), 9_000));
+        assert!(!covers(&State { started: 20_000, slices: 1, ..State::default() }, &h(0, 0), 10), "gerade erst begonnen, nichts gelesen");
     }
 
     #[test]

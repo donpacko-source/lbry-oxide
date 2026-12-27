@@ -1,6 +1,6 @@
 /* ---- Langfristig sichern: Schild am Player, Reiter „Gesichert“ in der Bibliothek, ganze Kanäle. Der Node dazu: pins.rs ---- */
 const PNS='<svg class="pns" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6z"/><path class="hk" d="M8.8 12.2l2.3 2.3 4.2-4.6"/></svg>';
-let pnT=0,pnLT=0,pnN=30,pnMeta=0,pnCT=0,pnChans=new Set();
+let pnT=0,pnLT=0,pnN=30,pnMeta=0,pnCT=0,pnChans=new Set(),pnInfo={};
 const pnOk=h=>/^[0-9a-f]{96}$/.test(h||'');
 /*heute, 14:20*/
 function pnWhen(t){const d=new Date(t*1000),n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(d)-day(n))/864e5),w={'-1':'gestern',0:'heute',1:'morgen'}[k];
@@ -69,7 +69,7 @@ function pnChanRow(c,now){const d=el('div','pnrow'),tx=el('div','pntx'),nm=c.nam
 
 /* Ganze Kanäle */
 /*Welche es sind, höchstens alle `max` ms neu gefragt. true: Es hat sich etwas geändert*/
-async function pnChanLoad(max){if(max&&Date.now()-pnCT<max)return false;pnCT=Date.now();try{const j=await (await fetch('/api/pins?n=0')).json(),o=[...pnChans].join();if(j.ok)pnChans=new Set(j.channels.map(c=>c.id));return[...pnChans].join()!==o}catch(e){return false}}
+async function pnChanLoad(max){if(max&&Date.now()-pnCT<max)return false;pnCT=Date.now();try{const j=await (await fetch('/api/pins?n=0')).json(),o=[...pnChans].join();if(j.ok){pnChans=new Set(j.channels.map(c=>c.id));pnInfo=Object.fromEntries(j.channels.map(c=>[c.id,c]))}return[...pnChans].join()!==o}catch(e){return false}}
 async function pnChanDel(id){if(!confirm(T0('Den Kanal nicht mehr sichern?')+'\n'+T0('Die Videos bleiben liegen, gelten dann aber wieder als normale Videos. Einzeln Gesichertes bleibt gesichert.'))||!await pnCall('channel/del?id='+id))return false;pnChans.delete(id);libSig=libExSig='';loadStreams();pnList();return true}
 function pnSheet(){lsClose();const m=el('div','lmenu');m.id='lmenu';const bg=el('div','lmbg');bg.onclick=lsClose;const box=el('div','lmbox');m.append(bg,box);document.body.appendChild(m);return box}
 function pnItem(svg,t,fn){const b=el('button','lmi');b.type='button';b.innerHTML=svg;b.appendChild(el('span',null,t));b.onclick=fn;return b}

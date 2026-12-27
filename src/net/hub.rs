@@ -20,6 +20,8 @@ const DEFAULT_HUBS: &str = "a-hub1.odysee.com:50001,hub.lbry.grin.io:50001";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(6);
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_LINE: usize = 8 * 1024 * 1024;
+/// So viele Treffer bestellen wir höchstens auf einmal. Der Hub kennt dafür nur `limit`: Alles andere (`page_size` heißt es in der alten
+/// API) überliest er und schickt dann 10.
 pub const MAX_SEARCH: usize = 20;
 
 // ------------------------------------------------------------------ minimales JSON
@@ -682,7 +684,7 @@ impl Conn {
         if age >= STUCK {
             return Err(format!("steht seit {} Stunden still", age / 3600));
         }
-        let o = self.outputs("blockchain.claimtrie.search", "{\"claim_type\":\"stream\",\"has_source\":true,\"order_by\":[\"effective_amount\"],\"page_size\":2}")?;
+        let o = self.outputs("blockchain.claimtrie.search", "{\"claim_type\":\"stream\",\"has_source\":true,\"order_by\":[\"effective_amount\"],\"limit\":2}")?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(2).cloned().collect();
         if build(self, &txos).0.is_empty() {
             return Err("Suche ohne prüfbaren Treffer".into());
@@ -770,7 +772,7 @@ fn channel_key(c: &mut Conn, channel_id: &str) -> Option<[u8; 33]> {
             }
         }
     }
-    let params = format!("{{\"claim_id\":{},\"page_size\":1}}", jstr(channel_id));
+    let params = format!("{{\"claim_id\":{},\"limit\":1}}", jstr(channel_id));
     let key = (|| {
         let o = c.outputs("blockchain.claimtrie.search", &params).ok()?;
         let t = o.txos.first()?;
@@ -815,6 +817,11 @@ static SIG_DONE: std::sync::Mutex<Option<std::collections::HashMap<String, bool>
 pub fn sig_forms() -> [u64; 6] {
     use std::sync::atomic::Ordering::Relaxed;
     [SIG_FORMS[0].load(Relaxed), SIG_FORMS[1].load(Relaxed), SIG_FORMS[2].load(Relaxed), SIG_FORMS[3].load(Relaxed), SIG_FORMS[4].load(Relaxed), SIG_FORMS[5].load(Relaxed)]
+}
+
+/// Hat der Kanal diesen Eintrag nachweislich unterschrieben? Gilt nur, was der Node beim Lesen selbst nachgerechnet hat.
+pub fn signed(r: &Resolved) -> bool {
+    SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&format!("{}:{}", r.claim_id, r.txid))) == Some(&true)
 }
 
 /// Ergebnis: Some(true) gültig, Some(false) ungültig, None nicht prüfbar (unsigniert oder Schlüssel fehlt).
@@ -938,7 +945,7 @@ pub fn tip_target(name: &str, claim_id: &str) -> Result<TipTarget, String> {
     let name = name.trim();
     // Mit Name: direkt auflösen. Ohne Name (z. B. aus der Bibliothek): über die Claim-ID suchen.
     let items = if name.is_empty() {
-        let params = format!("{{\"claim_id\":{},\"page_size\":1}}", jstr(&id));
+        let params = format!("{{\"claim_id\":{},\"limit\":1}}", jstr(&id));
         with_hub(|c, _| {
             let o = c.outputs("blockchain.claimtrie.search", &params)?;
             let txos: Vec<claim::Txo> = o.txos.iter().take(1).cloned().collect();
@@ -961,7 +968,7 @@ pub fn channel_reposts(channel_id: &str, offset: u64) -> Result<Answer, String> 
         return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
     }
     let (ids, total) = with_hub(|c, _| {
-        let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"repost\",\"order_by\":[\"creation_height\"],\"offset\":{},\"page_size\":20}}", jstr(&id), offset.min(100_000));
+        let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"repost\",\"order_by\":[\"creation_height\"],\"offset\":{},\"limit\":20}}", jstr(&id), offset.min(100_000));
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(20).cloned().collect();
         let mut ids: Vec<String> = Vec::new();
@@ -996,7 +1003,7 @@ pub fn by_ids(ids: &[String]) -> Result<Answer, String> {
         return Err("Keine gültigen Claim-IDs".into());
     }
     let list: Vec<String> = clean.iter().map(|s| jstr(s)).collect();
-    let params = format!("{{\"claim_ids\":[{}],\"page_size\":{}}}", list.join(","), clean.len());
+    let params = format!("{{\"claim_ids\":[{}],\"limit\":{}}}", list.join(","), clean.len());
     with_hub(|c, addr| {
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
         let (items, rejected) = build(c, &o.txos);
@@ -1098,7 +1105,7 @@ pub fn search(text: &str, n: usize, kind: &str, order: &str) -> Result<Answer, S
             "effective_amount" | "support_amount" | "release_time" => format!(",\"order_by\":[\"{order}\"]"),
             _ => String::new(),
         };
-        let params = format!("{{\"text\":{},\"page_size\":{}{}{}}}", jstr(text), n, ct, ob);
+        let params = format!("{{\"text\":{},\"limit\":{}{}{}}}", jstr(text), n, ct, ob);
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
         let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
         let (items, rejected) = build(c, &txos);
@@ -1121,7 +1128,7 @@ pub fn top_by_amount(from: u64, to: u64, offset: u64, n: usize) -> Result<Answer
     let offset = offset.min(10_000);
     with_hub(|c, addr| {
         let params = format!(
-            "{{\"claim_type\":\"stream\",\"has_source\":true,\"has_channel_signature\":true,\"valid_channel_signature\":true,\"order_by\":[\"effective_amount\"],\"release_time\":[\">={}\",\"<{}\"],\"offset\":{},\"page_size\":{}}}",
+            "{{\"claim_type\":\"stream\",\"has_source\":true,\"has_channel_signature\":true,\"valid_channel_signature\":true,\"order_by\":[\"effective_amount\"],\"release_time\":[\">={}\",\"<{}\"],\"offset\":{},\"limit\":{}}}",
             from, to, offset, n
         );
         let o = c.outputs("blockchain.claimtrie.search", &params)?;
@@ -1150,24 +1157,47 @@ pub fn channel_by(channel_id: &str, offset: u64, n: usize, order: &str) -> Resul
 }
 
 /// Wie `channel_by`, mit Zeit-Cursor: `before` > 0 liefert nur Videos, die vor diesem Zeitpunkt
-/// (Unix-Sekunden, nur bei Sortierung nach Datum) veröffentlicht wurden. Damit lassen sich Kanäle
-/// jenseits der 10.000-Treffer-Grenze des Hubs vollständig durchblättern.
+/// (Unix-Sekunden, nur bei Sortierung nach Datum) veröffentlicht wurden, höchstens sechs Minuten mehr. Damit lassen sich
+/// Kanäle jenseits der Grenze des Hubs (`capped`) vollständig durchblättern: mit dem Zeitpunkt des letzten Eintrags + 1.
 pub fn channel_page(channel_id: &str, offset: u64, n: usize, order: &str, before: u64) -> Result<Answer, String> {
     channel_page_t(channel_id, offset, n, order, before, "")
 }
 
-/// Wie `channel_page`, mit Dateityp-Filter im Hub ("document", "video", "audio", "image"; leer = alle).
-pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, before: u64, stype: &str) -> Result<Answer, String> {
-    let ty = match stype {
+/// Arten, die der Hub kennt: video, audio, image, document, binary (alles Unbekannte, auch Programme) und model. Einen anderen Namen
+/// wie „software“ macht er zu `null`, und die Suche kann daran scheitern.
+fn type_filter(stype: &str) -> String {
+    match stype {
         "document" | "video" | "audio" | "image" => format!(",\"stream_types\":[\"{stype}\"]"),
-        "files" => ",\"stream_types\":[\"binary\",\"software\",\"document\"]".to_string(),
+        "files" => ",\"stream_types\":[\"binary\",\"document\"]".to_string(),
+        "media" => ",\"stream_types\":[\"video\",\"audio\",\"image\",\"binary\",\"model\"]".to_string(),
         _ => String::new(),
-    };
+    }
+}
+
+/// Hat der Kanal Artikel oder andere Dokumente? Zehn Minuten gemerkt.
+static DOCS: std::sync::Mutex<Vec<(String, std::time::Instant, bool)>> = std::sync::Mutex::new(Vec::new());
+
+fn has_docs(c: &mut Conn, id: &str) -> Result<bool, String> {
+    if let Some(d) = DOCS.lock().ok().and_then(|g| g.iter().find(|(k, t, _)| k == id && t.elapsed() < Duration::from_secs(600)).map(|x| x.2)) {
+        return Ok(d);
+    }
+    let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{},\"limit\":1}}", jstr(id), type_filter("document"));
+    let d = c.outputs("blockchain.claimtrie.search", &params)?.total > 0;
+    if let Ok(mut g) = DOCS.lock() {
+        g.retain(|(k, t, _)| k != id && t.elapsed() < Duration::from_secs(600));
+        g.push((id.to_string(), std::time::Instant::now(), d));
+    }
+    Ok(d)
+}
+
+/// Wie `channel_page`, mit Dateityp-Filter im Hub: "document", "video", "audio", "image", "files" oder "media" (alles außer Dokumenten), leer = alle.
+/// Hat ein Kanal keine Dokumente, bleibt "media" ohne Filter: Livestreams ohne Datei haben für den Hub keine Art und fielen sonst heraus.
+pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, before: u64, stype: &str) -> Result<Answer, String> {
     let id = channel_id.trim().to_ascii_lowercase();
     if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
     }
-    // "release_time_asc" = älteste zuerst (Hub: Aufsteigend mit Präfix ^); der Zeit-Cursor `before` zeigt dann nach vorn (">")
+    // "release_time_asc" = älteste zuerst (Hub: Aufsteigend mit Präfix ^); der Zeit-Cursor `before` heißt dann „ab“ (">=")
     let asc = order == "release_time_asc";
     let order = match order {
         "creation_height" => "creation_height",
@@ -1178,8 +1208,9 @@ pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, befo
     let n = n.clamp(1, MAX_SEARCH);
     let offset = offset.min(100_000);
     with_hub(|c, addr| {
+        let ty = if stype == "media" && !has_docs(c, &id)? { String::new() } else { type_filter(stype) };
         let cut = if before > 0 && order == "release_time" {
-            format!(",\"release_time\":\"{}{}\"", if asc { ">" } else { "<" }, before)
+            format!(",\"release_time\":\"{}{}\"", if asc { ">=" } else { "<" }, hub_time(before, asc))
         } else if order == "release_time" {
             // Neueste zuerst: Claims mit weit in der Zukunft liegendem Datum kommen nicht nach oben
             format!(",\"release_time\":\"<{}\"", crate::stats::now() + FUTURE_SLACK)
@@ -1187,7 +1218,7 @@ pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, befo
             String::new()
         };
         let params = format!(
-            "{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{},\"order_by\":[\"{}{}\"],\"offset\":{},\"page_size\":{}{}}}",
+            "{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{},\"order_by\":[\"{}{}\"],\"offset\":{},\"limit\":{}{}}}",
             jstr(&id),
             ty,
             if asc { "^" } else { "" },
@@ -1210,43 +1241,169 @@ pub fn channel_page_t(channel_id: &str, offset: u64, n: usize, order: &str, befo
     })
 }
 
-/// Anzahl der Beiträge je Dateityp in einem Kanal (für den Kanalkopf): gesamt, Video, Dokument (Texte), Audio, Bild.
+/// Ein Abschnitt einer langen Liste, siehe `channel_list`. Er beginnt mit dem Eintrag Nummer `at`. Gefragt wird mit `before`, und die ersten
+/// `skip` Treffer davon gehören noch zum Abschnitt davor (mehrere Einträge können dieselbe Zeit haben, und der Suchserver rundet Zeiten).
+#[derive(Clone, Copy)]
+struct Part {
+    at: u64,
+    before: u64,
+    skip: u64,
+}
+
+/// Abschnitte der zuletzt durchgeblätterten Listen, zehn Minuten gemerkt.
+static PARTS: std::sync::Mutex<Vec<(String, std::time::Instant, Vec<Part>)>> = std::sync::Mutex::new(Vec::new());
+/// Länge eines Abschnitts. Sie wird kurz, sobald ein Suchserver nur die ersten 1.000 Einträge hergibt.
+static PART_LEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(9_600);
+const PART_SHORT: u64 = 960;
+
+/// Eine Seite eines Kanals, wie weit hinten auch immer. Ein Suchserver liefert nur den Anfang einer Liste (siehe `capped`). Wer weiter
+/// blättert, bekommt sie deshalb in Abschnitten: Der nächste beginnt mit dem Zeitpunkt des letzten Eintrags. Das geht nur nach Datum, in
+/// anderer Reihenfolge endet die Liste dort. `total` stimmt, solange es keine der Grenzen ist.
+pub fn channel_list(id: &str, offset: u64, n: usize, order: &str, before: u64, stype: &str) -> Result<Answer, String> {
+    use std::sync::atomic::Ordering::Relaxed;
+    let ask = |off: u64, n: usize, before: u64| channel_page_t(id, off, n, order, before, stype);
+    let (asc, n) = (order == "release_time_asc", n.clamp(1, MAX_SEARCH));
+    if matches!(order, "creation_height" | "effective_amount" | "support_amount") {
+        let at = offset.min(WINDOW - n as u64);
+        let mut a = ask(at, n, before)?;
+        a.items.drain(..a.items.len().min((offset - at) as usize));
+        return Ok(Answer { offset, ..a });
+    }
+    let key = format!("{id} {asc} {before} {stype}");
+    let known = PARTS.lock().ok().and_then(|g| g.iter().find(|(k, t, _)| *k == key && t.elapsed() < Duration::from_secs(600)).map(|x| x.2.clone()));
+    let mut parts = known.clone().unwrap_or_else(|| vec![Part { at: 0, before, skip: 0 }]);
+    let whole = |p: &Part, total: u64| if capped(total) { total } else { p.at + total.saturating_sub(p.skip) };
+    let answer = loop {
+        let p = *parts.iter().rev().find(|p| p.at <= offset).unwrap_or(&parts[0]);
+        let (off, len) = (offset.saturating_sub(p.at), PART_LEN.load(Relaxed));
+        if off < len {
+            let a = ask(p.skip + off, n, p.before)?;
+            let got = a.items.len() + a.rejected;
+            if got < n && len > PART_SHORT && (capped(a.total) || p.skip + off + (got as u64) < a.total) {
+                PART_LEN.store(PART_SHORT, Relaxed); // Die Liste endet, obwohl noch etwas kommen müsste
+                continue;
+            }
+            break Answer { offset, total: whole(&p, a.total), ..a };
+        }
+        // Der nächste Abschnitt beginnt nach dem letzten Eintrag dieses Abschnitts, der eine Zeit nennt
+        let from = p.skip + len - MAX_SEARCH as u64;
+        let a = ask(from, MAX_SEARCH, p.before)?;
+        let last = a.items.iter().rposition(|r| r.info.release_time > 0);
+        let next = last.map(|i| (i, a.items[i].info.release_time + !asc as u64));
+        let Some((i, time)) = next.filter(|(_, t)| p.before == 0 || if asc { *t > p.before } else { *t < p.before }) else {
+            if a.items.is_empty() && len > PART_SHORT {
+                PART_LEN.store(PART_SHORT, Relaxed);
+                continue;
+            }
+            break Answer { offset, total: whole(&p, a.total), items: Vec::new(), rejected: 0, ..a };
+        };
+        let mut skip = 0;
+        for k in 0..5 {
+            let b = ask(k * MAX_SEARCH as u64, MAX_SEARCH, time)?;
+            if let Some(j) = b.items.iter().position(|r| r.claim_id == a.items[i].claim_id) {
+                skip = k * MAX_SEARCH as u64 + j as u64 + 1;
+                break;
+            }
+        }
+        parts.push(Part { at: p.at + from - p.skip + i as u64 + 1, before: time, skip });
+    };
+    if parts.len() > known.map_or(1, |v| v.len()) {
+        if let Ok(mut g) = PARTS.lock() {
+            g.retain(|(k, t, _)| *k != key && t.elapsed() < Duration::from_secs(600));
+            if g.len() > 50 {
+                g.clear();
+            }
+            g.push((key, std::time::Instant::now(), parts));
+        }
+    }
+    Ok(answer)
+}
+
+/// Mehr meldet ein Suchserver nicht: ältere höchstens 10.000 Treffer, neuere höchstens 1.000. Steht eine dieser Zahlen da, können es
+/// mehr sein, und weiter hinten liefert er auch keine Einträge mehr.
+pub fn capped(total: u64) -> bool {
+    total >= 10_000 || total == 1_000
+}
+
+/// So weit reicht eine Liste höchstens. Danach geht es mit einem früheren Zeitpunkt (`before`) weiter.
+pub const WINDOW: u64 = 10_000;
+
+/// Ist an dieser Stelle nur die Liste zu Ende, der Kanal aber nicht? `empty`: Hier kam nichts mehr. Manche Suchserver zählen weiter, als sie
+/// liefern (die Fassung in Go: 1.000 Einträge).
+pub fn cut_off(total: u64, off: u64, empty: bool) -> bool {
+    capped(total) && off >= total.min(WINDOW) || empty && off > 0 && off < total
+}
+
+/// Suchserver runden jede Zeitangabe auf die nächsten vollen sechs Minuten auf. Eine Grenze auf volle sechs Minuten (etwa Neujahr) sitzt
+/// genau, wenn sie die sechs Minuten davor bekommen. Andere Grenzen dürfen ein paar Einträge zu viel bringen, aber keinen zu wenig.
+fn hub_time(t: u64, from: bool) -> u64 {
+    if from || t % 360 == 0 {
+        t.saturating_sub(360)
+    } else {
+        t
+    }
+}
+
+/// Einträge je Art, wie sie im Kanalkopf stehen: gesamt, Video, Dokument, Audio, Bild, und wie viele die Liste ohne Dokumente hat (siehe
+/// `channel_page_t`). `hub`: gesamt, die vier Arten, Übriges und Livestreams ohne Datei, wie der Suchserver sie zählt. `own`: Einträge laut
+/// eigener Zählung (`chansize.rs`), die keine Grenze kennt. Reicht die Zählung des Suchservers nur bei einer Art nicht, ist sie der Rest.
+/// Das zweite Ergebnis: Eine Zahl ist noch die Grenze, es sind so viele oder mehr.
+fn type_counts(hub: [u64; 7], own: Option<u64>) -> ([u64; 6], bool) {
+    let [all, mut part @ ..] = hub;
+    let total = own.filter(|_| capped(all)).map_or(all, |n| n.max(all));
+    let open: Vec<usize> = (0..part.len()).filter(|&i| capped(part[i])).collect();
+    let known = own.is_some() || !capped(all);
+    if let (true, [i]) = (known, &open[..]) {
+        let rest: u64 = part.iter().enumerate().filter(|(k, _)| k != i).map(|(_, n)| n).sum();
+        part[*i] = part[*i].max(total.saturating_sub(rest));
+    }
+    let list = if part[1] > 0 { total.saturating_sub(part[1] + part[5]) } else { total };
+    ([total, part[0], part[1], part[2], part[3], list], !known || open.len() > 1)
+}
+
+/// Anzahl der Beiträge je Dateityp in einem Kanal (für den Kanalkopf), siehe `type_counts`.
 /// Das Ergebnis wird 10 Minuten zwischengespeichert, damit das Öffnen eines Kanals den Hub nicht jedes Mal fünfmal fragt.
-static CHTYPES: std::sync::Mutex<Vec<(String, std::time::Instant, String)>> = std::sync::Mutex::new(Vec::new());
+static CHTYPES: std::sync::Mutex<Vec<(String, std::time::Instant, [u64; 7])>> = std::sync::Mutex::new(Vec::new());
 
 pub fn channel_types(channel_id: &str) -> Result<String, String> {
     let id = channel_id.trim().to_ascii_lowercase();
     if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
     }
-    if let Ok(g) = CHTYPES.lock() {
-        if let Some((_, t, j)) = g.iter().find(|(k, _, _)| *k == id) {
-            if t.elapsed() < Duration::from_secs(600) {
-                return Ok(j.clone());
+    let known = CHTYPES.lock().ok().and_then(|g| g.iter().find(|(k, t, _)| *k == id && t.elapsed() < Duration::from_secs(600)).map(|x| x.2));
+    let hub = match known {
+        Some(n) => n,
+        None => {
+            let n = with_hub(|c, _| {
+                let mut count = |more: &str| -> Result<u64, String> {
+                    let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{more},\"limit\":1}}", jstr(&id));
+                    Ok(c.outputs("blockchain.claimtrie.search", &params)?.total)
+                };
+                let mut n = [0; 7];
+                for (i, t) in ["", "video", "document", "audio", "image"].iter().enumerate() {
+                    n[i] = count(&type_filter(t))?;
+                }
+                if capped(n[0]) {
+                    // Sonst zählten auch die als Videos
+                    n[5] = count(",\"stream_types\":[\"binary\",\"model\"]")?;
+                    n[6] = count(",\"has_source\":false")?;
+                }
+                Ok(n)
+            })?;
+            if let Ok(mut g) = CHTYPES.lock() {
+                g.retain(|(k, t, _)| *k != id && t.elapsed() < Duration::from_secs(3600));
+                if g.len() > 200 {
+                    g.clear();
+                }
+                g.push((id.clone(), std::time::Instant::now(), n));
             }
+            n
         }
-    }
-    let json = with_hub(|c, _| {
-        let count = |c: &mut Conn, types: &str| -> Result<u64, String> {
-            let ty = if types.is_empty() { String::new() } else { format!(",\"stream_types\":[{types}]") };
-            let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{ty},\"page_size\":1}}", jstr(&id));
-            Ok(c.outputs("blockchain.claimtrie.search", &params)?.total)
-        };
-        let total = count(c, "")?;
-        let video = count(c, "\"video\"")?;
-        let doc = count(c, "\"document\"")?;
-        let audio = count(c, "\"audio\"")?;
-        let image = count(c, "\"image\"")?;
-        Ok(format!("{{\"ok\":true,\"total\":{total},\"video\":{video},\"doc\":{doc},\"audio\":{audio},\"image\":{image}}}"))
-    })?;
-    if let Ok(mut g) = CHTYPES.lock() {
-        g.retain(|(k, t, _)| *k != id && t.elapsed() < Duration::from_secs(3600));
-        if g.len() > 200 {
-            g.clear();
-        }
-        g.push((id, std::time::Instant::now(), json.clone()));
-    }
-    Ok(json)
+    };
+    let own = if capped(hub[0]) { crate::chansize::count(&id) } else { None };
+    let ([total, video, doc, audio, image, list], more) = type_counts(hub, own.map(|x| x.0));
+    let approx = own.is_some_and(|x| x.1);
+    Ok(format!("{{\"ok\":true,\"total\":{total},\"video\":{video},\"doc\":{doc},\"audio\":{audio},\"image\":{image},\"list\":{list},\"more\":{more},\"approx\":{approx}}}"))
 }
 
 /// Unix-Zeit (UTC) für den 1. Januar 0:00 eines Jahres (ab 1970).
@@ -1269,50 +1426,59 @@ pub fn year_of(ts: i64) -> i64 {
 }
 
 /// Beiträge je Jahr (UTC) in einem Kanal, neueste Jahre zuerst: `{"ok":true,"total":N,"years":[[2026,12],[2025,40],…]}`.
-/// Ein Jahr wird als Differenz zweier Zählungen „Veröffentlicht ab …" bestimmt, so reicht ein einzelner Vergleich je Abfrage.
 /// Zwischengespeichert für 10 Minuten.
 static CHYEARS: std::sync::Mutex<Vec<(String, std::time::Instant, String)>> = std::sync::Mutex::new(Vec::new());
 
-pub fn channel_years(channel_id: &str) -> Result<String, String> {
+pub fn channel_years(channel_id: &str, stype: &str) -> Result<String, String> {
     let id = channel_id.trim().to_ascii_lowercase();
     if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Kanal-ID muss 40 Hex-Zeichen haben".to_string());
     }
+    let key = format!("{id}{stype}");
     if let Ok(g) = CHYEARS.lock() {
-        if let Some((_, t, j)) = g.iter().find(|(k, _, _)| *k == id) {
+        if let Some((_, t, j)) = g.iter().find(|(k, _, _)| *k == key) {
             if t.elapsed() < Duration::from_secs(600) {
                 return Ok(j.clone());
             }
         }
     }
-    // Der Hub meldet höchstens 10.000 Treffer je Anfrage. Darum zählt jedes Jahr für sich (von Anfang des Jahres bis Anfang des
-    // nächsten); die Summe über alle Jahre ergibt die wahre Gesamtzahl. Ab 2016, weil es davor keine LBRY-Inhalte gibt.
+    // Jedes Jahr zählt für sich, von heute zurück, bis alle Einträge beisammen sind. Übernommene YouTube-Videos tragen ihr altes Datum,
+    // deshalb kann es bis 2005 gehen. Zählt der Suchserver ein Jahr nicht zu Ende (siehe `capped`), dann Zwölftel für Zwölftel.
     let json = with_hub(|c, _| {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         let y1 = year_of(now);
-        let mut parts = Vec::new();
-        let mut total: u64 = 0;
-        for y in (2016..=y1).rev() {
-            let params = format!(
-                "{{\"channel_ids\":[{}],\"claim_type\":\"stream\",\"release_time\":[\">={}\",\"<{}\"],\"page_size\":1}}",
-                jstr(&id),
-                jan1(y),
-                jan1(y + 1)
-            );
-            let n = c.outputs("blockchain.claimtrie.search", &params)?.total;
+        let ty = if stype == "media" && !has_docs(c, &id)? { String::new() } else { type_filter(stype) };
+        let mut count = |time: String| -> Result<u64, String> {
+            let params = format!("{{\"channel_ids\":[{}],\"claim_type\":\"stream\"{ty},\"release_time\":{time},\"limit\":1}}", jstr(&id));
+            Ok(c.outputs("blockchain.claimtrie.search", &params)?.total)
+        };
+        let at = |t: i64| hub_time(t as u64, false);
+        let all = count(format!("\"<{}\"", at(jan1(y1 + 1))))?;
+        let (mut parts, mut total) = (Vec::new(), 0u64);
+        for y in (2005..=y1).rev() {
+            if !capped(all) && total >= all || y == 2015 && count(format!("\"<{}\"", at(jan1(2016))))? == 0 {
+                break;
+            }
+            let (from, len) = (jan1(y), jan1(y + 1) - jan1(y));
+            let mut within = |a: i64, b: i64| count(format!("[\">={}\",\"<{}\"]", at(a), at(b)));
+            let mut n = within(from, from + len)?;
+            if capped(n) {
+                n = n.max((0..12).map(|k| within(from + len / 12 * k, from + len / 12 * (k + 1))).sum::<Result<u64, String>>()?);
+            }
             if n > 0 {
-                total += n as u64;
+                total += n;
                 parts.push(format!("[{y},{n}]"));
             }
         }
+        let total = if capped(all) { total } else { all };
         Ok(format!("{{\"ok\":true,\"total\":{total},\"years\":[{}]}}", parts.join(",")))
     })?;
     if let Ok(mut g) = CHYEARS.lock() {
-        g.retain(|(k, t, _)| *k != id && t.elapsed() < Duration::from_secs(3600));
+        g.retain(|(k, t, _)| *k != key && t.elapsed() < Duration::from_secs(3600));
         if g.len() > 200 {
             g.clear();
         }
-        g.push((id, std::time::Instant::now(), json.clone()));
+        g.push((key, std::time::Instant::now(), json.clone()));
     }
     Ok(json)
 }
@@ -1343,10 +1509,10 @@ pub fn discover_params(order: &str, lang: &str, tags: &[String], days: u64, offs
 /// Unsere Veröffentlichen-Funktion setzt für fast alles `binary`; Software und 3D werden deshalb über Tags gefunden.
 pub fn kind_filter(kind: &str) -> (&'static str, &'static [&'static str]) {
     match kind {
-        "software" => ("\"software\",\"binary\"", &["software", "programm", "app", "apk", "installer", "tool", "foss", "opensource", "windows", "linux", "android"]),
+        "software" => ("\"binary\"", &["software", "programm", "app", "apk", "installer", "tool", "foss", "opensource", "windows", "linux", "android"]),
         "3d" => ("\"model\",\"binary\"", &["3d-print", "3d-druck", "3dprint", "3dprinting", "3d", "stl", "3mf", "3d-model"]),
-        "ai" => ("\"binary\",\"document\",\"software\"", &["ai", "ki", "llm", "gguf", "safetensors", "lora", "checkpoint", "stable-diffusion", "onnx", "dataset", "machine-learning", "ollama", "llama", "whisper", "comfyui"]),
-        "other" => ("\"binary\",\"document\",\"software\"", &[]),
+        "ai" => ("\"binary\",\"document\"", &["ai", "ki", "llm", "gguf", "safetensors", "lora", "checkpoint", "stable-diffusion", "onnx", "dataset", "machine-learning", "ollama", "llama", "whisper", "comfyui"]),
+        "other" => ("\"binary\",\"document\"", &[]),
         "article" | "book" => ("\"document\"", &[]),
         "reflector" => ("\"document\",\"binary\"", &["lbrynode-reflector"]),
         "photo" => ("\"image\"", &[]),
@@ -1388,7 +1554,7 @@ pub fn discover_params_k(kind: &str, order: &str, lang: &str, tags: &[String], d
     if !tags.is_empty() {
         p.push_str(&format!(",\"any_tags\":[{}]", tags.iter().map(|t| jstr(t)).collect::<Vec<_>>().join(",")));
     }
-    p.push_str(&format!(",\"offset\":{},\"page_size\":{}}}", offset.min(100_000), n.clamp(1, MAX_SEARCH)));
+    p.push_str(&format!(",\"offset\":{},\"limit\":{}}}", offset.min(100_000), n.clamp(1, MAX_SEARCH)));
     p
 }
 

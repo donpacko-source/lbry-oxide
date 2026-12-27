@@ -2,6 +2,14 @@
 
 ## Next version
 
+- New versions: the bell, the Node page and a notification on the phone tell you when there is one. The node checks once a day, first in the LBRY network, otherwise at GitHub. It never installs anything by itself, and you can switch it off in the settings
+- Channels: every page used to lack two of its twelve entries, and on the phone the list ended after 10,000. Now nothing is missing, back to the oldest entry
+- Channels show their real numbers, also above 10,000. The tabs Videos and Articles each show only what belongs there, and the years go back to 2005
+- Software projects in channels are found again, playlists and the library load more than ten entries at once
+- Articles no longer show the first picture twice. Links in channel descriptions can be clicked
+- The menu of a channel says what the two choices do: load all videos once, or preserve the whole channel for good
+- Windows app: links to websites open in your browser. Until now a click did nothing
+- Faster first delivery: pieces the node has just downloaded or already checked go out without being checked again
 - Node page: the figures for the last 24 hours now hold across a restart. Until now they started at 0 with every restart
 - The list of remote ends says why someone took nothing: only asked, not here, or aborted because another source was faster. Other LBRY Oxide nodes are marked as such, and your own node no longer shows up in it
 

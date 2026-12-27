@@ -8,6 +8,8 @@ mod kdf;
 mod blob;
 #[path = "net/caps.rs"]
 mod caps;
+#[path = "net/newver.rs"]
+mod newver;
 #[path = "net/selfcheck.rs"]
 mod selfcheck;
 #[allow(dead_code)]

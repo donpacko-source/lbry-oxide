@@ -37,12 +37,12 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Benachrichtigungen hinter der Glocke: Kommentare, Antworten, Erwähnungen, Live, Videos, Reaktionen und Handel. */
+/** Benachrichtigungen hinter der Glocke: Kommentare, Antworten, Erwähnungen, Live, Videos, Reaktionen, Handel und neue Versionen. */
 object Bell {
     /** k: Art, leer bei Kommentaren unter eigenen Videos. v: worum es geht. reply: Antwort auf einen Kommentar */
     class N(val id: String, val t: Long, val cid: String, val name: String, val text: String, val about: String, val k: String, val reply: Boolean = false)
 
-    val KINDS = listOf("comment" to "Kommentar", "reply" to "Antwort im Feed", "mention" to "Erwähnung", "live" to "ist live", "video" to "Neues Video", "like" to "Like / Weitergabe", "swap" to "Handel")
+    val KINDS = listOf("comment" to "Kommentar", "reply" to "Antwort im Feed", "mention" to "Erwähnung", "live" to "ist live", "video" to "Neues Video", "like" to "Like / Weitergabe", "swap" to "Handel", "update" to "Neue Version")
     private val LIKE = setOf("like", "repost", "quote")
 
     var items by mutableStateOf<List<N>>(emptyList())
@@ -188,6 +188,7 @@ object Bell {
         if (now - talked > 28 * 60_000) {
             talked = now
             part { comments() }
+            part { Fresh.look() }
         }
     }
 
@@ -212,6 +213,8 @@ object Bell {
                     part { feed() }
                     part { subs() }
                     if (n % 10 == 0) part { comments() }
+                    // Kurz nach dem Start hat der Node vielleicht gerade erst nachgesehen
+                    if (n % 60 == 0 || n == 7) part { Fresh.look() }
                     n++
                 } else away()
                 delay(60_000)

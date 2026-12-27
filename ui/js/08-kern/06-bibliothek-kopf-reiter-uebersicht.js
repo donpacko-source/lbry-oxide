@@ -156,35 +156,37 @@ function vTile(x){
   if(!GUEST&&x.claim_id&&x.name)acts.appendChild(pickBtn({kind:'stream',id:x.claim_id,name:x.name,author:cn,title:x.title||x.name}));
   if(acts.children.length)tx.appendChild(acts)}
  meta.appendChild(tx);if(!GUEST&&x.claim_id&&x.name){const mb=el('button','vmore');mb.type='button';mb.title='Mehr';mb.setAttribute('aria-label','Mehr');mb.innerHTML=LSI.more;mb.onclick=e=>{e.stopPropagation();lsMenu(x)};meta.appendChild(mb)}d.appendChild(meta);if(LD.has(x.sd_hash))ldTile(d,LD.get(x.sd_hash));return d}
+/*Weiter zählt kein Suchserver: ältere bis 10.000, neuere bis 1.000. Steht eine dieser Zahlen da, können es mehr sein*/
+const capped=t=>t>=10000||t===1000;
+/*Blättern. So weit hinten eine Seite auch liegt, der Node findet sie. Nur nach Datum: in anderer Reihenfolge endet die Liste beim Suchserver*/
 function pager(box,j){
- if(j.ytotal)j=Object.assign({},j,{total:j.ytotal});
- if(!chanCtx||j.noPager||!(j.total>PAGE||(chanCtx.si|0)>0))return;
- const si=chanCtx.si|0,more=(chanOrder==='release_time'||chanOrder==='release_time_asc')&&j.total>=SEG_CAP,lim=Math.min(j.total,SEG_N),per=Math.floor((SEG_N-1)/PAGE)+1;
- const pages=Math.ceil(lim/PAGE),cur=Math.floor(j.offset/PAGE)+1,lastOff=(pages-1)*PAGE;
- const r=el('div','acts full');r.style.cssText='margin:10px 0;align-items:center';
- const prev=el('button','alt','← Neuere');prev.disabled=j.offset<=0&&si<=0;
- prev.onclick=()=>{if(j.offset>0)loadChannel(chanCtx.id,Math.max(0,j.offset-PAGE),chanCtx.name,si);else loadChannel(chanCtx.id,(per-1)*PAGE,chanCtx.name,si-1)};
- const next=el('button','alt','Ältere →');next.disabled=j.offset+PAGE>=lim&&!more;
- next.onclick=async()=>{if(j.offset+PAGE<lim){loadChannel(chanCtx.id,j.offset+PAGE,chanCtx.name,si);return}
-  next.disabled=true;const c=await chFetch(chanCtx.id,SEG_N-1,1,chanCtx.befores[si]||0,chanOrder);const it=c&&c.ok&&c.items&&c.items[0];
-  if(!it||!it.release_time){next.disabled=false;claimMsg('nicht erreichbar');return}
-  chanCtx.befores[si+1]=it.release_time|0;chanCtx.befores.length=si+2;loadChannel(chanCtx.id,0,chanCtx.name,si+1)};
- r.appendChild(prev);r.appendChild(el('span','mut sm','Seite '+(si*per+cur)+(more?'':' von '+(si*per+pages))));r.appendChild(next);
+ if(!chanCtx||j.noPager)return;
+ const all=j.ytotal||(/^release_time/.test(chanOrder)&&capped(j.total)?chTabNum(chanCtx.id):j.total),last=Math.ceil(all/PAGE),cur=Math.floor(j.offset/PAGE)+1;
+ if(last===1&&cur===1)return;
+ const r=el('div','acts full');r.style.cssText='margin:10px 0;align-items:center;flex-wrap:wrap';
+ const to=p=>loadChannel(chanCtx.id,(p-1)*PAGE,chanCtx.name),pn=el('span','mut sm');
+ const prev=el('button','alt','← Neuere');prev.disabled=cur<=1;prev.onclick=()=>to(cur-1);
+ const next=el('button','alt','Ältere →');next.disabled=!!last&&cur>=last;next.onclick=()=>to(cur+1);
+ pn.dataset.pn=cur;chPageNum(pn,last);r.append(prev,pn,next);
  const jw=el('span');jw.style.cssText='display:inline-flex;gap:6px;align-items:center;flex-basis:100%;margin-top:6px';const inp=el('input');inp.type='number';inp.min=1;inp.inputMode='numeric';inp.placeholder=T0('Seite');inp.style.cssText='width:84px;padding:9px;border:1px solid var(--bd);border-radius:10px';
- const go=el('button','alt','Gehe zu Seite');go.type='button';go.onclick=()=>chJump(parseInt(inp.value)||0,per,more?0:si*per+pages);inp.onkeydown=e=>{if(e.key==='Enter')go.click()};jw.appendChild(inp);jw.appendChild(go);r.style.flexWrap='wrap';r.appendChild(jw);box.appendChild(r);
-}
-/* Direkt zu einer Seitenzahl springen. Pro Abschnitt (≈10.000 Einträge) wird die Zeitmarke des letzten Eintrags geholt, bis der Zielabschnitt erreicht ist. */
-async function chJump(p,per,tp){if(!chanCtx||p<1)return;if(tp&&p>tp){claimMsg('Es gibt nur '+tp+' Seiten.');return}
- const id=chanCtx.id,nm=chanCtx.name,tseg=Math.floor((p-1)/per),pg=(p-1)%per;claimMsg('springe zu Seite '+p+' …');
- while(chanCtx&&chanCtx.id===id&&chanCtx.befores.length<=tseg){const k=chanCtx.befores.length-1;const c=await chFetch(id,SEG_N-1,1,chanCtx.befores[k]||0,chanOrder);const it=c&&c.ok&&c.items&&c.items[0];
-  if(!it||!it.release_time){claimMsg('Diese Seite gibt es nicht, so weit reicht der Kanal nicht.');return}chanCtx.befores.push(it.release_time|0)}
- if(chanCtx&&chanCtx.id===id)loadChannel(id,pg*PAGE,nm,tseg)}
+ const go=el('button','alt','Gehe zu Seite');go.type='button';go.onclick=()=>{const p=parseInt(inp.value)||0,l=+pn.dataset.last;if(p>0)to(l?Math.min(p,l):p)};inp.onkeydown=e=>{if(e.key==='Enter')go.click()};jw.append(inp,go);r.appendChild(jw);box.appendChild(r)}
+/*last: letzte Seite, 0 = noch nicht gezählt*/
+function chPageNum(e,last){e.dataset.last=last;e.textContent='Seite '+(+e.dataset.pn).toLocaleString(LOC)+(last?' von '+last.toLocaleString(LOC):'')}
 /* Anzahl je Typ im Kanal: Kopfzeile sagt Videos, Beiträge (gemischt) oder Artikel */
 const CHT=(()=>{try{return JSON.parse(localStorage.getItem('chtyp')||'{}')}catch(e){return{}}})(),CHTF={};
-function chLabel(id){const c=CHT[id];if(!c||!c.total)return'Videos';if(c.video>=c.total*.98)return'Videos';if(c.doc>=c.total*.98)return'Artikel';return'Beiträge'}
-function chTotText(id,n,approx){const c=CHT[id],lab=chLabel(id);let s=(approx?'≈ ':'')+n+' '+T0(lab);
- if(lab==='Beiträge'){const p=[],f=v=>v.toLocaleString(LANG==='en'?'en':'de');if(c.doc)p.push(f(c.doc)+' '+T0('Artikel'));if(c.video)p.push(f(c.video)+' Videos');if(c.audio)p.push(f(c.audio)+' Audio');if(c.image)p.push(f(c.image)+' '+T0('Bilder'));const o=c.total-c.doc-c.video-c.audio-c.image;if(o>0)p.push(f(o)+' '+T0('Sonstige'));if(p.length)s+=' · '+p.join(' · ')}return s}
-function chTotSet(e,id,n,ap){e.dataset.n=n;e.dataset.ap=ap?'1':'';e.textContent=chTotText(id,n,ap)+(e.dataset.srv||'')}
-function chTabPaint(id){const c=CHT[id];document.querySelectorAll('[data-chtab]').forEach(b=>{const k=b.dataset.chtab;if(k==='i'||k==='f'||k==='r')return;if(k==='sw'){/*nur fragen, wenn der Kanal mehr als Videos hat*/if(c&&c.total>c.video&&b.style.display==='none')relChan(id).then(a=>{if(b.isConnected&&chanCtx&&chanCtx.id===id&&a.some(relShow))b.style.display=''}).catch(()=>{});return}const n=c?(k==='p'?c.doc:c.video):0;if(k==='d')return;b.textContent=T0(k==='p'?'Artikel':'Videos')+(c&&c.total&&c.doc&&c.video?' '+n.toLocaleString(LANG==='en'?'en':'de'):'');if(k==='p')b.style.display=(c&&c.total&&!c.doc&&chanTab!=='p')?'none':''})}
+/*Einträge im ganzen Kanal. `n` aus einer Liste zählt nur deren Art*/
+function chAll(id,n){const c=CHT[id];return Math.max(c&&c.total||0,n|0)}
+const chType=()=>chanTab==='p'?'document':'media';
+/*Zahl eines Kanals zum Hinschreiben. Ab 10.000 weiß sie erst die eigene Zählung des Nodes, bis dahin steht ein „+“ dahinter*/
+const chNum=(id,n)=>{const c=CHT[id],open=!c||c.more!==false;return(c&&c.approx&&n>=10000?'≈ ':'')+(+n).toLocaleString(LANG==='en'?'en':'de')+(open&&capped(n)?'+':'')};
+/*Einträge, die der gewählte Reiter zeigt. 0: noch nicht gezählt*/
+function chTabNum(id){const c=CHT[id];return !c||c.more!==false?0:chanTab==='p'?c.doc:c.list||0}
+/*Zeile über der Liste: wie viele davon, und wovon*/
+function chanMsg(j){const id=chanCtx.id,c=CHT[id];return chanCtx.name+': '+chNum(id,capped(j.total)&&chTabNum(id)||j.total)+' '+T0(chanTab==='p'?'Artikel':c&&c.doc?'Videos':chLabel(id))}
+function chLabel(id){const c=CHT[id];if(!c||!c.total)return'Videos';const o=c.doc+c.audio+c.image;return!o&&c.video>=c.total?'Videos':c.doc>=c.total?'Artikel':'Beiträge'}
+function chTotText(id,n){const c=CHT[id],lab=chLabel(id);let s=chNum(id,n)+' '+T0(lab);
+ if(lab==='Beiträge'){const p=[],f=v=>chNum(id,v).replace('≈ ','');if(c.doc)p.push(f(c.doc)+' '+T0('Artikel'));if(c.video)p.push(f(c.video)+' Videos');if(c.audio)p.push(f(c.audio)+' Audio');if(c.image)p.push(f(c.image)+' '+T0('Bilder'));const o=c.total-c.doc-c.video-c.audio-c.image;if(o>0)p.push(f(o)+' '+T0('Sonstige'));if(p.length)s+=' · '+p.join(' · ')}return s}
+function chTotSet(e,id,n){e.textContent=chTotText(id,n)+(e.dataset.srv||'')}
+function chTabPaint(id){const c=CHT[id];document.querySelectorAll('[data-chtab]').forEach(b=>{const k=b.dataset.chtab;if(k==='i'||k==='f'||k==='r')return;if(k==='sw'){/*nur fragen, wenn der Kanal mehr als Videos hat*/if(c&&c.total>c.video&&b.style.display==='none')relChan(id).then(a=>{if(b.isConnected&&chanCtx&&chanCtx.id===id&&a.some(relShow))b.style.display=''}).catch(()=>{});return}const n=c?(k==='p'?c.doc:c.video):0;if(k==='d')return;b.textContent=T0(k==='p'?'Artikel':'Videos')+(c&&c.total&&c.doc&&c.video?' '+chNum(id,n):'');if(k==='p')b.style.display=(c&&c.total&&!c.doc&&chanTab!=='p')?'none':''})}
 function chTypes(id){if(!CHTF[id])CHTF[id]=fetch('/api/chantypes?id='+encodeURIComponent(id)).then(r=>r.json()).then(j=>{if(j&&j.ok){CHT[id]=j;try{localStorage.setItem('chtyp',JSON.stringify(CHT))}catch(e){}}return j}).catch(()=>{delete CHTF[id];return null});
- return CHTF[id].then(j=>{if(j&&j.ok){document.querySelectorAll('[data-chtot="'+id+'"]').forEach(e=>{if(e.dataset.n)chTotSet(e,id,e.dataset.n,e.dataset.ap==='1')});chTabPaint(id);if(chanCtx&&chanCtx.id===id&&chanLast&&chanLast.total&&/ \d+ (Videos|Artikel|Beiträge)$/.test($('cmsg').textContent))claimMsg(chanCtx.name+': '+chanLast.total+' '+T0(chLabel(id)))}})}
+ return CHTF[id].then(j=>{if(j&&j.ok){document.querySelectorAll('[data-chtot="'+id+'"]').forEach(e=>{if(j.total)chTotSet(e,id,j.total)});chTabPaint(id);{const e=document.querySelector('#cres-list [data-pn]'),n=chTabNum(id);if(e&&!+e.dataset.last&&n&&chanCtx&&chanCtx.id===id)chPageNum(e,Math.ceil(n/PAGE))}if(chanCtx&&chanCtx.id===id&&chanLast&&chanLast._id===id&&chanLast._tab===chanTab&&chanLast.total&&$('cmsg').textContent.startsWith(chanCtx.name+': '))claimMsg(chanMsg(chanLast))}})}

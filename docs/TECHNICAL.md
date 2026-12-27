@@ -313,7 +313,8 @@ These came from bugs in the LBRY SDK's issue tracker and are covered by tests or
 authoritative; every 6 hours the node rebuilds the index from it.
 
 **Serving.** On Linux, checked blobs go from disk to the network with `sendfile`, without a detour through memory (`src/net/deliver.rs`). The node checks the content
-the first time and then once a week. If it is damaged, the connection is cut before the last piece and the blob counts as missing. For sending it uses BBR for TCP and
+the first time and then once a week. It skips that if it has just downloaded the blob itself or if the integrity check has already read it. If the content is
+damaged, the connection is cut before the last piece and the blob counts as missing. For sending it uses BBR for TCP and
 BBR3 for iroh on Linux. `LBRY_TCP_CC=cubic` and `LBRY_QUIC_CC=cubic` switch back to the older method.
 
 **Limits when serving:** 30 seconds without progress end a connection. The daily limit `peer_daily_gb` applies per remote address. The number of connections follows
@@ -376,6 +377,10 @@ Search, channels and balance come from a hub. Two are preset. The node looks out
 
 The node does not trust the hub blindly: it verifies block headers and transactions itself (SPV). Only the Android app leaves this out, because it would have to
 download about 480 MB of headers at the first start. There, every payment is marked as reported by the wallet server only.
+**Large channels:** per question a hub counts and returns only the beginning of a list, older ones up to 10,000 entries, newer ones up to 1,000. After that the
+node goes on asking with the time of the last entry (`channel_list` in `src/net/hub.rs`) and can show every page. The full number comes from its own count
+(`chansize.tsv`). Until that is finished, a “+” stands behind it.
+
 The node also checks the signature of channel entries, but rejects invalid ones only with `LBRY_SIG_ENFORCE=1`. There is no search index of its own yet.
 
 ## 7. Feed and live streams
@@ -604,6 +609,7 @@ resets to the default. Everything is validated on save; wallet secrets are not s
 | `iroh_dht` | 1 | 1 = announce the iroh address (public IP and iroh UDP port) in the LBRY DHT and look up other nodes there; 0 = off. One entry per node (not per blob), refreshed every 6 hours; lookups are cached for 5 to 10 minutes. Always off in anonymous mode. Entries are unsigned; iroh checks the ID on connect. Finding an address does not get through NAT by itself: both sides behind NAT still need a relay |
 | `census_public` | 1 | 1 = take part in the census of nodes (announce and give key figures), 0 = off |
 | `views_public` | 0 | 1 = show your view counts publicly |
+| `update_hint` | 1 | Check once a day whether there is a newer version, 0 = off. See [HANDBOOK.md](HANDBOOK.md#12-privacy-and-security) |
 | `anon_mode` | 0 | Anonymous mode (Tor), takes effect after a restart (also `LBRY_ANON=1`). See [HANDBOOK.md](HANDBOOK.md#12-privacy-and-security) |
 | `anon_socks` | 127.0.0.1:9050 | SOCKS5 address of Tor (also `LBRY_ANON_SOCKS`) |
 
@@ -708,6 +714,8 @@ In the node's working folder you will find, among others:
 | `dht_seeds.txt` | Start addresses for the DHT (`IP:port`, one per line) |
 | `dht_nodes.txt` | List of all reachable DHT nodes for the direct search (the node creates it itself) |
 | `hubs_found.tsv` | Wallet servers found by the node (it creates the file) |
+| `chansize.tsv` | Entries and size of the channels as counted by the node |
+| `newver.tsv` | Newest known version and when the node last looked |
 | `pins.tsv`, `pin_channels.tsv` | What is preserved long-term: videos and whole channels |
 | `bridge_key.bin` | **Secret key of the bridge/seeder.** Back it up, do not share. Lost = new ID |
 | `bridge_id.txt` | The matching public ID (to hand out) |
@@ -741,15 +749,17 @@ In a test environment with 2 cores and simulated lines. The counterpart was the 
 |---|---|---|
 | Answer after an idle pause | 0.90 ms | 0.62 ms |
 | Answer on a new connection | 0.14 ms | 0.09 ms |
-| 2 MB, first time a blob is served (we check the content here) | 1.8 ms | 4.4 ms |
-| 2 MB, afterwards | 1.5 ms | 1.6 ms |
+| 2 MB, first time a blob is served, not checked yet (27 December) | 0.55 ms | 3.7 ms |
+| 2 MB, first time, already read by the integrity check, also after a restart (27 December) | – | 0.5 ms |
+| 2 MB, afterwards (27 December) | 0.52 ms | 0.45 ms |
 | 16 downloaders at once | 8.0 to 8.5 ms | 1.3 to 1.7 ms |
 | 48 downloaders at once | 29 to 30 ms | 5.3 to 6.2 ms |
 | CPU time per GB served, from the second time on | 115 to 129 ms | 109 to 117 ms |
 | Memory with 300 slow downloaders | 75 MB (its blob server only) | 23 to 26 MB (node without content) |
 
-The first time, the check adds about 1.7 s of CPU time per GB. Visitors do not notice it, it runs while the piece is being sent:
-on a line with 300 Mbit/s and 30 ms a piece arrives after 88.6 instead of 88.4 ms (26 December).
+The check at the first delivery costs about 1.7 s of CPU time per GB. It is skipped for everything the node has just downloaded or the integrity check has already
+read. A pass takes 90 days by itself, with “Check now” (Node → Storage) it runs quickly. Visitors notice neither: on a line with 300 Mbit/s and 30 ms an
+unchecked piece arrives after 88.6 instead of 88.4 ms (26 December).
 
 | Line | with CUBIC (Linux default) | with BBR (LBRY Oxide) |
 |---|---|---|

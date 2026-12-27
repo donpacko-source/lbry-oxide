@@ -101,6 +101,7 @@ js js/schichten/43-prem-v1.js n
 js js/player/44-pbtn-v1.js n
 js js/sprache/45-i18n-start.js n
 js js/schichten/46-bell-v1.js n
+js js/schichten/46b-neue-version.js n
 js js/feed/47-channel-new-v1.js n
 js js/feed/48-feed-diag.js n
 js js/feed/49-feed-v1.js 0

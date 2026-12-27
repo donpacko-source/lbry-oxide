@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 const FILE: &str = "stream_meta.tsv";
-const MAX: usize = 5000;
+const MAX: usize = 50_000;
 /// Höchstens so viele Einträge in einer Anfrage (die Oberfläche begrenzt Anfragen auf 16 KB).
 pub const MAX_BATCH: usize = 16;
 
@@ -175,6 +175,11 @@ fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
 /// Veröffentlichungszeit (Unix-Sekunden) eines Streams laut gemerkten Angaben, 0 wenn unbekannt.
 pub fn get(sd: &str) -> Option<Meta> {
     with(|s| s.map.get(sd).map(|(m, _)| m.clone()))
+}
+
+/// Welche Streams zu diesen Kanälen gehören: SD-Hash und Kanal.
+pub fn of_channels(ids: &std::collections::HashSet<&str>) -> HashMap<String, String> {
+    with(|s| s.map.iter().filter(|(_, (m, _))| ids.contains(m.cid.as_str())).map(|(sd, (m, _))| (sd.clone(), m.cid.clone())).collect())
 }
 
 pub fn release_time(sd: &str) -> u64 {

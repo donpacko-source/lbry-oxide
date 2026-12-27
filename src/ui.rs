@@ -1477,7 +1477,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let before = query_param(p, "before").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
             let n = query_param(p, "n").and_then(|v| v.parse::<usize>().ok()).unwrap_or(12).clamp(1, 20);
             let stype = query_param(p, "type").unwrap_or_default();
-            let body = match crate::hub::channel_page_t(&id, offset, n, &order, before, &stype) {
+            let body = match crate::hub::channel_list(&id, offset, n, &order, before, &stype) {
                 Ok(a) => crate::hub::answer_json(&a, &crate::streams::whole),
                 Err(e) => crate::hub::error_json(&e),
             };
@@ -1517,7 +1517,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             respond(&mut s, "200 OK", "application/json", &body)
         }
         ("GET", p) if p.starts_with("/api/chanyears?") => {
-            let body = match crate::hub::channel_years(&query_param(p, "id").unwrap_or_default()) {
+            let body = match crate::hub::channel_years(&query_param(p, "id").unwrap_or_default(), &query_param(p, "type").unwrap_or_default()) {
                 Ok(j) => j,
                 Err(e) => crate::hub::error_json(&e),
             };
@@ -1603,6 +1603,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool) {
             let t = crate::bridge_iroh::status_json();
             respond(&mut s, "200 OK", "application/json", &t)
         }
+        ("GET", "/api/update") => respond(&mut s, "200 OK", "application/json", &crate::newver::json()),
         ("GET", "/api/settings") => respond(&mut s, "200 OK", "application/json", &crate::settings::json()),
         ("GET", "/api/hubs") => {
             crate::hubfind::tick(false);

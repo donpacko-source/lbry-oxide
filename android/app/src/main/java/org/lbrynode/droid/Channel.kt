@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,11 @@ object Chan {
     var auto by mutableStateOf(false)
     var size by mutableStateOf<JSONObject?>(null)
     var talk by mutableStateOf<Talk?>(null)
+
+    /** Wie viele Beiträge, Artikel und Videos es im ganzen Kanal sind, und von wann der neueste ist. `total` zählt nur die gezeigte Art. */
+    var types by mutableStateOf<JSONObject?>(null)
+    var newest by mutableLongStateOf(0)
+    private var chosen = false
     var menu by mutableStateOf(false)
     private var off = 0
     private var job: Job? = null
@@ -107,6 +113,9 @@ object Chan {
         subbed = false
         size = null
         talk = null
+        types = null
+        newest = 0
+        chosen = false
         menu = false
         load()
         Store.scope.launch { head(i) }
@@ -143,7 +152,14 @@ object Chan {
         subs(get("/api/subs"))
         fans = get("/api/followers?ch=$i")?.optInt("count") ?: 0
         size = get("/api/chansize?ids=$i&want=1")?.optJSONObject("sizes")?.optJSONObject(i)
-        get("/api/chanyears?id=$i")?.optJSONArray("years")?.let { a ->
+        types = get("/api/chantypes?id=$i")
+        // Nur Artikel im Kanal: gleich die zeigen
+        if (id == i && tab == "v" && !chosen && types?.let { it.optInt("doc") > 0 && it.optInt("doc") == it.optInt("total") } == true) {
+            tab = "p"
+            load()
+        }
+        newest = get("/api/channel?id=$i&offset=0&n=1&order=release_time")?.optJSONArray("items")?.optJSONObject(0)?.optLong("release_time") ?: 0
+        get("/api/chanyears?id=$i&type=media")?.optJSONArray("years")?.let { a ->
             years.clear()
             for (k in 0 until a.length()) a.optJSONArray(k)?.let { years.add(it.optInt(0) to it.optInt(1)) }
         }
@@ -170,6 +186,7 @@ object Chan {
     }
 
     fun show(t: String) {
+        chosen = true
         if (t == tab) return
         tab = t
         when (t) {
@@ -208,7 +225,7 @@ object Chan {
         val c = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
         c.clear()
         c.set(if (order == "release_time_asc") y else y + 1, 0, 1)
-        return c.timeInMillis / 1000 - if (order == "release_time_asc") 1 else 0
+        return c.timeInMillis / 1000
     }
 
     private suspend fun next() {
@@ -218,7 +235,7 @@ object Chan {
             var tries = 0
             do {
                 val j = if (tab == "r") Api.get("/api/channel/reposts?id=$i&offset=$off")
-                else Api.get("/api/channel?id=$i&offset=$off&order=$order" + (if (tab == "p") "&type=document" else "") + if (year > 0) "&before=${edge(year)}" else "")
+                else Api.get("/api/channel?id=$i&offset=$off&order=$order" + "&type=" + (if (tab == "p") "document" else "media") + if (year > 0) "&before=${edge(year)}" else "")
                 if (id != i) return
                 if (!j.optBoolean("ok")) {
                     msg = j.optString("error", "Fehler")
@@ -231,7 +248,8 @@ object Chan {
                 if (year == 0 && tab == "v") total = all
                 val use = if (year > 0) a.take(maxOf(0, all - off)) else a
                 off += step
-                more = a.isNotEmpty() && off < minOf(all, 10_000)
+                // Steht da die Grenze des Suchservers, zeigt erst eine leere Seite das Ende
+                more = a.isNotEmpty() && (off < all || year == 0 && capped(all))
                 val have = list.map { it.claim }.toHashSet()
                 val add = use.filter { x -> fits(x) && x.claim !in have }
                 list.addAll(add)
@@ -253,9 +271,9 @@ object Chan {
     }
 
     private fun fits(x: Item): Boolean = when (tab) {
-        "p" -> x.isText
-        "r" -> x.kind != "channel"
-        else -> !x.isText && x.kind != "channel" && Feed.fits(x, len)
+        // Videos und Artikel hat schon der Suchserver getrennt
+        "v" -> x.kind != "channel" && Feed.fits(x, len)
+        else -> x.kind != "channel"
     }
 }
 
@@ -307,6 +325,32 @@ private fun LazyListScope.videos() {
     if (Chan.busy) item(key = "busy") { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Spinner() } }
 }
 
+/** Weiter zählt kein Suchserver: ältere bis 10.000, neuere bis 1.000. Steht eine dieser Zahlen da, können es mehr sein. */
+private fun capped(n: Int) = n >= 10_000 || n == 1_000
+
+/** Eine Zahl aus [Chan.types]. Darüber hinaus weiß es erst die eigene Zählung des Nodes, bis dahin steht ein „+“ dahinter. */
+fun many(t: JSONObject?, n: Int) = (if (t?.optBoolean("approx") == true && n >= 10_000) "≈ " else "") + nf(n) + if (capped(n) && t?.optBoolean("more", true) != false) "+" else ""
+
+/** Wovon der Kanal handelt: nur Videos, nur Artikel oder beides */
+fun kindOf(t: JSONObject?): String {
+    val all = t?.optInt("total") ?: 0
+    return when {
+        t == null || all == 0 || t.optInt("video") >= all && t.optInt("doc") + t.optInt("audio") + t.optInt("image") == 0 -> "Videos"
+        t.optInt("doc") >= all -> "Artikel"
+        else -> "Beiträge"
+    }
+}
+
+/** „30.512 Beiträge · 3 Artikel · 30.500 Videos“. [total]: was die Liste meldet, solange die Arten fehlen */
+fun kinds(t: JSONObject?, total: Int): String {
+    val all = t?.optInt("total") ?: total
+    if (all <= 0) return ""
+    val head = many(t, all) + " " + tr(kindOf(t))
+    if (t == null || kindOf(t) != "Beiträge") return head
+    val part = listOf("doc" to "Artikel", "video" to "Videos", "audio" to "Audio", "image" to "Bilder").map { (k, n) -> t.optInt(k) to n }
+    return (listOf(head) + (part + (all - part.sumOf { it.first } to "Sonstige")).filter { it.first > 0 }.map { (n, k) -> many(t, n).removePrefix("≈ ") + " " + tr(k).replaceFirstChar { it.uppercase() } }).joinToString(" · ")
+}
+
 @Composable
 private fun ChanHead() {
     val p = pal
@@ -325,9 +369,9 @@ private fun ChanHead() {
         Box(Modifier.padding(start = 14.dp).offset(y = (-28).dp).size(58.dp).background(p.bg, CircleShape), Alignment.Center) { Avatar(Chan.name, 52.dp, Chans.img[Chan.id]) }
         Column(Modifier.offset(y = (-18).dp).padding(horizontal = 14.dp)) {
             T(Chan.name, 19f, 700, raw = true, max = 2)
-            val n = if (Chan.total >= 10_000) "10.000+" else Chan.total.toString()
+            val t = Chan.types
             T(
-                listOf(if (Chan.total > 0) n + " " + tr("Videos") else tr("Kanal"), if (Chan.fans > 0) "${Chan.fans} " + tr("Follower") else "").filter { it.isNotEmpty() }.joinToString(" · "),
+                listOf(kinds(t, Chan.total).ifEmpty { tr("Kanal") }, if (Chan.fans > 0) "${Chan.fans} " + tr("Follower") else "").filter { it.isNotEmpty() }.joinToString(" · "),
                 13f, 400, p.mut, Modifier.padding(top = 8.dp), raw = true,
             )
             val d = j?.optString("description") ?: ""
@@ -396,7 +440,7 @@ private fun Filters() {
     val row = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp)
     if (Chan.years.size > 1) Row(row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         chip("Alle", Chan.year == 0) { if (Chan.year != 0) Chan.pickYear(Chan.year) }
-        Chan.years.forEach { (y, n) -> chip("$y ($n)", Chan.year == y) { Chan.pickYear(y) } }
+        Chan.years.forEach { (y, n) -> chip("$y (${nf(n)})", Chan.year == y) { Chan.pickYear(y) } }
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("" to "Alle", "s" to "bis 5 Min", "m" to "5–20 Min", "l" to "20–60 Min", "xl" to "über 1 Std").forEach { (k, n) ->
@@ -424,14 +468,15 @@ private fun ChanInfo() {
         val rows = ArrayList<Pair<String, String>>()
         val here = s?.optLong("local") ?: 0
         rows.add("Auf deinem Node" to (if (here > 0) Fmt.size(here) else tr("Noch nichts auf deinem Node")) + if (Chan.subbed) " · " + tr("Neue automatisch laden") + ": " + tr(if (Chan.auto) "an" else "aus") else "")
-        if (sum > 0) rows.add("Alle Inhalte" to (if (s?.optBoolean("approx") == true) "≈ " else "") + Fmt.size(sum) + " · ${s?.optInt("cnt")}")
+        if (sum > 0) rows.add("Alle Inhalte" to (if (s?.optInt("approx") == 1) "≈ " else "") + Fmt.size(sum) + " · " + nf(s?.optInt("cnt") ?: 0) + " " + tr("Beiträge"))
         j.optString("website").takeIf { it.startsWith("http") }?.let { rows.add("Website" to it) }
         j.optString("email").takeIf { it.isNotBlank() }?.let { rows.add("E-Mail" to it) }
         j.optJSONArray("tags")?.let { a -> if (a.length() > 0) rows.add("Tags" to (0 until a.length()).joinToString(" ") { "#" + a.optString(it) }) }
         j.optString("short_url").ifBlank { j.optString("url") }.takeIf { it.isNotBlank() }?.let { rows.add("Adresse" to it) }
-        rows.add("Videos" to Chan.total.toString())
+        val t = Chan.types
+        rows.add(kindOf(t) to many(t, t?.optInt("total") ?: Chan.total))
         j.optLong("effective_amount").takeIf { it > 0 }?.let { rows.add("Unterstützt mit" to String.format(java.util.Locale.US, "%.2f LBC", it / 1e8)) }
-        Chan.list.firstOrNull()?.release?.takeIf { it > 0 && Chan.order == "release_time" && Chan.year == 0 }?.let { rows.add("Zuletzt aktualisiert" to day(it)) }
+        if (Chan.newest > 0) rows.add("Zuletzt aktualisiert" to day(Chan.newest))
         j.optLong("release_time").takeIf { it > 0 }?.let { rows.add("Erstellt" to day(it)) }
         j.optLong("height").takeIf { it > 0 }?.let { rows.add("Block" to it.toString()) }
         rows.add("Kanal-ID" to Chan.id)

@@ -137,8 +137,10 @@ pub fn set_list(text: &str) -> Result<usize, String> {
     Ok(v.len())
 }
 
+#[derive(Clone)]
 enum Source {
-    Channel(String),
+    /// Kanal, bis zu welchem Zeitpunkt (0: von heute an), und der älteste Eintrag, der seitdem kam
+    Channel(String, u64, u64),
     List,
     Top(u64, u64),
 }
@@ -148,7 +150,7 @@ fn sources() -> Vec<Source> {
     let mut v = Vec::new();
     for k in s.split(',') {
         match k {
-            "subs" => v.extend(crate::subs_run::ids().into_iter().filter(|i| !crate::modlist::is_blocked(i)).map(Source::Channel)),
+            "subs" => v.extend(crate::subs_run::ids().into_iter().filter(|i| !crate::modlist::is_blocked(i)).map(|i| Source::Channel(i, 0, 0))),
             "list" => v.push(Source::List),
             "top" => {
                 // Halbe Jahre von heute rückwärts bis 2017, damit nicht nur die ganz Großen drankommen
@@ -168,34 +170,48 @@ fn now() -> u64 {
     crate::blobtrack::now()
 }
 
-/// Nächste Seite einer Quelle. `None` = zu Ende. Der Server prüft nichts, deshalb filtert der Node selbst.
-fn page(s: &Source, off: usize) -> Result<Option<Vec<Cand>>, String> {
+/// Wo es in einer Quelle weitergeht.
+type Place = (Source, usize);
+
+/// Eine Seite einer Quelle, und wo es danach weitergeht (`None`: zu Ende). Der Server prüft nichts, deshalb filtert der Node selbst.
+fn page(s: &Source, off: usize) -> Result<(Vec<Cand>, Option<Place>), String> {
     let a = match s {
         Source::List => {
             let t = std::fs::read(LIST).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
             let v: Vec<Cand> = t.lines().filter_map(list_line).skip(off).take(PAGE).collect();
-            return Ok((!v.is_empty()).then_some(v));
+            let next = (!v.is_empty()).then(|| (s.clone(), off + PAGE));
+            return Ok((v, next));
         }
-        Source::Channel(id) => crate::hub::channel_page(id, off as u64, PAGE, "release_time", 0)?,
+        Source::Channel(id, before, _) => crate::hub::channel_page(id, off as u64, PAGE, "release_time", *before)?,
         Source::Top(a, b) if off < 400 => crate::hub::top_by_amount(*a, *b, off as u64, PAGE)?,
-        Source::Top(..) => return Ok(None),
+        Source::Top(..) => return Ok((Vec::new(), None)),
     };
-    if a.items.is_empty() {
-        return Ok(None);
-    }
-    let own = matches!(s, Source::Channel(_));
-    Ok(Some(
-        a.items
-            .iter()
-            .filter(|r| {
-                // Aus fremden Kanälen nichts Gesperrtes und nichts für Erwachsene, von Kanälen, denen du folgst, alles
-                own || (!r.info.channel_id.as_deref().map(crate::modlist::is_blocked).unwrap_or(true) && !crate::feed_cards::adult(&r.info.tags))
-            })
-            .filter(|r| r.info.fee.is_none() && r.info.size > 0)
-            .map(|r| Cand { sd: r.info.sd_hash.to_ascii_lowercase(), size: r.info.size, title: r.info.title.clone() })
-            .filter(|c| crate::streams::is_hash(&c.sd))
-            .collect(),
-    ))
+    let (empty, to) = (a.items.is_empty(), off + PAGE);
+    let next = match s {
+        Source::Channel(id, before, old) => {
+            let old = a.items.iter().map(|r| r.info.release_time).filter(|t| *t > 0).min().unwrap_or(*old);
+            if crate::hub::cut_off(a.total, if empty { off } else { to } as u64, empty) {
+                // Weiter reicht die Liste des Suchservers nicht: ab dem ältesten Eintrag neu fragen
+                (old > 0 && (*before == 0 || old + 1 < *before)).then(|| (Source::Channel(id.clone(), old + 1, 0), 0))
+            } else {
+                (!empty && (to as u64) < a.total).then(|| (Source::Channel(id.clone(), *before, old), to))
+            }
+        }
+        _ => (!empty).then(|| (s.clone(), to)),
+    };
+    let own = matches!(s, Source::Channel(..));
+    let v = a
+        .items
+        .iter()
+        .filter(|r| {
+            // Aus fremden Kanälen nichts Gesperrtes und nichts für Erwachsene, von Kanälen, denen du folgst, alles
+            own || (!r.info.channel_id.as_deref().map(crate::modlist::is_blocked).unwrap_or(true) && !crate::feed_cards::adult(&r.info.tags))
+        })
+        .filter(|r| r.info.fee.is_none() && r.info.size > 0)
+        .map(|r| Cand { sd: r.info.sd_hash.to_ascii_lowercase(), size: r.info.size, title: r.info.title.clone() })
+        .filter(|c| crate::streams::is_hash(&c.sd))
+        .collect();
+    Ok((v, next))
 }
 
 /// Freier Platz für diese Funktion: Kontingent, Tagesmenge und Speicher-Limit (mit 1 % Abstand, damit nie Platz gemacht werden muss).
@@ -333,15 +349,14 @@ pub fn start(port: u16) {
                         continue;
                     }
                     match page(&s, off) {
-                        Ok(None) => {}
-                        Ok(Some(c)) => {
+                        Ok((c, next)) => {
                             let r = work(&mut asked, c, matches!(s, Source::List));
                             if let Err(e) = r {
                                 note(e);
                                 wait(60);
                                 keep.push((s, off)); // dieselbe Seite noch einmal
                             } else {
-                                keep.push((s, off + PAGE));
+                                keep.extend(next);
                             }
                         }
                         Err(_) => {

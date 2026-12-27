@@ -1,10 +1,12 @@
-# Prüft die installierte Windows-App: Beim Start und beim Handel darf kein Konsolenfenster aufgehen, und KDF muss mit der App enden.
+# Prüft die installierte Windows-App: Beim Start und beim Handel darf kein Konsolenfenster aufgehen, ein Link nach draußen muss im
+# Standardbrowser landen, und KDF muss mit der App enden.
 # Der Node startet in der App andere Programme (route, powershell, KDF). Ohne Vorkehrung bekommt jedes sein eigenes Fenster.
 # Aufruf: windows-fenster.ps1 -App <Pfad zur exe>
 param([Parameter(Mandatory)][string]$App)
 $ErrorActionPreference = 'Stop'
 $api = 'http://127.0.0.1:5580/api'
 $env:LBRY_BRIDGE_HELLO_PORT = '5998'   # dort antwortet keine Brücke: Der Prüflauf soll fremde Brücken in Ruhe lassen
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333 --remote-allow-origins=*'   # damit sich die Seite in der App bedienen lässt
 
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -48,6 +50,20 @@ Write-Host "App gestartet: $da"
 1..12 | ForEach-Object { try { Invoke-RestMethod "$api/resources" -TimeoutSec 20 | Out-Null } catch {}; Start-Sleep 5 }
 $w = [Fenster]::Stop(); Zeige 'App, erste Minute' $w
 
+# Ein Link nach draußen muss im Standardbrowser aufgehen. Die Adresse zeigt auf den Node selbst, das Netz bleibt außen vor
+$marke = [guid]::NewGuid().ToString('N'); $link = $false
+try {
+  $seite = Invoke-RestMethod 'http://127.0.0.1:9333/json' | Where-Object { $_.type -eq 'page' -and $_.url -like 'http://127.0.0.1:5580*' } | Select-Object -First 1
+  $s = [System.Net.WebSockets.ClientWebSocket]::new(); $nie = [Threading.CancellationToken]::None
+  $s.ConnectAsync([uri]$seite.webSocketDebuggerUrl, $nie).Wait()
+  $js = "var a=document.createElement('a');a.href='http://127.0.0.1:5580/?probe=$marke';a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove();1"
+  $m = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $js; userGesture = $true } } | ConvertTo-Json -Depth 5 -Compress
+  $s.SendAsync([ArraySegment[byte]]::new([Text.Encoding]::UTF8.GetBytes($m)), 'Text', $true, $nie).Wait()
+  $link = Warte 40 { $p = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$marke*" }); $p | ForEach-Object { Write-Host "  $($_.Name)" }; $p.Count -gt 0 }
+} catch { Write-Host "  $_" }
+Write-Host "Link nach draußen geht im Standardbrowser auf: $link"
+Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
 [Fenster]::Start()
 Invoke-RestMethod "$api/kdf/install" -Method Post | Out-Null
 $inst = Warte 400 { $s = Invoke-RestMethod "$api/kdf/status"; $s.bin -and $s.coins -and $s.electrums }
@@ -63,6 +79,6 @@ $zu = Warte 30 { $a.HasExited }
 $weg = Warte 15 { (Kdf).Count -eq 0 }
 Write-Host "App geschlossen: $zu, KDF beendet: $weg"
 
-$ok = $da -and $w.Count -eq 0 -and $k.Count -eq 0 -and $inst -and $lief -and $zu -and $weg
+$ok = $da -and $link -and $w.Count -eq 0 -and $k.Count -eq 0 -and $inst -and $lief -and $zu -and $weg
 if (-not $gilt) { Write-Host '::warning::Die Gegenprobe sah kein Fenster, die Prüfung auf Fenster sagt auf diesem Rechner nichts.' }
 if ($ok) { Write-Host 'BESTANDEN' } else { Write-Host '::error::Windows-Prüfung nicht bestanden'; exit 1 }

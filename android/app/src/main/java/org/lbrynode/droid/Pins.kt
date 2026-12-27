@@ -86,6 +86,10 @@ object Pins {
         private set
     var chans by mutableStateOf<Set<String>>(emptySet())
         private set
+
+    /** Gesicherte Kanäle mit ihrem Stand */
+    var known by mutableStateOf<Map<String, C>>(emptyMap())
+        private set
     var max by mutableIntStateOf(30)
 
     /** Das Video im Player, wenn es gesichert ist, und worauf das Laden wartet */
@@ -120,6 +124,7 @@ object Pins {
             val l = L(j)
             if (n > 0) list = l
             chans = l.chans.map { it.id }.toSet()
+            known = l.chans.associateBy { it.id }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

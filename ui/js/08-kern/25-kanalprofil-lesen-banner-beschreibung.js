@@ -5,7 +5,7 @@ function chanProfile(id,name){const c=CPF[id];if(c&&Date.now()-c.t<180000)return
  CPF[id]={t:Date.now(),p:p};return p}
 function paintBanner(b,url){const s=thumbSrc(url);if(!s)return;const i=new Image();i.onload=()=>{b.style.backgroundImage='url("'+s+'")';b.classList.add('has')};i.src=s}
 function profInfo(box,p){if(!p)return;
- if(p.description){const d=el('div','mdesc');d.textContent=p.description;box.appendChild(d)}
+ if(p.description){const d=el('div','mdesc');mdLines(p.description,d);box.appendChild(d)}
  if(/^https?:\/\//i.test(p.website||'')){const a=el('a','mweb',p.website.replace(/^https?:\/\//i,'').replace(/\/$/,''));a.href=p.website;a.target='_blank';a.rel='noopener noreferrer nofollow';box.appendChild(a)}}
 /* Bild mittig auf Seitenverhältnis zuschneiden, verkleinern, als JPEG zum Node hochladen. Ergibt die öffentliche Adresse. */
 async function imgUpload(file,tw,th){
@@ -142,7 +142,7 @@ async function mychPaint(){
  const mtPaint=()=>{tabsEl.textContent='';
   const L=[['v','Videos'],['p','Beiträge'],['r','Reposts'],['f','Feed'],['i','Info']].filter(o=>!(o[0]==='p'&&noPosts.v)&&!(o[0]==='r'&&!hasRep()));
   if(!L.some(o=>o[0]===mtab))mtab='v';
-  const ct=CHT[c.claim_id],nf=v=>v.toLocaleString(LANG==='en'?'en':'de'),cnt={v:ct&&ct.video?ct.video:0,p:ct&&ct.doc?ct.doc:0,r:(picks||[]).filter(x=>x.kind!=='comment').length};
+  const ct=CHT[c.claim_id],nf=v=>chNum(c.claim_id,v),cnt={v:ct&&ct.video?ct.video:0,p:ct&&ct.doc?ct.doc:0,r:(picks||[]).filter(x=>x.kind!=='comment').length};
   L.forEach(o=>{const b=el('button','fc'+(o[0]===mtab?' on':''),T0(o[1])+(cnt[o[0]]?' '+nf(cnt[o[0]]):''));b.type='button';b.onclick=()=>{mtab=o[0];try{localStorage.setItem('mtab',mtab)}catch(e){}mtPaint()};tabsEl.appendChild(b)});
   card.querySelectorAll('[data-mt]').forEach(x=>x.classList.toggle('mhid',x.dataset.mt!==mtab));if(mtab==='f'&&!fdone&&window.fdChanFeed){fdone=true;window.fdChanFeed(c.claim_id,fbox)}};
  mtPaint();chTypes(c.claim_id).then(()=>{if(tok===myTok)mtPaint()});
@@ -156,7 +156,7 @@ async function mychPaint(){
  try{const j=await (await fetch('/api/channel?id='+encodeURIComponent(c.claim_id)+'&offset=0&order=release_time')).json();
   if(tok!==myTok)return;vbox.textContent='';
   if(!j.ok)throw 0;items=j.items||[];
-  if(j.total){sv.parentNode.insertBefore(el('span',null,j.total+' Einträge'),sv);ownSize(c.claim_id,sv.parentNode,isec,()=>tok===myTok)}
+  if(j.total){sv.parentNode.insertBefore(el('span',null,chNum(c.claim_id,chAll(c.claim_id,j.total))+' Einträge'),sv);ownSize(c.claim_id,sv.parentNode,isec,()=>tok===myTok)}
   const isPost=x=>/^text\//.test(x.media_type||'');
   const vids0=items.filter(x=>!isPost(x)),posts=items.filter(isPost);
   if(!vids0.length)vs.appendChild(el('div','sm mut','Noch keine Videos auf diesem Kanal.'));

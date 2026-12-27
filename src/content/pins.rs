@@ -9,7 +9,7 @@
 //!  * Zählen: Das LBRY-Netz nennt, wer das Video anbietet. Eigene Adressen zählen nicht (`dht::count_others`), und Server, die sich dort nicht
 //!    melden, zum Beispiel die von Odysee, auch nicht.
 
-use crate::hub::Json;
+use crate::hub::{Json, WINDOW};
 use crate::stats::json_str;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -30,8 +30,6 @@ const CHECK_RATE: f64 = 10e6;
 /// Kanäle auf Neues ansehen, und seltener ganz durchgehen.
 const LOOK_EVERY: u64 = 6 * HOUR;
 const FULL_EVERY: u64 = 7 * DAY;
-/// Der Hub liefert je Abfrage höchstens 10.000 Treffer (wie in `getall.rs`).
-const SEG_N: u64 = 9996;
 
 #[derive(Clone, Default, Debug, PartialEq)]
 struct Pin {
@@ -380,13 +378,14 @@ fn look(id: &str) -> Result<(), ()> {
     'all: loop {
         let (mut off, mut oldest, mut more) = (0u64, 0u64, false);
         while !gone() {
-            let n = (SEG_N - off).min(20) as usize;
+            let n = (WINDOW - off).min(20) as usize;
             let page = (0..3u64).find_map(|k| {
                 std::thread::sleep(Duration::from_secs(3 * k));
                 crate::hub::channel_page(id, off, n, "release_time", before).ok()
             });
             let a = page.ok_or(())?;
             if a.items.is_empty() {
+                more = crate::hub::cut_off(a.total, off, true);
                 break;
             }
             // Was seitdem von Hand gelöscht wurde, soll nicht wiederkommen
@@ -416,16 +415,16 @@ fn look(id: &str) -> Result<(), ()> {
             if !full && fresh == 0 {
                 break 'all;
             }
-            if off >= a.total.min(SEG_N) {
-                more = a.total >= 10_000 && off >= SEG_N;
+            if off >= a.total.min(WINDOW) {
+                more = crate::hub::cut_off(a.total, off, false);
                 break;
             }
             std::thread::sleep(Duration::from_millis(200));
         }
-        if !more || oldest == 0 {
+        if !more || oldest == 0 || before > 0 && oldest + 1 >= before {
             break;
         }
-        before = oldest;
+        before = oldest + 1;
     }
     with(|s| {
         for c in s.chans.iter_mut().filter(|c| c.id == id) {

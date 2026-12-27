@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Startet die App auf einem Android-Emulator, bedient sie und gibt verkleinerte Bilder und Messwerte im Protokoll aus."""
-import base64, html, http.server, io, json, os, re, subprocess, sys, threading, time, urllib.parse, urllib.request
+import base64, calendar, html, http.server, io, json, os, re, subprocess, sys, threading, time, urllib.parse, urllib.request
 import pruef_daten
 from PIL import Image, ImageDraw, ImageFilter
 
 PKG = "org.lbryoxide.app"
 PORT = "5780"
 # Der Prüflauf ist auf drei Rechner verteilt (siehe android.yml). NUR: von Hand gewählte Teile, dann nur auf einem
-TEILE = {"eins": ("wallet", "handel", "bild", "software"), "zwei": ("bereiche", "studio", "kdf", "laden", "sichern"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
+TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("bereiche", "studio", "kdf", "laden", "sichern"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
 NUR = os.environ.get("NUR", "").strip()
 MEINE = tuple(NUR.split()) if NUR else TEILE.get(os.environ.get("TEIL", ""), sum(TEILE.values(), ()))
 
@@ -1457,6 +1457,93 @@ def melden():
     crash()
 
 
+def kanal():
+    """Kanal mit Zehntausenden Einträgen an den echten Suchservern: Stimmen die Zahlen, fehlt beim Blättern nichts? Dazu die Seite in der App
+    und der Hinweis auf eine neue Version (erdachte Antwort)."""
+    adb("root")
+    time.sleep(2)
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
+    r = next((x for x in api("/api/resolve?u=" + urllib.parse.quote("lbry://@RT")).get("items", []) if x.get("kind") == "channel"), None)
+    if not r:
+        return print("KANAL nicht gefunden")
+    i = r["claim_id"]
+    print("KANAL", r["name"], i, "| laut Eintrag im Kanal:", r.get("videos"))
+    seite = lambda off, n=12, **k: api("/api/channel?" + urllib.parse.urlencode(dict(id=i, offset=off, n=n, order="release_time", type="media") | k))
+    for a in ("", "media", "video", "document"):
+        j = seite(0, type=a)
+        print("  Liste %-9s" % (a or "alles"), "gesamt", j.get("total"), "| auf der Seite", len(j.get("items", [])), "|", j.get("server"), j.get("error", ""))
+    for w, p in (("ARTEN", "/api/chantypes?id=" + i), ("JAHRE", "/api/chanyears?type=media&id=" + i)):
+        t = time.time()
+        j = api(p)
+        print(w, "%.1f s" % (time.time() - t), json.dumps(j)[:700])
+    jahre = j.get("years", [])
+    print("  Summe der Jahre", sum(x[1] for x in jahre))
+    # Wie weit reicht eine Liste am Stück? Unmittelbar davor und danach darf nichts fehlen und nichts doppelt kommen
+    alle = 0
+    for a in (960, 1000, 9600, 10000, 19200):
+        l = [x for off in range(a - 48, a + 48, 12) for x in seite(off).get("items", [])]
+        z = [x["release_time"] for x in l]
+        print("  um %5d:" % a, len(l), "Einträge,", len({x["claim_id"] for x in l}), "verschiedene, Zeiten in Ordnung:", z == sorted(z, reverse=True), z[:1], z[-1:])
+    for off in (12000, 20000, 28000, 30000, 32000, 40000):
+        t = time.time()
+        j = seite(off)
+        l = j.get("items", [])
+        print("  ab %5d:" % off, len(l), "Einträge, gesamt", j.get("total"), "|", time.strftime("%d.%m.%Y", time.gmtime(l[0]["release_time"])) if l else "-", "| %.1f s" % (time.time() - t), j.get("error", ""))
+    if jahre:
+        y, n = jahre[-1]
+        j = seite(0, before=calendar.timegm((y + 1, 1, 1, 0, 0, 0)))
+        print("  ältestes Jahr", y, n, "| gesamt bis dahin", j.get("total"), "|", [time.strftime("%d.%m.%Y", time.gmtime(x["release_time"])) for x in j.get("items", [])][:4])
+    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity", "--es", "bell", "video", "--es", "chan", i, "--es", "title", "RT")
+    time.sleep(25)
+    shot("w1_kanal")
+    print("KANALSEITE", texts(26))
+    if press("Filter", 2):
+        shot("w2_jahre")
+        print("  JAHRE", [x for x in texts(60) if re.match(r"\d{4} \(", x)])
+    if press("Info", 6):
+        shot("w3_info")
+        print("  INFO", texts(40)[-26:])
+    # Artikel: das Vorschaubild steht nicht noch einmal über dem Text
+    b = next((x for x in api("/api/resolve?u=" + urllib.parse.quote("lbry://@Bitcoin#291b81b4fc4a6495ed9661825612965f54b1541f")).get("items", []) if x.get("kind") == "channel"), None)
+    if b:
+        adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity", "--es", "bell", "video", "--es", "chan", b["claim_id"], "--es", "title", "Bitcoin")
+        time.sleep(20)
+        shot("w4_bitcoin")
+        print("BITCOIN", texts(20))
+        if press("Articles.*|Artikel.*", 8):
+            shot("w5_artikel")
+    # Neue Version: Glocke, Mitteilung, Node-Seite
+    falsch(("/api/nichts",))
+    MELD["/api/update"] = dict(ok=True, on=True, own="0.7.7", version="0.7.8", newer=True, via="github", checked=int(time.time()), project="LBRY Oxide", channel="", url="https://github.com/donpacko-source/lbry-oxide/releases/latest")
+    adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+    neu(16)
+    b = find("LBRY OXIDE")
+    if b:
+        tap(b[0] + 160, b[1])
+        time.sleep(3)
+        shot("w6_glocke")
+        print("IN DER GLOCKE", texts(20))
+    area("node", 6)
+    for _ in range(5):
+        if find("New version|Neue Version"):
+            break
+        adb("shell", "input", "swipe", "1000", "1900", "1000", "1000", "300")
+        time.sleep(1)
+    shot("w7_node")
+    print("AUF DER NODE-SEITE", [x for x in texts(60) if re.search(r"ersion|0\.7", x)])
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", f"sed -i '/bell:/d' /data/data/{PKG}/shared_prefs/app.xml")
+    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
+    time.sleep(3)
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(75)
+    print("MITTEILUNG", [z.strip() for z in adb("shell", "dumpsys", "notification", "--noredact").splitlines() if "android.title=" in z or "android.text=" in z][:8])
+    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
+    MELD.clear()
+    falsch(())
+    crash()
+
+
 def ecke():
     """Studio: Bildschirm mit der Kamera in der Ecke aufnehmen und das Ergebnis ansehen."""
     adb("forward", "tcp:" + PORT, "tcp:" + PORT)
@@ -2248,7 +2335,7 @@ try:
         bereiche()
     if "studio" in MEINE:
         studio()
-    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden", "sichern"):
+    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden", "sichern", "kanal"):
         if k in MEINE:
             globals()[k]()
     adb("shell", "input", "keyevent", "4")

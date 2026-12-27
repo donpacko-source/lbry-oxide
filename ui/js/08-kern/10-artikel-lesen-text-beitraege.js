@@ -43,6 +43,8 @@ function mdInline(t,par){const re=/!\[([^\]]*)\]\((\S+?)\)|\[([^\]]+)\]\((\S+?)\
   else if(m[8]!==undefined)par.appendChild(el('code','',m[8]));
   else{const a=el('a','',m[9]);a.href=m[9];a.target='_blank';a.rel='noopener noreferrer';par.appendChild(a)}}
  if(p<t.length)txt(t.slice(p))}
+/*Beschreibungen: Zeilen bleiben, wie sie sind, nur Links, Fettes und Bilder (auf Tipp) werden umgesetzt*/
+function mdLines(t,box){const old=MDO;MDO={ask:true};box.translate=false;try{String(t).replace(/\r\n?/g,'\n').split('\n').forEach((l,i)=>{if(i)box.appendChild(document.createTextNode('\n'));mdInline(l,box)})}finally{MDO=old}}
 /*Verweis auf einen Eintrag im LBRY-Netz: gleich hier öffnen*/
 async function mdLbry(u){try{const j=await (await fetch('/api/resolve?u='+encodeURIComponent(u))).json(),x=j.ok&&(j.items||[])[0];if(x&&x.sd_hash){pcOpen(x);return}}catch(e){}pcClose();showTab('suchen');window.scrollTo(0,0);doSearch(u,'resolve')}
 function mdRender(src,box){const L=src.replace(/\r\n?/g,'\n').split('\n');let i=0,para=[];
@@ -73,7 +75,8 @@ async function readOpen(x){const b=$('rdbody'),mt=$('rdmeta');b.textContent='';m
  if(!GUEST&&x.claim_id&&x.name){tipBtns(x,acts);acts.appendChild(pickBtn({kind:'stream',id:x.claim_id,name:x.name,author:cn||'',title:x.title||x.name}))}
  if(x.sd_hash){const sh=el('button','alt','Teilen');sh.type='button';sh.onclick=()=>shareOpen({sd:x.sd_hash,title:x.title||x.name,claim_id:x.claim_id,size:x.size,name:x.name,thumb:x.thumbnail||''});acts.appendChild(sh)}
  mt.appendChild(acts);
- {const ts=thumbSrc(x.thumbnail);if(ts){const im=new Image();im.alt='';im.src=ts;im.style.cssText='width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:10px 0 0;display:block';mt.appendChild(im)}}
+ /*Das Vorschaubild ist meist dasselbe wie das erste Bild im Text, nur unter anderer Adresse. Es bleibt, solange der Text lädt, und wenn er kein eigenes Bild zeigen kann*/
+ const cov=(ts=>{if(!ts)return null;const im=new Image();im.alt='';im.src=ts;im.style.cssText='width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:10px 0 0;display:block';mt.appendChild(im);return im})(thumbSrc(x.thumbnail));
  rdTalk(x);
  if(!x.sd_hash){const w=el('div',null,x.description||'');w.translate=false;b.appendChild(w);return}
  if(x.size>8388608){b.appendChild(el('div','sm mut','Dieser Text ist zu groß für die Ansicht ('+fmt(x.size)+').'));return}
@@ -87,6 +90,8 @@ async function readOpen(x){const b=$('rdbody'),mt=$('rdmeta');b.textContent='';m
   const r=await fetch('/file/'+x.sd_hash+'?live=1'+(x.size>0?'&size='+Math.round(x.size):''),{signal:ac.signal});clearTimeout(to);clearInterval(tm);if(!r.ok)throw 0;const t=await r.text();
   if($('rddlg').hidden)return;b.textContent='';
   if(!t.trim()){b.appendChild(el('div','sm mut','Der Text ist leer.'));return}
-  const w=el('div');w.translate=false;b.appendChild(w);mdLong(t,w)}
+  const w=el('div');w.translate=false;b.appendChild(w);mdLong(t,w);
+  /*Ein Bild, das nicht lädt, nimmt sich selbst aus dem Text. Ist keins mehr übrig, kommt das Vorschaubild zurück*/
+  if(cov&&w.querySelector('img')){cov.style.display='none';w.addEventListener('error',()=>setTimeout(()=>{if(!w.querySelector('img'))cov.style.display='block'}),true)}}
  catch(e){clearTimeout(to);clearInterval(tm);if($('rddlg').hidden)return;b.textContent='';b.appendChild(el('div','sm mut','Der Text konnte nicht geladen werden. Vielleicht fehlen gerade Peers, versuche es gleich noch einmal.'));const rt=el('button','alt','Nochmal versuchen');rt.type='button';rt.style.marginTop='8px';rt.onclick=()=>readOpen(x);b.appendChild(rt)}}
 

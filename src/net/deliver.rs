@@ -1,10 +1,11 @@
 //! Blobs aus dem eigenen Speicher ausliefern: sofort antworten, direkt aus der Datei senden, den Hash nebenbei prüfen.
 //!
 //!  * Kleine Dateien und Beschreibungen (SD-Blobs): ganz lesen, prüfen, in einem Stück senden.
-//!  * Erste Abgabe eines Daten-Blobs in einer Woche: in Stücken senden und den Hash dabei mitrechnen. Das letzte Stück geht erst
-//!    hinaus, wenn er stimmt. Ein beschädigter Blob kommt deshalb nie vollständig an, und die Bestandsprüfung erfährt davon.
-//!  * Jede weitere Abgabe, solange die Datei dieselbe ist: Das Betriebssystem sendet sie direkt an die Leitung
-//!    (Linux: sendfile), ohne den Umweg über unseren Arbeitsspeicher.
+//!  * Geprüfte Daten-Blobs, solange die Datei dieselbe ist: Das Betriebssystem sendet sie direkt an die Leitung (Linux: sendfile),
+//!    ohne den Umweg über unseren Arbeitsspeicher. Geprüft ist, was der Node eben geladen hat, was die Bestandsprüfung (`scrub.rs`)
+//!    gelesen hat, seit es hier liegt, und was in dieser Woche schon einmal hinausging.
+//!  * Alles andere: in Stücken senden und den Hash dabei mitrechnen. Das letzte Stück geht erst hinaus, wenn er stimmt. Ein
+//!    beschädigter Blob kommt deshalb nie vollständig an, und die Bestandsprüfung erfährt davon.
 //!
 //! Der Name kommt von außen, und die ersten Bytes gehen hinaus, bevor der Hash feststeht. Deshalb nimmt `open` nur echte
 //! Blob-Namen (96 Hex-Zeichen): Mit `../` ließe sich sonst jede Datei des Nodes anfragen.
@@ -81,11 +82,30 @@ fn mark_good(s: u64) {
     with(|c| c.add(s));
 }
 
+/// Seit wann die Datei unverändert hier liegt (Unix-Sekunden). Die Änderungszeit allein reicht nicht: Beim Kopieren von einer anderen
+/// Platte kann sie alt bleiben. Unix merkt sich zusätzlich die letzte Änderung am Eintrag, Windows die Ankunft auf dieser Platte.
+fn since(m: &Metadata) -> Option<u64> {
+    let secs = |t: std::time::SystemTime| t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs());
+    let changed = secs(m.modified().ok()?)?;
+    #[cfg(unix)]
+    let came = std::os::unix::fs::MetadataExt::ctime(m).max(0) as u64;
+    #[cfg(not(unix))]
+    let came = secs(m.created().ok()?)?;
+    Some(changed.max(came))
+}
+
+/// Eben geladen, geprüft und gespeichert: Bei der ersten Abgabe muss niemand noch einmal rechnen.
+pub fn stored(hash: &str) {
+    if let Some(s) = crate::shelf::open_in("blobs", hash).ok().and_then(|f| f.metadata().ok()).and_then(|m| stamp(hash, &m)) {
+        mark_good(s);
+    }
+}
+
 pub struct Blob {
     file: File,
     len: u64,
     stamp: u64,
-    /// in dieser Woche schon geprüft und seitdem unverändert
+    /// geprüft und seitdem unverändert
     good: bool,
     /// erst ganz lesen und prüfen, dann antworten (als defekt bekannt oder ohne brauchbare Änderungszeit)
     strict: bool,
@@ -111,6 +131,7 @@ fn open_in(dir: &str, hash: &str) -> Option<Blob> {
     }
     let s = stamp(hash, &m);
     let (good, bad) = s.map(|s| with(|c| (c.good.contains(&s), c.bad.contains(&s)))).unwrap_or((false, true));
+    let good = good || !bad && since(&m).is_some_and(|t| crate::scrub::covered(hash, t));
     Some(Blob { file, len: m.len(), stamp: s.unwrap_or(0), good, strict: bad || crate::scrub::is_bad(hash) })
 }
 

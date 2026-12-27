@@ -90,6 +90,8 @@ pub const SPECS: &[Spec] = &[
     Spec { key: "rescue_src", default: "subs" },
     Spec { key: "kdf_max_lbc", default: "0" },
     Spec { key: "market_gossip", default: "1" },
+    // Auf neue Versionen hinweisen (newver.rs)
+    Spec { key: "update_hint", default: "1" },
     Spec { key: "anon_mode", default: "0" },
     Spec { key: "iroh_dht", default: "1" },
     Spec { key: "anon_socks", default: "127.0.0.1:9050" },
@@ -329,6 +331,10 @@ pub fn validate(key: &str, val: &str) -> Result<String, String> {
         "iroh_dht" => match v {
             "0" | "1" => Ok(v.to_string()),
             _ => Err("iroh-Adresse im DHT: 0 (aus) oder 1 (an)".into()),
+        },
+        "update_hint" => match v {
+            "0" | "1" => Ok(v.to_string()),
+            _ => Err("Hinweis auf neue Versionen: 0 (aus) oder 1 (an)".into()),
         },
         "market_gossip" => match v {
             "0" | "1" => Ok(v.to_string()),

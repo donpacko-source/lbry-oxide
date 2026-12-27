@@ -262,7 +262,7 @@ fn aufloesen_und_suchen_gegen_attrappen_hub() {
             "{req}"
         );
         assert!(
-            req.contains("\"offset\":5") && req.contains("\"page_size\":12"),
+            req.contains("\"offset\":5") && req.contains("\"limit\":12"),
             "{req}"
         );
         assert!(req.contains("\"order_by\":[\"release_time\"]"), "{req}");
@@ -513,7 +513,7 @@ fn entdecken_parameter() {
     let neu = discover_params("new", "de", &["news".to_string()], 7, 24, 12, 1_700_000_000);
     assert!(neu.contains("\"order_by\":[\"release_time\"]") && neu.contains("\"release_time\":\"<1700000000\""), "{neu}");
     assert!(neu.contains("\"any_languages\":[\"de\"]") && neu.contains("\"any_tags\":[\"news\"]"), "{neu}");
-    assert!(neu.contains("\"offset\":24") && neu.contains("\"page_size\":12") && neu.contains("\"valid_channel_signature\":true"), "{neu}");
+    assert!(neu.contains("\"offset\":24") && neu.contains("\"limit\":12") && neu.contains("\"valid_channel_signature\":true"), "{neu}");
     assert!(parse_json(&neu).is_ok(), "{neu}");
     let top = discover_params("top", "", &[], 7, 0, 12, 1_700_000_000);
     assert!(top.contains("\"order_by\":[\"effective_amount\"]") && top.contains("\"release_time\":[\">1699395200\",\"<1700604800\"]"), "{top}");
@@ -524,7 +524,7 @@ fn entdecken_parameter() {
     let tr = discover_params("trend", "xx1", &[], 0, 999_999_999, 500, 5);
     assert!(tr.contains("trending_group") && !tr.contains("any_languages"), "{tr}");
     assert!(tr.contains(&format!("\"release_time\":\"<{}\"", 5 + FUTURE_SLACK)), "{tr}");
-    assert!(tr.contains("\"offset\":100000") && tr.contains(&format!("\"page_size\":{}", MAX_SEARCH)), "{tr}");
+    assert!(tr.contains("\"offset\":100000") && tr.contains(&format!("\"limit\":{}", MAX_SEARCH)), "{tr}");
     assert!(parse_json(&tr).is_ok() && parse_json(&top).is_ok() && parse_json(&ewig).is_ok());
     // Unbekannte Sortierung fällt auf "neu" zurück
     assert!(discover_params("quatsch", "", &[], 0, 0, 12, 100).contains("release_time"));
@@ -634,4 +634,37 @@ fn reihenfolge_der_hubs() {
     g.fresh("a", true);
     assert_eq!(show(&g), "a|y|b|x");
     assert!(lost("lesen: Zeit abgelaufen") && lost("Server hat die Verbindung geschlossen") && !lost("blockchain.transaction.get: No such mempool or blockchain transaction."));
+}
+
+#[test]
+fn zahlen_grosser_kanaele() {
+    // Normale Kanäle: Die Zahlen des Suchservers gelten, auch wenn die eigene Zählung älter ist
+    assert_eq!(type_counts([663, 41, 622, 0, 0, 0, 0], Some(600)), ([663, 41, 622, 0, 0, 41], false));
+    // Wie RT: Der Suchserver hört bei 10.000 auf, die eigene Zählung nicht. Livestreams ohne Datei stehen nicht in der Liste
+    assert_eq!(type_counts([10_000, 10_000, 3, 0, 2, 1, 6], Some(30_512)), ([30_512, 30_500, 3, 0, 2, 30_503], false));
+    // Noch nicht gezählt: so viele oder mehr
+    assert_eq!(type_counts([10_000, 10_000, 3, 0, 0, 0, 0], None), ([10_000, 10_000, 3, 0, 0, 9_997], true));
+    // Neuere Suchserver zählen nur bis 1.000, auch bei mittelgroßen Kanälen
+    assert_eq!(type_counts([1_000, 1_000, 40, 0, 0, 0, 0], Some(2_350)), ([2_350, 2_310, 40, 0, 0, 2_310], false));
+    // Ohne Dokumente bleibt die Liste ungefiltert, mit allem darin
+    assert_eq!(type_counts([1_000, 995, 0, 0, 0, 0, 5], Some(1_000)), ([1_000, 995, 0, 0, 0, 1_000], false));
+    // Zwei Arten über der Grenze: Wie sie sich aufteilen, ist offen
+    assert_eq!(type_counts([10_000, 10_000, 10_000, 0, 0, 5, 0], Some(30_000)), ([30_000, 10_000, 10_000, 0, 0, 20_000], true));
+    // Eine veraltete Zählung macht keine Zahl kleiner
+    assert_eq!(type_counts([10_000, 10_000, 500, 0, 0, 0, 0], Some(9_000)), ([10_000, 10_000, 500, 0, 0, 9_500], false));
+}
+
+#[test]
+fn ende_der_liste_und_zeitgrenzen() {
+    assert!(cut_off(10_000, 10_000, false) && !cut_off(10_000, 9_980, false) && !cut_off(9_999, 9_999, false));
+    assert!(cut_off(1_000, 1_000, false) && !cut_off(1_000, 980, false) && !cut_off(999, 999, true));
+    // Zählt weiter, als er liefert
+    assert!(cut_off(10_000, 1_000, true) && cut_off(2_350, 1_000, true) && !cut_off(10_000, 1_000, false) && !cut_off(10_000, 0, true));
+    let hub = |t: u64| (t / 360 + 1) * 360; // so rundet der Suchserver
+    let new_year = jan1(2020) as u64;
+    assert_eq!((hub(hub_time(new_year, false)), hub(hub_time(new_year, true))), (new_year, new_year), "Neujahr sitzt genau");
+    for t in [new_year + 1, new_year + 359, new_year + 361, 1_700_000_123] {
+        assert!(hub(hub_time(t, false)) >= t && hub(hub_time(t, false)) - t <= 360, "davor: nie zu wenig");
+        assert!(hub(hub_time(t, true)) <= t && t - hub(hub_time(t, true)) < 360, "ab: nie zu wenig");
+    }
 }

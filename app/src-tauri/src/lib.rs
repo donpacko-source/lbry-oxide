@@ -6,6 +6,24 @@ use tauri::Manager;
 const BLOB_PORT: u16 = 5555;
 const UI_PORT: u16 = 5580;
 
+/// Öffnet eine Adresse im Standardbrowser.
+#[cfg(windows)]
+fn open_outside(url: &str) {
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(wnd: *const u8, verb: *const u16, file: *const u16, args: *const u16, dir: *const u16, show: i32) -> isize;
+    }
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (verb, file) = (wide("open"), wide(url));
+    // 1 = SW_SHOWNORMAL
+    unsafe { ShellExecuteW(std::ptr::null(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), 1) };
+}
+
+#[cfg(all(desktop, not(windows)))]
+fn open_outside(url: &str) {
+    let _ = std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(url).spawn();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -24,6 +42,18 @@ pub fn run() {
                 #[cfg(mobile)]
                 handle.exit(0);
             }));
+
+            // Das Fenster steht in tauri.conf.json (`create: false`) und entsteht hier, damit Links nach draußen aufgehen: Was ein eigenes
+            // Fenster will, kommt in den Standardbrowser. Ohne das tut ein Klick darauf nichts.
+            let win = tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?;
+            #[cfg(desktop)]
+            let win = win.on_new_window(|url, _| {
+                if matches!(url.scheme(), "http" | "https" | "mailto") {
+                    open_outside(url.as_str());
+                }
+                tauri::webview::NewWindowResponse::Deny
+            });
+            win.build()?;
 
             std::thread::Builder::new()
                 .name("lbry-node".into())

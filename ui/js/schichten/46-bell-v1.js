@@ -20,7 +20,7 @@ async function poll(){if(busy||document.hidden||document.documentElement.classLi
    await new Promise(r=>setTimeout(r,300))}
   if(add){items.sort((a,c)=>c.t-a.t);items=items.slice(0,50);LS('bell:items',JSON.stringify(items))}
   paint()}catch(e){}finally{busy=false}}
-const KL={comment:'Kommentar',reply:'Antwort im Feed',mention:'Erwähnung',live:'ist live',video:'Neues Video',like:'Like / Weitergabe',swap:'Handel'};
+const KL={comment:'Kommentar',reply:'Antwort im Feed',mention:'Erwähnung',live:'ist live',video:'Neues Video',like:'Like / Weitergabe',swap:'Handel',update:'Neue Version'};
 let off={};try{off=JSON.parse(LS('bell:off')||'{}')||{}}catch(e){off={}}
 const vis=x=>!off[(x.k==='repost'||x.k==='quote')?'like':(x.k||'comment')];
 async function pollFeed(){if(document.hidden||document.documentElement.classList.contains('lo'))return;
@@ -43,7 +43,7 @@ function open(){close();b.setAttribute('aria-expanded','true');const was=seen;
  let lk=0,lkt=0;const vl=items.filter(vis);vl.filter(x=>x.k==='like'||x.k==='repost'||x.k==='quote').forEach(x=>{lk++;lkt=Math.max(lkt,x.t)});let lkdone=false;
  vl.slice(0,30).forEach(c=>{const isl=c.k==='like'||c.k==='repost'||c.k==='quote';if(isl){if(lkdone)return;lkdone=true}
   const r=document.createElement('div');r.className='bi'+((isl?lkt:c.t)>was?' nw':'');
-  if(c.k){r.style.cursor='pointer';r.onclick=()=>{close();try{if(c.k==='swap'){showTab('wallet');if(window.walSet)walSet('trade')}else showTab('feed')}catch(e){}}}
+  if(c.k){r.style.cursor='pointer';r.onclick=()=>{close();try{if(c.k==='swap'){showTab('wallet');if(window.walSet)walSet('trade')}else if(c.k==='update')newVerGo();else showTab('feed')}catch(e){}}}
   if(isl){const hd=document.createElement('div');hd.className='sm';const nm=document.createElement('b');nm.textContent=lk+' '+T(lk===1?'neue Reaktion auf deine Beiträge':'neue Reaktionen auf deine Beiträge');hd.appendChild(nm);r.appendChild(hd);p.appendChild(r);return}
   const hd=document.createElement('div');hd.className='sm';const nm=document.createElement('b');nm.textContent=c.n||T('anonym');authorLink(nm,c.cid,c.n);hd.appendChild(nm);
   const meta=document.createElement('span');meta.className='mut';meta.textContent='  ·  '+(c.k?T(KL[c.k]||c.k)+'  ·  ':(c.r?T('Antwort')+'  ·  ':''))+(typeof relDate==='function'?relDate(c.t):'');hd.appendChild(meta);r.appendChild(hd);

@@ -288,6 +288,8 @@ You can, for example, run a node at home, a server and a phone, all with the sam
   app itself, other apps cannot get in without a key.
 - **Census:** twice a day the node reports figures (number of videos, size, uptime), so that it becomes visible what is rare in the network. Titles, names and files are
   not included. Turn it off under **Network → Weight** or with `census_public` = 0.
+- **New versions:** once a day the node checks whether there is a newer version, first in the LBRY network, otherwise at GitHub. GitHub sees your IP address then.
+  Turn it off under **Settings → Appearance** or with `update_hint` = 0.
 - **Back up these files:** `bridge_key.bin`, your wallet and its `.chankeys` file.
 
 **Anonymous mode over Tor [in test].** Turn it on under **Network → Network & sharing**, then restart. You have to start Tor yourself first. All connections then go through Tor, there is no
@@ -321,7 +323,8 @@ All settings and environment variables are in [TECHNICAL.md](TECHNICAL.md#10-set
 | `export/` | finished files |
 | `deleted.tsv` | which videos were deleted, when and why |
 
-**Installing a new version:** your data always stays. On Windows run the new installer, on Android install the new file over the old app, on Linux replace
+**Installing a new version:** if there is one, the bell says so and it is shown on the Node page. On the phone you get a notification. Nothing is downloaded or
+installed by itself. Your data always stays. On Windows run the new installer, on Android install the new file over the old app, on Linux replace
 the file `lbry-oxide`. On the server:
 `git pull && cargo build --release && systemctl restart lbry-oxide`.
 

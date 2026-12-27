@@ -304,6 +304,8 @@ Du kannst zum Beispiel einen Node zu Hause, einen Server und ein Handy betreiben
   Node nur der App selbst, andere Apps kommen ohne Schlüssel nicht heran.
 - **Zensus:** Zweimal am Tag meldet der Node Kennzahlen (Zahl der Videos, Größe, Laufzeit), damit man sieht, was im Netz selten ist. Titel,
   Namen und Dateien sind nicht dabei. Abschalten unter **Netzwerk → Gewicht** oder mit `census_public` = 0.
+- **Neue Versionen:** Einmal am Tag sieht der Node nach, ob es eine neuere Version gibt, zuerst im LBRY-Netz, sonst bei GitHub. GitHub sieht dabei
+  deine IP-Adresse. Abschalten unter **Einstellungen → Aussehen** oder mit `update_hint` = 0.
 - **Sichere diese Dateien:** `bridge_key.bin`, dein Wallet und seine `.chankeys`-Datei.
 
 **Anonym-Modus über Tor [im Test].** Einschalten unter **Netzwerk → Netz & Abgabe**, dann neu starten. Tor selbst musst du vorher starten. Alle
@@ -338,7 +340,8 @@ Alle Einstellungen und Umgebungsvariablen stehen in [TECHNIK.md](TECHNIK.md#10-e
 | `export/` | fertig zusammengesetzte Dateien |
 | `deleted.tsv` | welche Videos wann und warum gelöscht wurden |
 
-**Neue Version einspielen:** Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, unter Android installierst du
+**Neue Version einspielen:** Gibt es eine, meldet es die Glocke, und sie steht auf der Node-Seite. Auf dem Handy kommt eine Mitteilung. Von allein wird
+nichts geladen oder installiert. Die Daten bleiben immer liegen. Unter Windows startest du den neuen Installer, unter Android installierst du
 die neue Datei über die alte App, unter Linux ersetzt du die Datei `lbry-oxide`. Auf dem Server: `git pull && cargo build --release && systemctl restart lbry-oxide`.
 
 **Unter Windows deinstallieren:** Setze das Häkchen „Lösche die Anwendungsdaten“ nicht, wenn du den Node noch einmal nutzen willst. Es löscht auch Wallet und Videos.

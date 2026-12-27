@@ -9,6 +9,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "LBRY Oxide",
         "width": 1180,
         "height": 860,

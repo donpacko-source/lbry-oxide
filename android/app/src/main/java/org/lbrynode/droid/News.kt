@@ -130,6 +130,7 @@ object News {
         when {
             k == "bell" -> Bell.open()
             k == "comment" -> Make.go("km")
+            k == "update" -> app?.let { Fresh.go(it) }
             k == "swap" -> {
                 openArea("wallet")
                 Wal.tab = "trade"

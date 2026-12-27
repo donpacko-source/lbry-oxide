@@ -315,8 +315,8 @@ Das stammt aus Fehlern im Issue-Tracker des LBRY-SDK und ist durch Tests oder Co
 Ordner bleibt maßgeblich, alle 6 Stunden baut der Node den Index daraus neu auf.
 
 **Ausliefern.** Geprüfte Blobs gehen unter Linux mit `sendfile` von der Platte ins Netz, ohne Umweg über den Arbeitsspeicher
-(`src/net/deliver.rs`). Den Inhalt prüft der Node beim ersten Mal und dann einmal in der Woche. Ist er beschädigt, bricht die Verbindung vor dem
-letzten Stück ab, und der Blob gilt als nicht vorhanden. Als Sendeverfahren nutzt er unter Linux BBR für TCP und BBR3 für iroh. Zurück auf das
+(`src/net/deliver.rs`). Den Inhalt prüft der Node beim ersten Mal und dann einmal in der Woche. Das entfällt, wenn er den Blob gerade selbst geladen
+oder die Bestandsprüfung ihn schon gelesen hat. Ist er beschädigt, bricht die Verbindung vor dem letzten Stück ab, und der Blob gilt als nicht vorhanden. Als Sendeverfahren nutzt er unter Linux BBR für TCP und BBR3 für iroh. Zurück auf das
 ältere Verfahren geht es mit `LBRY_TCP_CC=cubic` und `LBRY_QUIC_CC=cubic`.
 
 **Grenzen beim Ausliefern:** 30 Sekunden ohne Fortschritt beenden eine Verbindung. Je Gegenstelle gilt das Tageslimit `peer_daily_gb`. Die Zahl der
@@ -382,6 +382,10 @@ Suche, Kanäle und Guthaben kommen von einem Hub. Zwei sind eingetragen. Der Nod
 
 Der Node vertraut dem Hub nicht blind: Block-Header und Transaktionen rechnet er selbst nach (SPV). Nur die Android-App lässt das aus, weil sie dafür
 beim ersten Start rund 480 MB Header laden müsste. Dort steht bei jeder Zahlung, dass sie nur vom Wallet-Server gemeldet ist.
+**Große Kanäle:** Ein Hub zählt und liefert je Frage nur den Anfang einer Liste, ältere bis 10.000 Einträge, neuere bis 1.000. Der Node fragt danach mit dem
+Zeitpunkt des letzten Eintrags weiter (`channel_list` in `src/net/hub.rs`) und zeigt so jede Seite. Die ganze Zahl kommt aus seiner eigenen Zählung
+(`chansize.tsv`). Bis sie fertig ist, steht ein „+“ dahinter.
+
 Die Signatur von Kanal-Einträgen prüft der Node ebenfalls, weist ungültige aber erst mit `LBRY_SIG_ENFORCE=1` ab. Einen eigenen Suchindex gibt es noch nicht.
 
 ## 7. Feed und Livestreams
@@ -618,6 +622,7 @@ leerer Wert setzt auf den Standard zurück. Alles wird beim Speichern geprüft; 
 | `iroh_dht` | 1 | 1 = iroh-Adresse (öffentliche IP und iroh-UDP-Port) im LBRY-DHT ankündigen und andere Nodes dort suchen; 0 = aus. Ein Eintrag je Node (nicht je Blob), alle 6 Stunden erneuert; Suchen werden 5 bis 10 Minuten zwischengespeichert. Im Anonym-Modus immer aus. Die Einträge sind nicht signiert; iroh prüft die ID beim Verbinden. Eine gefundene Adresse bringt allein noch nicht durch NAT: sind beide Seiten hinter NAT, braucht es weiterhin einen Relay |
 | `census_public` | 1 | 1 = am Zensus der Nodes teilnehmen (melden und Kennzahlen geben), 0 = aus |
 | `views_public` | 0 | 1 = deine Aufrufzahlen öffentlich zeigen |
+| `update_hint` | 1 | Einmal am Tag nachsehen, ob es eine neuere Version gibt, 0 = aus. Siehe [HANDBUCH.md](HANDBUCH.md#12-datenschutz-und-sicherheit) |
 | `anon_mode` | 0 | Anonym-Modus (Tor), wirkt nach einem Neustart (auch `LBRY_ANON=1`). Siehe [HANDBUCH.md](HANDBUCH.md#12-datenschutz-und-sicherheit) |
 | `anon_socks` | 127.0.0.1:9050 | SOCKS5-Adresse von Tor (auch `LBRY_ANON_SOCKS`) |
 
@@ -721,6 +726,8 @@ Im Arbeitsordner des Nodes liegen unter anderem:
 | `dht_seeds.txt` | Startadressen für das DHT (`IP:Port`, eine pro Zeile) |
 | `dht_nodes.txt` | Liste aller erreichbaren DHT-Nodes für die direkte Suche (legt der Node selbst an) |
 | `hubs_found.tsv` | Selbst gefundene Wallet-Server (legt der Node an) |
+| `chansize.tsv` | Einträge und Größe der Kanäle, wie der Node sie gezählt hat |
+| `newver.tsv` | Neueste bekannte Version und wann zuletzt nachgesehen wurde |
 | `pins.tsv`, `pin_channels.tsv` | Was langfristig gesichert ist: Videos und ganze Kanäle |
 | `bridge_key.bin` | **Geheimer Schlüssel der Brücke/des Seeders.** Sichern, nicht teilen. Verloren = neue ID |
 | `bridge_id.txt` | Öffentliche ID dazu (zum Weitergeben) |
@@ -753,15 +760,17 @@ In einer Testumgebung mit 2 Kernen und nachgebildeten Leitungen. Gegenüber stan
 |---|---|---|
 | Antwort nach einer Ruhepause | 0,90 ms | 0,62 ms |
 | Antwort auf einer neuen Verbindung | 0,14 ms | 0,09 ms |
-| 2 MB, erste Abgabe eines Blobs (wir prüfen dabei den Inhalt) | 1,8 ms | 4,4 ms |
-| 2 MB, danach | 1,5 ms | 1,6 ms |
+| 2 MB, erste Abgabe eines Blobs, noch ungeprüft (27. Dezember) | 0,55 ms | 3,7 ms |
+| 2 MB, erste Abgabe, von der Bestandsprüfung schon gelesen, auch nach einem Neustart (27. Dezember) | – | 0,5 ms |
+| 2 MB, danach (27. Dezember) | 0,52 ms | 0,45 ms |
 | 16 Lader gleichzeitig | 8,0 bis 8,5 ms | 1,3 bis 1,7 ms |
 | 48 Lader gleichzeitig | 29 bis 30 ms | 5,3 bis 6,2 ms |
 | Rechenzeit je ausgeliefertem GB, ab der zweiten Abgabe | 115 bis 129 ms | 109 bis 117 ms |
 | Arbeitsspeicher bei 300 langsamen Ladern | 75 MB (nur sein Blob-Server) | 23 bis 26 MB (Node ohne Inhalte) |
 
-Bei der ersten Abgabe kostet die Prüfung zusätzlich rund 1,7 s Rechenzeit je GB. Der Besucher merkt davon nichts, sie läuft beim
-Senden mit: Auf einer Leitung mit 300 Mbit/s und 30 ms kommt ein Stück nach 88,6 statt 88,4 ms an (26. Dezember).
+Die Prüfung bei der ersten Abgabe kostet rund 1,7 s Rechenzeit je GB. Sie entfällt für alles, was der Node eben geladen oder die Bestandsprüfung schon
+gelesen hat. Deren Durchgang dauert von allein 90 Tage, mit „Jetzt prüfen“ (Node → Speicher) läuft er zügig. Der Besucher merkt von beidem nichts: Auf einer
+Leitung mit 300 Mbit/s und 30 ms kommt ein ungeprüftes Stück nach 88,6 statt 88,4 ms an (26. Dezember).
 
 | Leitung | mit CUBIC (Standard unter Linux) | mit BBR (LBRY Oxide) |
 |---|---|---|

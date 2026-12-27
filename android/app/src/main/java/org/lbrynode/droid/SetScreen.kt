@@ -285,6 +285,12 @@ private fun looks(): List<Sets.Opt> {
         Sets.Opt("Name der App") {
             Line1(Cfg["app_name"].ifEmpty { "LBRY Oxide" }, "LBRY Oxide", 180) { v -> if (v.isNotBlank()) work { Cfg.set("app_name" to v.trim().take(40))?.let { Store.say(it) } } }
         },
+        Sets.Opt(
+            "Auf neue Versionen hinweisen",
+            "Der Node sieht einmal am Tag nach, zuerst im LBRY-Netz, sonst bei GitHub. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.",
+        ) {
+            Toggle(Cfg["update_hint"] != "0", "Auf neue Versionen hinweisen") { v -> work { Cfg.set("update_hint" to if (v) "1" else "0")?.let { Store.say(it) }; Fresh.look() } }
+        },
         sel("Breite des Inhalts", "lay_mw", "1040", listOf("760" to "Schmal", "1040" to "Normal", "1400" to "Breit", "100000" to "Volle Breite"), "Wirkt auf Tablets und quer gehaltenen Handys.", less = true),
         sel("Größe der Kacheln", "lay_tw", "250", listOf("190" to "Klein", "250" to "Mittel", "340" to "Groß"), "Gilt für die Kachel-Ansicht auf der Startseite.", less = true),
         sel("Leiste unten", "lay_tb", "on", listOf("on" to "Mit Text", "nolbl" to "Nur Symbole", "off" to "Aus"), less = true),

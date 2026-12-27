@@ -159,11 +159,14 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun MenuRow(d: List<String>, s: String, on: Boolean = false, raw: Boolean = false, act: () -> Unit) {
+fun MenuRow(d: List<String>, s: String, on: Boolean = false, raw: Boolean = false, sub: String = "", act: () -> Unit) {
     val p = pal
-    Row(Modifier.fillMaxWidth().height(46.dp).tap(act).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(if (sub.isEmpty()) 46.dp else 58.dp).tap(act).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Ic(d, 22.dp, p.fg, stroke = 1.8f)
-        T(s, 15f, 500, modifier = Modifier.weight(1f).padding(start = 12.dp), max = 1, raw = raw)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            T(s, 15f, 500, max = 1, raw = raw)
+            if (sub.isNotEmpty()) T(sub, 12.5f, 400, p.mut, Modifier.padding(top = 4.dp), max = 1, raw = true)
+        }
         if (on) T("✓", 15f, 600, p.ac)
     }
 }
@@ -245,7 +248,7 @@ fun ChannelMenu(id: String, name: String, close: () -> Unit) {
     Sheet(if (sure) tr("Alle Videos laden?") else name, close) {
         val run = g?.optBoolean("running") == true
         if (sure) {
-            T("Der Node lädt alle Videos dieses Kanals nacheinander im Hintergrund. Das braucht viel Speicherplatz und Bandbreite. Du kannst es jederzeit anhalten. Es läuft weiter, wenn du die App schließt.", 14f, 400, modifier = Modifier.padding(8.dp, 4.dp, 8.dp, 10.dp), lh = 20f)
+            T("Der Node lädt alle Videos dieses Kanals nacheinander im Hintergrund. Du kannst es jederzeit anhalten. Sie gelten als normale Videos. Sollen sie für immer bleiben, nimm „Ganzen Kanal sichern“.", 14f, 400, modifier = Modifier.padding(8.dp, 4.dp, 8.dp, 10.dp), lh = 20f)
             MenuRow(Icons.load, "Jetzt starten") {
                 Store.scope.launch {
                     try {
@@ -274,12 +277,14 @@ fun ChannelMenu(id: String, name: String, close: () -> Unit) {
                 }
             }
             run -> T("Es läuft schon ein Auftrag für einen anderen Kanal.", 14f, 400, p.mut, Modifier.padding(8.dp, 4.dp, 8.dp, 8.dp))
-            else -> MenuRow(Icons.load, "Alle Videos laden …") { sure = true }
+            // Wird der Kanal gesichert, lädt der Node ohnehin alles daraus
+            id !in Pins.chans -> MenuRow(Icons.load, "Alle Videos laden …", sub = tr("Einmal, als normale Videos")) { sure = true }
         }
-        if (id in Pins.chans) MenuRow(Icons.shield + Icons.hook, "Kanal nicht mehr sichern", true) {
+        val c = Pins.known[id]
+        if (id in Pins.chans) MenuRow(Icons.shield + Icons.hook, "Kanal nicht mehr sichern", sub = if (c != null && c.count > 0) tr("Wird gesichert") + ": ${nf(c.have)} " + tr("von") + " ${nf(c.count)}" else "") {
             close()
             Pins.dropChan(id)
-        } else MenuRow(Icons.shield + Icons.hook, tr("Ganzen Kanal sichern") + " …", raw = true) {
+        } else MenuRow(Icons.shield + Icons.hook, tr("Ganzen Kanal sichern") + " …", raw = true, sub = tr("Dauerhaft, mit Artikeln und allem Neuen")) {
             close()
             Pins.ask = Pins.Ask(id, name) {}
         }

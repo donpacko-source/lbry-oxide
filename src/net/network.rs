@@ -477,6 +477,7 @@ impl Network {
         }
         crate::shelf::store(hash, data, there).map_err(|e| e.to_string())?;
         crate::blobindex::added(hash, data.len() as u64);
+        crate::deliver::stored(hash);
         if there {
             Self::used_invalidate();
             crate::scrub::repaired(hash);

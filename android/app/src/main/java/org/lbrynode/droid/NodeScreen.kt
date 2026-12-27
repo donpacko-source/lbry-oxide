@@ -128,6 +128,7 @@ fun NodeScreen() {
         Line(4.dp)
         Sec("System", 18.dp)
         Kv("Version", BuildInfo.text, sub = r.optString("ver").let { if (it.isEmpty()) "" else "Node $it" })
+        if (Fresh.version.isNotEmpty()) Kv("Neue Version", Fresh.version) { T("Ansehen ›", 14f, 500, p.ac, Modifier.tap { Fresh.go(ctx) }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) }
         val cpu = r.optDouble("cpu", -1.0)
         Kv("Arbeitsspeicher", sz(r.optLong("rss")), note = "(App mit Node)", sub = if (cpu >= 0) "CPU " + num(cpu, 1) + " %" else "")
         val lim = s.optLong("limit_bytes")

@@ -302,7 +302,7 @@ html[data-theme=light] :is(.pnoth.low,.pnwhy){--warn:#9a6200}
 section[hidden]{display:none}
 /* Videokacheln */
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tw,250px)),1fr));gap:calc(18px*var(--dn,1)) calc(14px*var(--dn,1));margin-top:10px}
-.vgrid>.full{grid-column:1/-1}
+.vgrid>.full{grid-column:1/-1;min-width:0}
 .vc{display:flex;flex-direction:column;gap:9px;min-width:0}
 .vc .th{position:relative;aspect-ratio:16/9;border-radius:var(--rt,14px);overflow:hidden;background:linear-gradient(135deg,#0f2a35,#14213d);cursor:pointer;border:1px solid var(--bd)}
 .vc .th img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s}
@@ -565,7 +565,7 @@ button.alt.ld{display:inline-flex;align-items:center;gap:6px}button.alt.ld svg{w
 .chips .chip{position:relative}.chips .chip .nbd{position:absolute;top:34px;left:calc(50% + 11px);min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--card);color:var(--mut);border:1px solid var(--bd);font:500 11px/14px sans-serif;font-style:normal;text-align:center;pointer-events:none}
 .tbell{position:relative;overflow:visible}.tbell .bb{position:absolute;top:-7px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#e5484d;color:#fff;font:700 10px/16px sans-serif;text-align:center;font-style:normal}
 #bellp{position:fixed;top:56px;right:12px;left:12px;margin-left:auto;max-width:430px;max-height:72vh;overflow:auto;z-index:9000;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
-#bellp .bi{padding:10px 0;border-top:1px solid var(--bd)}#bellp .bi.nw{border-left:3px solid #2f9e6b;padding-left:9px}#bellp .bx{margin-top:3px;word-break:break-word;white-space:pre-wrap}
+#bellp .bi{display:block;padding:10px 0;border-right:0;border-top:1px solid var(--bd);white-space:normal;color:inherit}#bellp .bi.nw{border-left:3px solid #2f9e6b;padding-left:9px}#bellp .bx{margin-top:3px;word-break:break-word;white-space:pre-wrap}
 #ringw{width:64px;height:64px;margin-left:auto;flex:none;cursor:pointer;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 0 8px rgba(var(--rcol,25,201,184),.35))}
 #ringdlg{position:fixed;inset:0;z-index:80;background:rgba(3,8,12,.82);display:none;align-items:center;justify-content:center;padding:16px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 #ringdlg .box{width:100%;max-width:420px;text-align:center}

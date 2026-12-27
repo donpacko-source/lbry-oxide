@@ -2,9 +2,9 @@
 //! durch (auch jenseits der 10.000-Treffer-Grenze des Hubs) und lädt ein Video nach dem anderen.
 //! Läuft weiter, wenn die Oberfläche geschlossen wird. Es läuft höchstens ein Auftrag zugleich.
 
+use crate::hub::WINDOW;
 use std::sync::Mutex;
 
-const SEG_N: u64 = 9996;
 const MAX_FAIL_IN_ROW: usize = 15;
 
 #[derive(Default, Clone)]
@@ -109,14 +109,14 @@ fn run(id: &str, tcp_port: u16) {
                 with(|s| s.note = "angehalten".into());
                 return;
             }
-            let n = (SEG_N - off).min(20) as usize;
+            let n = (WINDOW - off).min(20) as usize;
             if n == 0 {
                 window_full = true;
                 break;
             }
             let mut page = None;
             for k in 0..4u64 {
-                match crate::hub::channel_page(id, off, n, "release_time", before) {
+                match crate::hub::channel_page_t(id, off, n, "release_time", before, "video") {
                     Ok(a) => {
                         page = Some(a);
                         break;
@@ -136,6 +136,7 @@ fn run(id: &str, tcp_port: u16) {
             };
             with(|s| s.note.clear());
             if a.items.is_empty() {
+                window_full = crate::hub::cut_off(a.total, off, true);
                 break;
             }
             for r in &a.items {
@@ -176,13 +177,13 @@ fn run(id: &str, tcp_port: u16) {
                 }
             }
             off += a.items.len() as u64;
-            if off >= a.total.min(SEG_N) {
-                window_full = a.total >= 10_000 && off >= SEG_N;
+            if off >= a.total.min(WINDOW) {
+                window_full = crate::hub::cut_off(a.total, off, false);
                 break;
             }
         }
-        if window_full && oldest > 0 {
-            before = oldest;
+        if window_full && oldest > 0 && (before == 0 || oldest + 1 < before) {
+            before = oldest + 1;
         } else {
             break;
         }

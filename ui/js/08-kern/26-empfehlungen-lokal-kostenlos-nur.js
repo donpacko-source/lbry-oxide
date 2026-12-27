@@ -11,19 +11,20 @@ async function chanMenu(id,name){
  lsClose();let g=null;try{g=(await Promise.all([(await fetch('/api/getall')).json(),GUEST?0:pnChanLoad()]))[0]}catch(e){}
  const m=el('div','lmenu');m.id='lmenu';const bg=el('div','lmbg');bg.onclick=lsClose;const box=el('div','lmbox');m.appendChild(bg);m.appendChild(box);document.body.appendChild(m);
  const mine=g&&g.ok&&g.running&&g.id===id,other=g&&g.ok&&g.running&&g.id!==id,en=LANG==='en';
- function item(svg,txt,fn){const b=el('button','lmi');b.type='button';b.innerHTML=svg;b.appendChild(el('span',null,txt));b.onclick=fn;return b}
+ function item(svg,txt,fn,sub){const b=el('button','lmi');b.type='button';b.innerHTML=svg;if(sub){const t=el('span','pntx');t.append(el('span','tt',txt),el('small','pnsub',sub));b.appendChild(t)}else b.appendChild(el('span',null,txt));b.onclick=fn;return b}
  const DL='<svg viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>',ST='<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
  function main(){box.textContent='';box.appendChild(el('div','lmt',cleanName(name)||name));
   if(mine)box.appendChild(item(ST,'Laden anhalten',async()=>{try{await fetch('/api/getall/stop',{method:'POST'})}catch(e){}lsClose();gaPoll(id)}));
   else if(other)box.appendChild(el('div','sm mut','Es läuft schon ein Auftrag für einen anderen Kanal.'));
-  else box.appendChild(item(DL,'Alle Videos laden …',confirm_));
-  if(!GUEST)box.appendChild(pnChans.has(id)?item(PNS,T0('Kanal nicht mehr sichern'),()=>{lsClose();pnChanDel(id)}):item(PNS,T0('Ganzen Kanal sichern')+' …',()=>pnChan(id,name)));
+  /*Wird der Kanal gesichert, lädt der Node ohnehin alles daraus*/
+  else if(!pnChans.has(id))box.appendChild(item(DL,T0('Alle Videos laden …'),confirm_,T0('Einmal, als normale Videos')));
+  const pi=pnInfo[id];if(!GUEST)box.appendChild(pnChans.has(id)?item(PNS,T0('Kanal nicht mehr sichern'),()=>{lsClose();pnChanDel(id)},pi&&pi.count?T0('Wird gesichert')+': '+nf(pi.have)+' '+T0('von')+' '+nf(pi.count):''):item(PNS,T0('Ganzen Kanal sichern')+' …',()=>pnChan(id,name),T0('Dauerhaft, mit Artikeln und allem Neuen')));
   box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>','Schließen',lsClose))}
- function confirm_(){box.textContent='';let st=null;try{st=JSON.parse(localStorage.getItem('chsz2:'+id)||'null')}catch(e){}
-  const sz=st&&st.b?(st.done?'':'≈ ')+chSzFmt(st.done?st.b:(st.est||st.b)):'',cnt=st&&st.cnt?st.cnt.toLocaleString(en?'en':'de'):'';
+ async function confirm_(){let c=null,sz=0;try{[c,sz]=await Promise.all([chTypes(id).then(()=>CHT[id]),fetch('/api/chansize?ids='+id).then(r=>r.json()).then(j=>(j.sizes[id]||{}).bytes||0)])}catch(e){}if(!box.isConnected)return;box.textContent='';
+  const cnt=c&&c.video?chNum(id,c.video):'';sz=sz?chSzFmt(sz):'';
   box.appendChild(el('div','lmt','Alle Videos laden?'));
   const t=el('div','sm');t.style.cssText='padding:4px 8px 10px;line-height:1.5';
-  t.textContent=(en?'The node loads every video of this channel one after another in the background'+(cnt?' ('+cnt+' videos, '+sz+')':'')+'. This needs a lot of disk space and bandwidth. You can stop it at any time. It keeps running when you close the app.':'Der Node lädt alle Videos dieses Kanals nacheinander im Hintergrund'+(cnt?' ('+cnt+' Videos, '+sz+')':'')+'. Das braucht viel Speicherplatz und Bandbreite. Du kannst es jederzeit anhalten. Es läuft weiter, wenn du die App schließt.');
+  t.textContent=(en?'The node downloads every video of this channel one after another in the background'+(cnt?' ('+cnt+' videos'+(sz?', up to '+sz:'')+')':'')+'. You can stop it at any time. It keeps running when you close the app. They count as normal videos. If you want to keep them for good, choose “Preserve a whole channel”.':'Der Node lädt alle Videos dieses Kanals nacheinander im Hintergrund'+(cnt?' ('+cnt+' Videos'+(sz?', bis zu '+sz:'')+')':'')+'. Du kannst es jederzeit anhalten. Es läuft weiter, wenn du die App schließt. Sie gelten als normale Videos. Sollen sie für immer bleiben, nimm „Ganzen Kanal sichern“.');
   box.appendChild(t);
   box.appendChild(item(DL,'Jetzt starten',async()=>{let j=null;try{j=await (await fetch('/api/getall/start?'+lsQ({id:id,name:cleanName(name)||name}),{method:'POST'})).json()}catch(e){}lsClose();if(j&&j.ok===false)claimMsg(j.error||'Fehler');gaPoll(id)}));
   box.appendChild(item('<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>','Abbrechen',main))}

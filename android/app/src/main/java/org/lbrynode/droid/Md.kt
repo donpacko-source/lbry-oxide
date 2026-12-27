@@ -139,6 +139,9 @@ object Md {
     private val LI = Regex("^(\\s*)([-*+]|\\d+[.)])\\s+(.*)$")
     private val PIC = Regex("!\\[([^\\]]*)\\]\\((\\S+?)\\)")
 
+    /** Adressen aller Bilder im Text. */
+    fun pics(l: List<B>): List<String> = l.flatMap { b -> if (b is Pic) listOf(b.url) else if (b is Quote) pics(b.l) else emptyList() }
+
     fun parse(src: String, base: String = ""): List<B> = blocks(outside(refs(src.replace("\r\n", "\n").replace('\r', '\n')), ::html).split('\n'), base)
 
     private fun blocks(l: List<String>, base: String): List<B> {
@@ -283,7 +286,7 @@ object Md {
 
 /** Ein Baustein. k: Schriftgröße im Verhältnis (1 = 16 sp). */
 @Composable
-fun MdBlock(b: Md.B, k: Float = 1f, base: String = "", dim: Boolean = false, ask: Boolean = false) {
+fun MdBlock(b: Md.B, k: Float = 1f, base: String = "", dim: Boolean = false, ask: Boolean = false, lost: (String) -> Unit = {}) {
     val p = pal
     val c = if (dim) p.mut else p.fg
     @Composable
@@ -299,7 +302,7 @@ fun MdBlock(b: Md.B, k: Float = 1f, base: String = "", dim: Boolean = false, ask
         is Md.Code -> Box(
             Modifier.padding(vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xff07131b)).horizontalScroll(rememberScrollState()).padding(10.dp),
         ) { SelectionContainer { BasicText(b.s, style = look(12.5f * k, 400, Color(0xffdfe9f0), lh = 18f * k).copy(fontFamily = FontFamily.Monospace), softWrap = false) } }
-        is Md.Quote -> Column(Modifier.padding(vertical = 8.dp).fillMaxWidth().drawBehind { drawRect(p.ac, size = Size(3.dp.toPx(), size.height)) }.padding(start = 16.dp)) { b.l.forEach { MdBlock(it, k, base, true, ask) } }
+        is Md.Quote -> Column(Modifier.padding(vertical = 8.dp).fillMaxWidth().drawBehind { drawRect(p.ac, size = Size(3.dp.toPx(), size.height)) }.padding(start = 16.dp)) { b.l.forEach { MdBlock(it, k, base, true, ask, lost) } }
         is Md.Table -> Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState())) {
             val n = b.rows.maxOf { it.size }
             val w = (330 / n).coerceIn(90, 170).dp
@@ -319,7 +322,12 @@ fun MdBlock(b: Md.B, k: Float = 1f, base: String = "", dim: Boolean = false, ask
             else if (bad) T(b.alt.ifBlank { tr("Bild nicht erreichbar") }, 14f * k, 400, p.mut, Modifier.padding(vertical = 6.dp), raw = true)
             else AsyncImage(
                 if (b.url.startsWith("file:") && "/cache/read/" in b.url && ".." !in b.url) java.io.File(b.url.removePrefix("file://").removePrefix("file:")) else thumbUrl(b.url) ?: b.url, b.alt,
-                Modifier.padding(vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.FillWidth, onState = { if (it is AsyncImagePainter.State.Error) bad = true },
+                Modifier.padding(vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.FillWidth, onState = {
+                    if (it is AsyncImagePainter.State.Error) {
+                        bad = true
+                        lost(b.url)
+                    }
+                },
             )
         }
         Md.Line -> Box(Modifier.padding(vertical = 18.dp).fillMaxWidth().height(1.dp).background(p.bd))

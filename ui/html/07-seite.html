@@ -438,6 +438,7 @@
 <details class="ndet noph"><summary>Gegenstellen anzeigen</summary><div style="overflow-x:auto"><table><thead><tr><th>Gegenstelle</th><th></th><th translate="no">Blobs</th><th>Daten</th><th>zuletzt</th></tr></thead><tbody id="plist"></tbody></table></div><div class="sm mut" style="margin-top:8px;line-height:1.55">Scanner klopfen im ganzen Internet Ports ab und laden nie etwas. LBRY Oxide ist ein anderer Node, der sich bei dir den Einstieg in den Feed holt oder den Zensus liest. „nicht da“: Jemand wollte etwas, das du nicht hast. „abgebrochen“: Er hat mitten im Stück aufgehört, zum Beispiel weil eine andere Quelle schneller war. Die Liste beginnt bei jedem Neustart von vorn.</div></details>
 <div class="nsec">System</div>
 <div class="nr"><span>Version</span><b id="rs_ver">–</b></div>
+<div class="nr" id="nv_row" hidden><span>Neue Version</span><b><span id="nv_ver"></span> <button type="button" class="alt" id="nv_go" style="padding:5px 12px;font-size:13px">Ansehen ›</button></b></div>
 <div class="nr"><span>Arbeitsspeicher</span><b><span id="rs_ram">–</span> <small>CPU <span id="rs_cpu">–</span></small></b></div>
 <div class="nr"><span>UI im Browser <small class="mut" id="ui_note"></small></span><b><span id="ui_ram">–</span> <small><span id="ui_dom"></span></small></b></div>
 <div class="nr"><span>Blob-Speicher</span><b id="n_stor">–</b></div>
@@ -876,6 +877,7 @@
 <div class="sr"><label class="srl" for="set_ff">Schriftart</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_ff"><option value="">Standard (Jakarta)</option><option value="inter">Inter</option><option value="system">Gerätestandard</option><option value="oxanium">Oxanium (technisch)</option><option value="serif">Serifen (Georgia)</option><option value="mono">Monospace</option></select></div><div class="srt sm mut" hidden>Gilt nur auf diesem Gerät und für die ganze Oberfläche.</div>
 <div class="sr"><label class="srl" for="set_lang" translate="no">Sprache / Language</label><select id="set_lang"><option value="de">Deutsch</option><option value="en">English</option></select></div>
 <div class="sr"><label class="srl" for="set_appname">Name der App</label><input type="text" id="set_appname" maxlength="40" autocomplete="off"></div>
+<div class="sr" id="nv_set" hidden><label class="srl" for="set_new">Auf neue Versionen hinweisen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_new"></div><div class="srt sm mut" hidden>Der Node sieht einmal am Tag nach, zuerst im LBRY-Netz, sonst bei GitHub. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.</div>
 <div class="sm mut" id="set_appmsg"></div>
 <details class="srm"><summary>Seltener gebraucht</summary>
 <div class="sr"><label class="srl" for="lay_mw">Breite des Inhalts</label><select id="lay_mw"></select></div>

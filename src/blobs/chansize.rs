@@ -4,6 +4,7 @@
 //! eine komplette Neuzählung gibt es alle 14 Tage. Der Hub liefert je Abfrage höchstens 10.000 Treffer, darüber
 //! wird per Zeit-Cursor weitergezählt. Nur Standardbibliothek.
 
+use crate::hub::WINDOW;
 use std::collections::{HashMap, VecDeque};
 use std::io::Write;
 use std::sync::Mutex;
@@ -12,7 +13,6 @@ use std::time::Duration;
 const FILE: &str = "chansize.tsv";
 const CKFILE: &str = "chansize.part";
 const CK_MAX_AGE: u64 = 3 * 86400;
-const SEG_N: u64 = 9996;
 const MAX_RECS: usize = 3000;
 const INCR_SECS: u64 = 6 * 3600;
 const FULL_SECS: u64 = 14 * 86400;
@@ -133,7 +133,22 @@ pub fn want(id: &str) {
     });
 }
 
-fn rec_json(s: &S, id: &str) -> String {
+/// Was von diesen Kanälen jetzt ganz auf dem Node liegt. Beim Zählen steht nur der Stand von damals in `Rec::local`.
+/// Kanäle, zu denen die Bibliothek nichts weiß, fehlen in der Antwort.
+fn local_now(ids: &[String]) -> HashMap<String, u64> {
+    let of = crate::meta_store::of_channels(&ids.iter().map(|x| x.as_str()).collect());
+    let mut out: HashMap<String, u64> = of.values().map(|c| (c.clone(), 0)).collect();
+    if !of.is_empty() {
+        for i in crate::streams::all().iter().filter(|i| i.complete()) {
+            if let Some(c) = of.get(&i.sd_hash) {
+                *out.entry(c.clone()).or_default() += i.size;
+            }
+        }
+    }
+    out
+}
+
+fn rec_json(s: &S, id: &str, local: &HashMap<String, u64>) -> String {
     let counting = s.cur.contains(id);
     let ckp = s.ck.get(id).map(|c| &c.acc);
     let part = if counting { s.part.get(id).or(ckp) } else { ckp };
@@ -144,10 +159,15 @@ fn rec_json(s: &S, id: &str) -> String {
     match s.recs.get(id) {
         Some(r) => format!(
             "{{\"cnt\":{},\"bytes\":{},\"local\":{},\"upd\":{},\"full_at\":{},\"approx\":{},\"zero\":{},\"counting\":{},\"part\":{}}}",
-            r.cnt, r.bytes, r.local, r.upd, r.full_at, r.approx, r.zero, counting, pj
+            r.cnt, r.bytes, local.get(id).copied().unwrap_or(r.local), r.upd, r.full_at, r.approx, r.zero, counting, pj
         ),
         None => format!("{{\"cnt\":0,\"bytes\":0,\"local\":0,\"upd\":0,\"full_at\":0,\"approx\":0,\"zero\":0,\"counting\":{counting},\"part\":{pj}}}"),
     }
+}
+
+/// Einträge in diesem Kanal, wenn er schon einmal ganz gezählt ist, und ob die Zahl hochgerechnet ist.
+pub fn count(id: &str) -> Option<(u64, bool)> {
+    with(|s| s.recs.get(id).filter(|r| r.cnt > 0).map(|r| (r.cnt, r.approx == 1)))
 }
 
 /// `ids`: kommagetrennte Kanal-IDs. Mit `want` werden unbekannte oder veraltete Kanäle zum Zählen vorgemerkt.
@@ -158,8 +178,9 @@ pub fn json(ids: &str, want_it: bool) -> String {
             want(id);
         }
     }
+    let local = local_now(&list);
     with(|s| {
-        let parts: Vec<String> = list.iter().map(|id| format!("\"{id}\":{}", rec_json(s, id))).collect();
+        let parts: Vec<String> = list.iter().map(|id| format!("\"{id}\":{}", rec_json(s, id, &local))).collect();
         format!("{{\"ok\":true,\"now\":{},\"sizes\":{{{}}}}}", now(), parts.join(","))
     })
 }
@@ -261,7 +282,7 @@ fn incremental(id: &str) -> Option<bool> {
     let (mut add_c, mut add_b, mut add_l, mut add_z, mut newest) = (0u64, 0u64, 0u64, 0u64, base.newest);
     let mut off = 0u64;
     loop {
-        let n = (SEG_N - off).min(20) as usize;
+        let n = (WINDOW - off).min(20) as usize;
         if n == 0 {
             return Some(false);
         }
@@ -332,7 +353,7 @@ fn full_count(id: &str) -> bool {
         resume_off = 0;
         let mut window_full = false;
         loop {
-            let n = (SEG_N - off).min(20) as usize;
+            let n = (WINDOW - off).min(20) as usize;
             if n == 0 {
                 window_full = true;
                 break;
@@ -347,11 +368,15 @@ fn full_count(id: &str) -> bool {
                 return false;
             };
             if off == 0 {
-                expected += a.total.min(SEG_N);
+                expected += a.total.min(WINDOW);
             } else if skip_expected {
                 skip_expected = false;
             }
             if a.items.is_empty() {
+                window_full = crate::hub::cut_off(a.total, off, true);
+                if window_full {
+                    expected = (expected + off).saturating_sub(a.total.min(WINDOW));
+                }
                 break;
             }
             for r in &a.items {
@@ -382,14 +407,14 @@ fn full_count(id: &str) -> bool {
                     save_ck(s);
                 }
             });
-            if off >= a.total.min(SEG_N) {
-                window_full = a.total >= 10_000 && off >= SEG_N;
+            if off >= a.total.min(WINDOW) {
+                window_full = crate::hub::cut_off(a.total, off, false);
                 break;
             }
             std::thread::sleep(Duration::from_millis(150));
         }
-        if window_full && oldest > 0 {
-            before = oldest;
+        if window_full && oldest > 0 && (before == 0 || oldest + 1 < before) {
+            before = oldest + 1;
             with(|s| {
                 s.ck.insert(id.to_string(), Ck { acc: acc.clone(), before, off: 0, expected, oldest: 0, at: now() });
                 save_ck(s);

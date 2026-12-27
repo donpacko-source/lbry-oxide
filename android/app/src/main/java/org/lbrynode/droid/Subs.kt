@@ -120,7 +120,7 @@ object Subs {
                 val h = r.optLong("local")
                 size[x.id] = Z(
                     b, h,
-                    if (r.optLong("upd") > 0) (if (h > 0) tr("bei dir") + " " + short(h) + " " + tr("von") + " " else "") + (if (r.optBoolean("approx")) "≈ " else "") + short(b) + " · " + nf.format(r.optInt("cnt")) + " " + tr("Beiträge") +
+                    if (r.optLong("upd") > 0) (if (h > 0) tr("bei dir") + " " + short(h) + " " + tr("von") + " " else "") + (if (r.optInt("approx") == 1) "≈ " else "") + short(b) + " · " + nf.format(r.optInt("cnt")) + " " + tr("Beiträge") +
                         (if (r.optBoolean("counting")) " · " + tr("aktualisiere …") else "")
                     else if (part > 0) (if (german) "zähle: ${nf.format(part)} Beiträge bisher" else "counting: ${nf.format(part)} posts so far")
                     else tr("wartet auf Zählung"),
