@@ -1559,7 +1559,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let days = g("days").parse::<u64>().unwrap_or(0);
             let offset = g("offset").parse::<u64>().unwrap_or(0);
             let ask = crate::hublists::Ask { kind: g("kind"), order: g("order"), lang: g("lang"), tags: g("tags"), days, offset };
-            let body = match crate::hublists::page(ask) {
+            let body = match crate::hublists::page(&ask) {
                 Ok(a) => crate::hub::answer_json(&a, &crate::streams::mine),
                 Err(e) => crate::hub::error_json(&e),
             };

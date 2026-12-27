@@ -347,13 +347,16 @@ impl Conn {
     }
 
     /// Eine Verbindung, die schon länger offen stand, kann tot sein, ohne dass es jemand gemerkt hat (das Handy hat das Netz gewechselt).
-    /// Bis zur ersten Antwort wird darauf nur kurz gewartet, danach gilt wieder die übliche Zeit.
+    /// Deshalb geht der Frage ein Lebenszeichen voraus, das der Server sofort beantwortet. Bis dahin wird nur kurz gewartet, danach gilt
+    /// wieder die übliche Zeit: An einer neuen Liste rechnet er selbst schon drei Sekunden.
     fn aged(&mut self, old: bool) {
         self.old = old;
-        #[cfg(any(target_os = "linux", target_os = "android"))]
-        let _ = socket2::SockRef::from(&self.s).set_tcp_user_timeout(old.then_some(OLD_WAIT));
-        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         let _ = self.s.set_read_timeout(Some(if old { OLD_WAIT } else { CALL_TIMEOUT }));
+        if old {
+            self.id += 1;
+            // Ging es nicht hinaus, merkt es die Frage danach auch
+            let _ = self.s.write_all(format!("{{\"id\":{},\"method\":\"server.ping\",\"params\":[]}}\n", self.id).as_bytes());
+        }
     }
 
     fn outputs(&mut self, method: &str, params: &str) -> Result<claim::Outputs, String> {
@@ -421,7 +424,7 @@ struct Idle {
 
 static IDLE: std::sync::Mutex<Vec<Idle>> = std::sync::Mutex::new(Vec::new());
 /// So viele Fragen stellt die Oberfläche höchstens zugleich.
-const IDLE_MAX: usize = 3;
+const IDLE_MAX: usize = if cfg!(test) { 30 } else { 3 };
 const IDLE_FOR: Duration = Duration::from_secs(60);
 /// So lange wartet eine Frage auf einer schon länger offenen Verbindung, bevor sie eine neue nimmt.
 const OLD_WAIT: Duration = Duration::from_millis(3000);
@@ -1752,18 +1755,38 @@ pub fn discover_params_k(kind: &str, order: &str, lang: &str, tags: &[String], d
     p
 }
 
+/// Einträge je Seite von `discover_pages`.
+pub const DISCOVER_PAGE: usize = 12;
+
 /// Feed ohne Abos: neueste, Trends oder beliebteste Videos, auf Wunsch nach Sprache und Thema gefiltert, oder ein Dateibereich ("software", "3d",
 /// "other"). Für die Oberfläche geht das über `hublists`.
 pub fn discover_kind(kind: &str, order: &str, lang: &str, tags: &str, days: u64, offset: u64) -> Result<Answer, String> {
-    let n = 12usize;
-    let offset = offset.min(100_000);
+    let mut r = None;
+    discover_pages(kind, order, lang, tags, days, offset, 1, &mut |a| r = Some(a))?;
+    r.ok_or_else(|| "keine Antwort".to_string())
+}
+
+/// Mehrere Seiten hintereinander, `out` bekommt jede, sobald sie fertig ist. Die Fragen gehen zugleich hinaus: Der Suchserver rechnet dann nur einmal.
+/// Einzeln gestellt finge er oft für jede Seite von vorn an, denn seinen Zwischenspeicher leert er alle paar Sekunden.
+#[allow(clippy::too_many_arguments)]
+pub fn discover_pages(kind: &str, order: &str, lang: &str, tags: &str, days: u64, offset: u64, pages: usize, out: &mut dyn FnMut(Answer)) -> Result<(), String> {
+    const M: &str = "blockchain.claimtrie.search";
+    let (n, offset) = (DISCOVER_PAGE, offset.min(100_000));
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let params = discover_params_k(kind, order, lang, &clean_tags(tags), days, offset, n, now);
-    with_hub(|c, addr| {
-        let o = c.outputs("blockchain.claimtrie.search", &params)?;
-        let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
-        let (items, rejected) = build(c, &txos, &o.extra)?;
-        Ok(Answer { server: addr.to_string(), items, rejected, notes: Vec::new(), total: o.total, offset })
+    let tags = clean_tags(tags);
+    let at = |i: usize| offset + (i * n) as u64;
+    let params: Vec<String> = (0..pages).map(|i| discover_params_k(kind, order, lang, &tags, days, at(i), n, now)).collect();
+    let mut done = 0;
+    with_hub_mut(true, |c, addr| {
+        let from = done;
+        for r in c.call_many(M, &params[from..])? {
+            let o = read_outputs(M, &r?)?;
+            let txos: Vec<claim::Txo> = o.txos.iter().take(n).cloned().collect();
+            let (items, rejected) = build(c, &txos, &o.extra)?;
+            out(Answer { server: addr.to_string(), items, rejected, notes: Vec::new(), total: o.total, offset: at(done) });
+            done += 1;
+        }
+        Ok(())
     })
 }
 

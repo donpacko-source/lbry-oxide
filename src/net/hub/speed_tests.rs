@@ -103,3 +103,37 @@ fn getrennte_verbindung_faellt_nicht_auf() {
     assert!(ask(one(&dead), true, q).is_err());
     assert!(hub_state().down.iter().any(|d| d.addr == dead));
 }
+
+/// An einer neuen Liste rechnet der Suchserver länger, als eine tote Verbindung geduldet wird. Das Lebenszeichen vorneweg zeigt, dass er da ist.
+#[test]
+fn langsame_antwort_auf_offener_verbindung_wird_abgewartet() {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = log.clone();
+    std::thread::spawn(move || {
+        for (n, s) in l.incoming().flatten().enumerate() {
+            let seen = seen.clone();
+            std::thread::spawn(move || {
+                let mut w = s.try_clone().unwrap();
+                for line in BufReader::new(s).lines().map_while(Result::ok) {
+                    let v = parse_json(&line).unwrap();
+                    let (id, m) = (v.get("id").and_then(|x| x.as_f64()).unwrap(), v.get("method").and_then(|x| x.as_str()).unwrap().to_string());
+                    seen.lock().unwrap().push((n, m.clone()));
+                    if m == "lang" {
+                        std::thread::sleep(OLD_WAIT + Duration::from_millis(400));
+                    }
+                    let r = if m == "server.version" { "[\"x\",\"1.2\"]" } else { "\"ja\"" };
+                    let _ = w.write_all(format!("{{\"id\":{id},\"result\":{r}}}\n").as_bytes());
+                }
+            });
+        }
+    });
+    let frage = |m: &'static str| ask(one(&addr), true, |c, _| c.call(m, "[]"));
+    frage("kurz").unwrap();
+    let t = std::time::Instant::now();
+    assert_eq!(frage("lang").unwrap().as_str(), Some("ja"));
+    assert!(t.elapsed() < OLD_WAIT + Duration::from_millis(1500), "nur einmal gefragt: {:?}", t.elapsed());
+    let l: Vec<_> = log.lock().unwrap().iter().map(|x| (x.0, x.1.clone())).collect();
+    assert_eq!(l, [(0, "server.version"), (0, "kurz"), (0, "server.ping"), (0, "lang")].map(|(n, m)| (n, m.to_string())));
+}

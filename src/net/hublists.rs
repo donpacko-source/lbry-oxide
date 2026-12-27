@@ -1,13 +1,14 @@
 //! Die Listen der Startseite: Trends, Neu, Beliebt, Themen und die Bereiche unter „Medien“.
 //!
-//! An jeder neuen Frage rechnet ein Wallet-Server ein bis drei Sekunden, danach hält er die Antwort bis zum nächsten Block bereit (gemessen
+//! An jeder neuen Liste rechnet ein Wallet-Server ein bis drei Sekunden, und was er weiß, vergisst er nach wenigen Sekunden wieder (gemessen
 //! mit scripts/suchserver-messen.py). Deshalb:
 //!
 //!  * Was der Node vor kurzem bekam, gibt er sofort und frischt es nebenher auf.
-//!  * Die nächste Seite holt er gleich mit, solange der Server sie bereithält.
+//!  * Drei Seiten fragt er zugleich, daran rechnet der Server nur einmal. Ist die letzte davon dran, holt er schon die nächsten drei.
 //!  * Zwei gleiche Fragen zur selben Zeit gehen nur einmal hinaus.
 
-use crate::hub::Answer;
+use crate::hub::{Answer, DISCOVER_PAGE as PAGE};
+use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -21,8 +22,15 @@ pub struct Ask {
     pub offset: u64,
 }
 
+impl Ask {
+    fn after(&self, pages: usize) -> Ask {
+        Ask { offset: self.offset + (pages * PAGE) as u64, ..self.clone() }
+    }
+}
+
 type Got = Result<Arc<Answer>, String>;
-type Fetch = fn(&Ask) -> Result<Answer, String>;
+/// Holt ab dieser Seite so viele hintereinander und gibt jede weiter, sobald sie da ist.
+type Fetch = fn(&Ask, usize, &mut dyn FnMut(Answer)) -> Result<(), String>;
 
 struct List {
     ask: Ask,
@@ -35,8 +43,8 @@ struct List {
 
 /// So lange gilt eine Liste als neu: ungefähr bis zum nächsten Block.
 const FRESH: Duration = Duration::from_secs(150);
-const PAGE: usize = 12;
-const MAX: usize = 40;
+const PAGES: usize = 3;
+const MAX: usize = 60;
 
 /// So lange zeigt der Node sie noch, während die neue kommt.
 fn keep(order: &str) -> Duration {
@@ -50,24 +58,41 @@ pub struct Lists {
 
 static LISTS: Lists = Lists::new();
 
-/// Trägt das Ergebnis ein, auch wenn die Abfrage abstürzt. Sonst warteten alle anderen vergeblich darauf.
-struct Turn<'a> {
-    of: &'a Lists,
-    ask: &'a Ask,
-    got: Got,
+/// Seiten, die gerade unterwegs sind. Was am Ende fehlt, gilt als gescheitert, auch nach einem Absturz: Sonst warteten andere vergeblich darauf.
+struct Turn {
+    of: &'static Lists,
+    left: VecDeque<Ask>,
+    err: String,
 }
 
-impl Drop for Turn<'_> {
-    fn drop(&mut self) {
+impl Turn {
+    fn run(mut self, fetch: Fetch) {
+        let Some(first) = self.left.front().cloned() else { return };
+        let n = self.left.len();
+        if let Err(e) = fetch(&first, n, &mut |a| self.put(Ok(a))) {
+            self.err = e;
+        }
+    }
+
+    fn put(&mut self, r: Result<Answer, String>) {
+        let Some(ask) = self.left.pop_front() else { return };
         let mut g = self.of.lock();
-        let l = slot(&mut g, self.ask);
+        let l = slot(&mut g, &ask);
         l.busy = false;
-        match &self.got {
-            Ok(a) => (l.got, l.fail) = (Some((Instant::now(), a.clone())), None),
-            Err(e) => l.fail = Some((Instant::now(), e.clone())),
+        match r {
+            Ok(a) => (l.got, l.fail) = (Some((Instant::now(), Arc::new(a))), None),
+            Err(e) => l.fail = Some((Instant::now(), e)),
         }
         drop(g);
         self.of.done.notify_all();
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        while !self.left.is_empty() {
+            self.put(Err(self.err.clone()));
+        }
     }
 }
 
@@ -93,21 +118,22 @@ impl Lists {
         self.all.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn run(&self, ask: &Ask, fetch: Fetch) -> Got {
-        let mut t = Turn { of: self, ask, got: Err("Abfrage abgebrochen".into()) };
-        t.got = fetch(ask).map(Arc::new);
-        t.got.clone()
+    /// Diese Seite und die folgenden holen, bis zu einer, die schon unterwegs ist.
+    fn go(&'static self, mut g: MutexGuard<'_, Vec<List>>, ask: &Ask, pages: usize, fetch: Fetch) {
+        let mut left = VecDeque::new();
+        for a in (0..pages).map(|i| ask.after(i)) {
+            let l = slot(&mut g, &a);
+            if std::mem::replace(&mut l.busy, true) {
+                break;
+            }
+            left.push_back(a);
+        }
+        drop(g);
+        let t = Turn { of: self, left, err: "Abfrage abgebrochen".into() };
+        let _ = crate::thr::try_spawn(move || t.run(fetch)); // ohne Thread gilt sie als gescheitert
     }
 
-    /// Nebenher holen. false = dafür gab es keinen Thread mehr. Wer ruft, hält die Sperre: So ist `busy` gesetzt, bevor das Ergebnis kommt.
-    fn later(&'static self, ask: Ask, fetch: Fetch) -> bool {
-        crate::thr::try_spawn(move || {
-            let _ = self.run(&ask, fetch);
-        })
-        .is_ok()
-    }
-
-    fn one(&'static self, ask: &Ask, fetch: Fetch) -> Got {
+    fn one(&'static self, ask: &Ask, pages: usize, fetch: Fetch) -> Got {
         let start = Instant::now();
         let mut g = self.lock();
         loop {
@@ -116,7 +142,7 @@ impl Lists {
             if let Some((t, a)) = l.got.as_ref().filter(|x| x.0.elapsed() < keep(&ask.order)) {
                 let (a, old) = (a.clone(), t.elapsed() >= FRESH);
                 if old && !l.busy {
-                    l.busy = self.later(ask.clone(), fetch);
+                    self.go(g, ask, pages, fetch);
                 }
                 return Ok(a);
             }
@@ -125,22 +151,22 @@ impl Lists {
                 if let Some((_, e)) = l.fail.as_ref().filter(|f| f.0 > start) {
                     return Err(e.clone());
                 }
-                l.busy = true;
-                drop(g);
-                return self.run(ask, fetch);
+                self.go(g, ask, pages, fetch);
+                g = self.lock();
+                continue;
             }
             g = self.done.wait_timeout(g, Duration::from_secs(1)).unwrap_or_else(|e| e.into_inner()).0;
         }
     }
 
-    fn page(&'static self, ask: Ask, fetch: Fetch, ahead: bool) -> Got {
-        let a = self.one(&ask, fetch)?;
-        if ahead && a.items.len() + a.rejected >= PAGE {
-            let next = Ask { offset: ask.offset + PAGE as u64, ..ask };
+    fn page(&'static self, ask: &Ask, fetch: Fetch) -> Got {
+        let a = self.one(ask, PAGES, fetch)?;
+        if a.items.len() + a.rejected >= PAGE {
+            let next = ask.after(1);
             let mut g = self.lock();
             let l = slot(&mut g, &next);
             if !l.busy && l.got.as_ref().is_none_or(|x| x.0.elapsed() >= FRESH) {
-                l.busy = self.later(next, fetch);
+                self.go(g, &next, PAGES, fetch);
             }
         }
         Ok(a)
@@ -148,26 +174,27 @@ impl Lists {
 
     /// Die zuletzt gezeigte Liste auffrischen.
     fn wake(&'static self, fetch: Fetch) {
-        let mut g = self.lock();
-        let last = g.iter_mut().filter(|l| l.ask.offset == 0).max_by_key(|l| l.used);
-        if let Some(l) = last.filter(|l| !l.busy && l.got.as_ref().is_some_and(|x| x.0.elapsed() >= FRESH)) {
-            l.busy = self.later(l.ask.clone(), fetch);
+        let g = self.lock();
+        let last = g.iter().filter(|l| l.ask.offset == 0).max_by_key(|l| l.used);
+        let old = last.filter(|l| !l.busy && l.got.as_ref().is_some_and(|x| x.0.elapsed() >= FRESH));
+        if let Some(ask) = old.map(|l| l.ask.clone()) {
+            self.go(g, &ask, PAGES, fetch);
         }
     }
 }
 
-fn fetch(a: &Ask) -> Result<Answer, String> {
-    crate::hub::discover_kind(&a.kind, &a.order, &a.lang, &a.tags, a.days, a.offset)
+fn fetch(a: &Ask, pages: usize, out: &mut dyn FnMut(Answer)) -> Result<(), String> {
+    crate::hub::discover_pages(&a.kind, &a.order, &a.lang, &a.tags, a.days, a.offset, pages, out)
 }
 
-/// Eine Seite für die Oberfläche. Im Mobilfunk kommt die nächste erst, wenn jemand sie sehen will.
-pub fn page(ask: Ask) -> Got {
-    LISTS.page(ask, fetch, !crate::droid::hold())
+/// Eine Seite für die Oberfläche.
+pub fn page(ask: &Ask) -> Got {
+    LISTS.page(ask, fetch)
 }
 
 /// Nur diese eine Seite.
 pub fn one(ask: &Ask) -> Got {
-    LISTS.one(ask, fetch)
+    LISTS.one(ask, 1, fetch)
 }
 
 /// Die Oberfläche wird gerade geöffnet und fragt gleich.
@@ -215,28 +242,28 @@ mod tests {
     #[test]
     fn sofort_was_da_ist_und_nebenher_neu() {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let f: Fetch = |_| Ok(antwort(N.fetch_add(1, SeqCst)));
+        let f: Fetch = |_, _, out| Ok(out(antwort(N.fetch_add(1, SeqCst))));
         let (l, a) = (neu(), frage("a"));
-        assert_eq!(l.one(&a, f).unwrap().server, "0");
-        assert_eq!(l.one(&a, f).unwrap().server, "0");
+        assert_eq!(l.one(&a, 1, f).unwrap().server, "0");
+        assert_eq!(l.one(&a, 1, f).unwrap().server, "0");
         assert_eq!(N.load(SeqCst), 1, "neu genug: keine zweite Frage");
         altern(l, &a, 200);
-        assert_eq!(l.one(&a, f).unwrap().server, "0", "die alte kommt sofort");
-        bis(|| l.one(&a, f).unwrap().server == "1");
+        assert_eq!(l.one(&a, 1, f).unwrap().server, "0", "die alte kommt sofort");
+        bis(|| l.one(&a, 1, f).unwrap().server == "1");
         altern(l, &a, 1900);
-        assert_eq!(l.one(&a, f).unwrap().server, "2", "zu alt: auf die neue warten");
+        assert_eq!(l.one(&a, 1, f).unwrap().server, "2", "zu alt: auf die neue warten");
         assert!(keep("new") < keep("trend"));
     }
 
     #[test]
     fn gleiche_fragen_gehen_nur_einmal_hinaus() {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let f: Fetch = |_| {
+        let f: Fetch = |_, _, out| {
             std::thread::sleep(Duration::from_millis(150));
-            Ok(antwort(N.fetch_add(1, SeqCst)))
+            Ok(out(antwort(N.fetch_add(1, SeqCst))))
         };
         let l = neu();
-        let h: Vec<_> = (0..6).map(|_| std::thread::spawn(move || l.one(&frage("b"), f).unwrap().server.clone())).collect();
+        let h: Vec<_> = (0..6).map(|_| std::thread::spawn(move || l.one(&frage("b"), 1, f).unwrap().server.clone())).collect();
         assert!(h.into_iter().all(|h| h.join().unwrap() == "0"));
         assert_eq!(N.load(SeqCst), 1);
     }
@@ -244,56 +271,63 @@ mod tests {
     #[test]
     fn ein_fehler_gilt_nur_fuer_die_wartenden() {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let f: Fetch = |_| {
+        let f: Fetch = |_, _, out| {
             std::thread::sleep(Duration::from_millis(100));
-            if N.fetch_add(1, SeqCst) == 0 { Err("weg".into()) } else { Ok(antwort(7)) }
+            if N.fetch_add(1, SeqCst) == 0 { Err("weg".into()) } else { Ok(out(antwort(7))) }
         };
         let l = neu();
-        let h: Vec<_> = (0..4).map(|_| std::thread::spawn(move || l.one(&frage("c"), f).err())).collect();
+        let h: Vec<_> = (0..4).map(|_| std::thread::spawn(move || l.one(&frage("c"), 1, f).err())).collect();
         assert!(h.into_iter().all(|h| h.join().unwrap().as_deref() == Some("weg")));
-        assert_eq!(l.one(&frage("c"), f).unwrap().server, "7", "die nächste Frage versucht es wieder");
+        assert_eq!(l.one(&frage("c"), 1, f).unwrap().server, "7", "die nächste Frage versucht es wieder");
         // Nebenher gescheitert: Die alte Liste bleibt
         N.store(0, SeqCst);
         altern(l, &frage("c"), 200);
-        assert_eq!(l.one(&frage("c"), f).unwrap().server, "7");
+        assert_eq!(l.one(&frage("c"), 1, f).unwrap().server, "7");
         bis(|| N.load(SeqCst) == 1 && !slot(&mut l.lock(), &frage("c")).busy);
-        assert_eq!(l.one(&frage("c"), f).unwrap().server, "7");
+        assert_eq!(l.one(&frage("c"), 1, f).unwrap().server, "7");
     }
 
     #[test]
-    fn naechste_seite_kommt_gleich_mit() {
-        static N: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-        let f: Fetch = |a| {
-            N.lock().unwrap().push(a.offset);
-            Ok(antwort(a.offset as usize))
+    fn drei_seiten_in_einer_frage_und_die_naechsten_rechtzeitig() {
+        static N: Mutex<Vec<(u64, usize)>> = Mutex::new(Vec::new());
+        // Sechs Seiten gibt es. Die erste ist sofort da, die anderen brauchen etwas
+        let f: Fetch = |a, n, out| {
+            N.lock().unwrap().push((a.offset, n));
+            for i in 0..n {
+                let off = a.offset + 12 * i as u64;
+                out(Answer { rejected: if off < 72 { PAGE } else { 0 }, ..antwort(off as usize) });
+                std::thread::sleep(Duration::from_millis(80));
+            }
+            Ok(())
         };
-        let l = neu();
-        l.page(frage("d"), f, true).unwrap();
-        bis(|| *N.lock().unwrap() == [0, 12]);
-        let zwei = Ask { offset: 12, ..frage("d") };
-        bis(|| slot(&mut l.lock(), &zwei).got.is_some());
-        assert_eq!(l.page(zwei, f, false).unwrap().server, "12", "liegt schon da");
-        assert_eq!(*N.lock().unwrap(), [0, 12]);
-        // Die letzte Seite hat keine nächste
-        let kurz: Fetch = |_| Ok(Answer { rejected: 3, ..antwort(0) });
-        l.page(frage("e"), kurz, true).unwrap();
-        assert!(!l.lock().iter().any(|x| x.ask == Ask { offset: 12, ..frage("e") }));
+        let (l, t) = (neu(), Instant::now());
+        assert_eq!(l.page(&frage("d"), f).unwrap().server, "0");
+        assert!(t.elapsed() < Duration::from_millis(70), "die erste wartet nicht auf die anderen");
+        for off in (12..=72).step_by(12) {
+            let a = l.page(&Ask { offset: off, ..frage("d") }, f).unwrap();
+            assert_eq!((a.server.as_str(), a.rejected > 0), (off.to_string().as_str(), off < 72));
+        }
+        assert_eq!(*N.lock().unwrap(), [(0, 3), (36, 3), (72, 3)], "nach der letzten Seite keine weitere Frage");
+        // Unterwegs abgebrochen: Was schon da war, gilt
+        let halb: Fetch = |_, _, out| { out(antwort(1)); Err("weg".into()) };
+        assert_eq!(l.one(&frage("e"), 3, halb).unwrap().server, "1");
+        bis(|| slot(&mut l.lock(), &frage("e").after(2)).fail.is_some());
+        assert!(!slot(&mut l.lock(), &frage("e").after(1)).busy);
     }
 
     #[test]
     fn absturz_haelt_niemanden_auf_und_es_werden_nicht_beliebig_viele() {
-        let f: Fetch = |a| if a.tags == "x" { panic!("Absicht") } else { Ok(antwort(1)) };
+        let f: Fetch = |a, _, out| if a.tags == "x" { panic!("Absicht") } else { Ok(out(antwort(1))) };
         let l = neu();
-        assert!(std::panic::catch_unwind(|| l.one(&frage("x"), f)).is_err());
-        assert!(!slot(&mut l.lock(), &frage("x")).busy);
+        assert_eq!(l.one(&frage("x"), 1, f).err().as_deref(), Some("Abfrage abgebrochen"));
         for i in 0..100 {
-            l.one(&frage(&i.to_string()), f).unwrap();
+            l.one(&frage(&i.to_string()), 1, f).unwrap();
         }
         assert_eq!(l.lock().len(), MAX);
         // Beim Öffnen der Oberfläche: die zuletzt gezeigte, wenn sie nicht mehr neu ist
-        l.wake(|_| panic!("ist noch neu"));
+        l.wake(|_, _, _| panic!("ist noch neu"));
         altern(l, &frage("99"), 5000);
-        l.wake(|a| Ok(antwort(a.tags.parse().unwrap())));
-        bis(|| l.one(&frage("99"), f).unwrap().server == "99");
+        l.wake(|a, _, out| Ok(out(antwort(a.tags.parse().unwrap()))));
+        bis(|| l.one(&frage("99"), 1, f).unwrap().server == "99");
     }
 }
