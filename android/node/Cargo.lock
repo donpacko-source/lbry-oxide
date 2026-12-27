@@ -1687,6 +1687,7 @@ dependencies = [
  "iroh",
  "iroh-gossip",
  "lbry-dht",
+ "libc",
  "log",
  "n0-future",
  "noq-proto",

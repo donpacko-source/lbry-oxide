@@ -493,7 +493,12 @@ fn default_gateway() -> Option<String> {
         }
         None
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let o = crate::prog::command("route").args(["-n", "get", "default"]).output().ok()?;
+        gateway_from_route(&String::from_utf8_lossy(&o.stdout))
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let t = std::fs::read_to_string("/proc/net/route").ok()?;
         for l in t.lines().skip(1) {
@@ -506,6 +511,12 @@ fn default_gateway() -> Option<String> {
         }
         None
     }
+}
+
+/// macOS: Zeile „gateway: 192.168.1.1“ aus `route -n get default`.
+#[cfg(any(test, target_os = "macos"))]
+fn gateway_from_route(t: &str) -> Option<String> {
+    t.lines().find_map(|l| l.trim().strip_prefix("gateway:")).map(str::trim).filter(|g| g.parse::<Ipv4Addr>().is_ok()).map(str::to_string)
 }
 
 /// Eigene IPv4-Adresse auf dem Weg ins Internet (es wird nichts gesendet).

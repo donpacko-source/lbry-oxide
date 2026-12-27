@@ -2,6 +2,9 @@
 //! Oberfläche des Nodes auf 127.0.0.1. Die Startseite (app/dist/index.html) wartet, bis der Node antwortet.
 use tauri::Manager;
 
+#[cfg(target_os = "macos")]
+mod mac;
+
 /// TCP-Port für Blobs und Port der Oberfläche. Wie beim Programm: 5555 und 5580.
 const BLOB_PORT: u16 = 5555;
 const UI_PORT: u16 = 5580;
@@ -53,7 +56,14 @@ pub fn run() {
                 }
                 tauri::webview::NewWindowResponse::Deny
             });
+            #[cfg(target_os = "macos")]
+            let win = win.on_download(|_, e| mac::download(e));
             let win = win.build()?;
+            #[cfg(target_os = "macos")]
+            {
+                win.with_webview(mac::dialogs)?;
+                mac::keep_running();
+            }
             // Für den Prüflauf auf echtem Windows (scripts/windows-fenster.ps1): so tun, als tippte jemand auf diesen Link
             if let Ok(url) = std::env::var("LBRY_LINK_PROBE") {
                 std::thread::spawn(move || {

@@ -1,0 +1,6 @@
+/* Same texts as in Info.plist */
+"NSCameraUsageDescription" = "For recordings and live streams in the creator area.";
+"NSMicrophoneUsageDescription" = "For the sound in your recordings and live streams.";
+"NSLocalNetworkUsageDescription" = "To open the port on your router and to exchange data with nodes in your network.";
+"NSDownloadsFolderUsageDescription" = "To save files that you download.";
+"NSRemovableVolumesUsageDescription" = "To store data on the drive you choose.";

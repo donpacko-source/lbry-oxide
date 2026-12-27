@@ -2501,7 +2501,12 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 name = "lbry-app"
 version = "0.7.8"
 dependencies = [
+ "block2",
  "lbry-oxide",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
  "tauri",
  "tauri-build",
 ]
@@ -2523,6 +2528,7 @@ dependencies = [
  "iroh",
  "iroh-gossip",
  "lbry-dht",
+ "libc",
  "log",
  "n0-future",
  "noq-proto",

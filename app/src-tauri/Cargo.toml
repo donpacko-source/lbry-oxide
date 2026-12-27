@@ -2,7 +2,7 @@
 name = "lbry-app"
 version = "0.7.8"
 edition = "2021"
-description = "LBRY Oxide as an app (Tauri): Windows and Android, the node runs inside the app"
+description = "LBRY Oxide as an app (Tauri): Windows and macOS, the node runs inside the app"
 license = "MIT"
 
 [lib]
@@ -15,6 +15,14 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 lbry-oxide = { path = "../.." }
+
+# Rückfragen, Downloads und Hintergrundbetrieb unter macOS (src/mac.rs). Tauri bringt alles davon schon mit.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSBundle", "NSGeometry", "NSProcessInfo", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAlert", "NSButton", "NSControl", "NSPanel", "NSResponder", "NSTextField", "NSView", "NSWindow"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "WKUIDelegate", "WKWebView"] }
 
 [profile.release]
 strip = true

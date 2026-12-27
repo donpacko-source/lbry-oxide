@@ -1,0 +1,6 @@
+/* Texte zu den Nachfragen des Systems */
+"NSCameraUsageDescription" = "Für Aufnahmen und Livestreams im Creator-Bereich.";
+"NSMicrophoneUsageDescription" = "Für den Ton in deinen Aufnahmen und Livestreams.";
+"NSLocalNetworkUsageDescription" = "Um den Port an deinem Router freizugeben und mit Nodes in deinem Netzwerk Daten zu tauschen.";
+"NSDownloadsFolderUsageDescription" = "Um Dateien zu speichern, die du herunterlädst.";
+"NSRemovableVolumesUsageDescription" = "Um Daten auf dem Laufwerk abzulegen, das du auswählst.";

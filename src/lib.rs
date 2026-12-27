@@ -55,6 +55,9 @@ mod channel;
 mod rescue;
 #[path = "stats/resources.rs"]
 mod resources;
+#[cfg(target_os = "macos")]
+#[path = "stats/mac.rs"]
+mod mac;
 #[path = "content/comments.rs"]
 mod comments;
 mod web;
@@ -313,19 +316,22 @@ fn install_panic_log() {
 }
 
 /// Verhindert zwei Nodes im selben Datenordner (sie würden sich Blobs und Einstellungen zerschießen).
-/// node.lock enthält die Prozess-Nummer. Geprüft wird nur unter Linux (über /proc); eine veraltete Datei blockiert nie.
+/// node.lock enthält die Prozess-Nummer. Geprüft wird nur unter Linux (über /proc) und macOS; eine veraltete Datei blockiert nie.
+/// Startet sich die App auf dem Mac neu, läuft die alte noch einen Augenblick. Deshalb wartet der neue Node bis zu 10 s auf ihr Ende.
 fn take_instance_lock() -> bool {
     let me = std::process::id();
-    #[cfg(target_os = "linux")]
-    {
-        if let Some(old) = std::fs::read_to_string("node.lock").ok().and_then(|t| t.trim().parse::<u32>().ok()) {
-            if old != me {
-                let mine = std::fs::read_to_string("/proc/self/comm").unwrap_or_default();
-                let theirs = std::fs::read_to_string(format!("/proc/{old}/comm")).unwrap_or_default();
-                if !theirs.trim().is_empty() && theirs.trim() == mine.trim() {
-                    return false;
-                }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if let Some(old) = std::fs::read_to_string("node.lock").ok().and_then(|t| t.trim().parse::<u32>().ok()) {
+        let taken = || {
+            let theirs = prog::name_of(old);
+            old != me && !theirs.is_empty() && theirs == prog::name_of(me)
+        };
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while taken() {
+            if std::time::Instant::now() > end {
+                return false;
             }
+            std::thread::sleep(std::time::Duration::from_millis(200));
         }
     }
     let _ = std::fs::write("node.lock", me.to_string());

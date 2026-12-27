@@ -30,8 +30,16 @@ const WIN_X64: [Pack; 2] = [
     Pack { url: "https://files.pythonhosted.org/packages/d9/07/73b19acba7237928a8199c5526d9370b842bf51db457c4cbe835d7d2b9cd/imageio_ffmpeg-0.8.2-py3-none-win_amd64.whl", sha: "c5d528e1daa9c17c71d7a600c31e1a0983ca739a20dd014159b2b7431b0b1ea7", size: 38_893_844, inside: "imageio_ffmpeg/binaries/ffmpeg-", out: "ffmpeg.exe" },
     Pack { url: "https://registry.npmjs.org/@ffprobe-installer/win32-x64/-/win32-x64-5.1.0.tgz", sha: "97992b5e3b651c7df625831fd369eecc5ec0e9532ac98921138b1c4fbc8de96e", size: 28_822_426, inside: "package/ffprobe.exe", out: "ffprobe.exe" },
 ];
+const MAC_X64: [Pack; 2] = [
+    Pack { url: "https://files.pythonhosted.org/packages/9a/ba/3fec33193ac1ac28eb1a096d753955fa1db6cb09affc9eb935f3f6abbb2f/imageio_ffmpeg-0.8.2-py3-none-macosx_10_13_x86_64.whl", sha: "f9cbd6416cf0238f0e94167d91b3326b22d4588eeae1fd788c2e7cac9fc0c7c5", size: 26_974_745, inside: "imageio_ffmpeg/binaries/ffmpeg-", out: "ffmpeg" },
+    Pack { url: "https://registry.npmjs.org/@ffprobe-installer/darwin-x64/-/darwin-x64-5.1.0.tgz", sha: "efe50b1fc86deb59a0263013a3f2c08ad5771ad1258a436e117e44b75ec8bd47", size: 24_997_148, inside: "package/ffprobe", out: "ffprobe" },
+];
+const MAC_ARM: [Pack; 2] = [
+    Pack { url: "https://files.pythonhosted.org/packages/dc/4d/6dd3d55215c69761ffcdd5042ac761cc8b70f2777f363e0e7850336523d0/imageio_ffmpeg-0.8.2-py3-none-macosx_12_0_arm64.whl", sha: "113f7c0b6ea4bbc67005ddb0d8b63ed27a35b01c13c79ea9c459442f627aa4f3", size: 22_625_837, inside: "imageio_ffmpeg/binaries/ffmpeg-", out: "ffmpeg" },
+    Pack { url: "https://registry.npmjs.org/@ffprobe-installer/darwin-arm64/-/darwin-arm64-5.0.1.tgz", sha: "27069fc32879761968823c3ce5353d3c6573f5df7d83d40b60bc2d878e886d39", size: 8_398_999, inside: "package/ffprobe", out: "ffprobe" },
+];
 
-const NOTE: &str = "FFmpeg und ffprobe (https://ffmpeg.org), hier in einer Fassung unter GPL-3.0.\nDer Node hat sie auf Knopfdruck von PyPI (Paket imageio-ffmpeg) und npm (Paket @ffprobe-installer) geladen. Sie laufen als eigene Programme.\nZum Entfernen diesen Ordner löschen.\n\nFFmpeg and ffprobe (https://ffmpeg.org), in a build licensed under GPL-3.0.\nThe node downloaded them at the push of a button from PyPI (package imageio-ffmpeg) and npm (package @ffprobe-installer). They run as separate programs.\nTo remove them, delete this folder.\n";
+const NOTE: &str = "FFmpeg und ffprobe (https://ffmpeg.org), hier in einer Fassung unter der GNU GPL (Version 2 oder 3).\nDer Node hat sie auf Knopfdruck von PyPI (Paket imageio-ffmpeg) und npm (Paket @ffprobe-installer) geladen. Sie laufen als eigene Programme.\nZum Entfernen diesen Ordner löschen.\n\nFFmpeg and ffprobe (https://ffmpeg.org), in a build licensed under the GNU GPL (version 2 or 3).\nThe node downloaded them at the push of a button from PyPI (package imageio-ffmpeg) and npm (package @ffprobe-installer). They run as separate programs.\nTo remove them, delete this folder.\n";
 
 /// Platz für Archive und Programme, großzügig gerechnet.
 const NEED: u64 = 500 * 1024 * 1024;
@@ -42,6 +50,8 @@ fn packs() -> Option<&'static [Pack; 2]> {
         ("linux", "x86_64") => Some(&LINUX_X64),
         ("linux", "aarch64") => Some(&LINUX_ARM),
         ("windows", "x86_64") => Some(&WIN_X64),
+        ("macos", "x86_64") => Some(&MAC_X64),
+        ("macos", "aarch64") => Some(&MAC_ARM),
         _ => None,
     }
 }
@@ -270,14 +280,15 @@ mod tests {
     #[ignore]
     fn echte_archive() {
         let d = PathBuf::from(std::env::var("FFSETUP_DIR").unwrap());
-        for p in LINUX_X64.iter().chain(&LINUX_ARM).chain(&WIN_X64) {
+        for p in LINUX_X64.iter().chain(&LINUX_ARM).chain(&WIN_X64).chain(&MAC_X64).chain(&MAC_ARM) {
             let a = d.join(p.url.rsplit('/').next().unwrap());
             let b = std::fs::read(&a).unwrap();
             assert_eq!((b.len() as u64, hex::encode(Sha256::digest(&b))), (p.size, p.sha.to_string()), "{}", p.url);
             let o = d.join("probe.out");
             unpack(&a, p.inside, &o).unwrap();
             let h = std::fs::read(&o).unwrap();
-            assert!(h.len() > 40_000_000 && (h.starts_with(b"\x7fELF") || h.starts_with(b"MZ")), "{}", p.url);
+            let kind = if p.url.contains("darwin") || p.url.contains("macosx") { &b"\xcf\xfa\xed\xfe"[..] } else if p.out.ends_with(".exe") { &b"MZ"[..] } else { &b"\x7fELF"[..] };
+            assert!(h.len() > 18_000_000 && h.starts_with(kind), "{}", p.url);
             assert!(unpack(&a, "gibtsnicht", &o).is_err());
         }
     }

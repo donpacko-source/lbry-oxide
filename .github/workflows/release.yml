@@ -1,6 +1,7 @@
 name: Release
 
-# Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, den Windows-Installer und die Android-App.
+# Baut alle Dateien zum Herunterladen: Programm für Linux (x86-64, ARM64/Raspberry Pi) und Windows, den Windows-Installer, die Mac-App und die
+# Android-App.
 # Die Android-App bekommt ihre feste Unterschrift im Schritt "apk" aus dem Geheimnis ANDROID_KEY des Projekts: "Passwort:Schlüsseldatei",
 # die Datei (PKCS12, Name "lbry") in Base64. Fehlt es, unterschreibt ein Lauf ohne Version nur zur Probe, und ein Release bricht ab.
 # Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.7.8"
@@ -14,7 +15,7 @@ on:
         type: string
         default: ""
       nur:
-        description: "Nur den Windows-Installer bauen und auf echtem Windows prüfen: windows (leer: alles)"
+        description: "Nur eines bauen und auf dem echten System prüfen: windows oder mac (leer: alles)"
         type: string
         default: ""
 
@@ -119,6 +120,7 @@ jobs:
 
   installer:
     name: windows-installer
+    if: inputs.nur == '' || inputs.nur == 'windows'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -182,6 +184,54 @@ jobs:
           & $m -Scan -ScanType 3 -DisableRemediation -File (Get-Item "dist/$env:BIN-windows-setup.exe").FullName
           & $m -Scan -ScanType 3 -DisableRemediation -File $env:APP
 
+  # Eine App für beide Prozessorarten (Apple und Intel). Unterschrieben ist sie nur "ad hoc", also ohne Entwicklerkonto bei Apple:
+  # Beim ersten Start muss man sie in den Systemeinstellungen erlauben (docs/HANDBOOK.md)
+  mac:
+    name: mac-app
+    if: inputs.nur == '' || inputs.nur == 'mac'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/src-tauri
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Tauri-Werkzeug installieren
+        working-directory: app
+        run: npm install
+
+      - name: Symbole erzeugen
+        working-directory: app
+        run: npm run tauri -- icon src-tauri/icon-mac.png
+
+      - name: Bauen
+        working-directory: app
+        run: npm run tauri -- build --target universal-apple-darwin
+
+      - name: Fester Dateiname
+        run: |
+          mkdir -p dist && cp app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg "dist/$BIN-macos.dmg" && ls -la dist
+
+      - name: Hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: dist/*.dmg
+          if-no-files-found: error
+
+      # Kopieren, starten, bedienen, neu starten, beenden. Läuft das nicht durch, entsteht kein Release
+      - name: Auf echtem Mac prüfen
+        run: python3 scripts/mac-pruefen.py "dist/$BIN-macos.dmg" bilder
+
   android:
     name: Android
     if: inputs.nur == ''
@@ -228,7 +278,7 @@ jobs:
 
   release:
     name: Entwurf für das Release
-    needs: [programm, installer, apk]
+    needs: [programm, installer, mac, apk]
     if: startsWith(inputs.version, 'v')
     runs-on: ubuntu-22.04
     steps:
@@ -244,7 +294,7 @@ jobs:
         run: |
           if gh api "repos/${{ github.repository }}/releases/tags/$TAG" > /dev/null 2>&1; then echo "$TAG ist schon veröffentlicht."; exit 1; fi
           cd dateien; for f in *; do case "$f" in "$BIN"-*) ;; *) rm -v "$f" ;; esac; done
-          for f in windows-setup.exe windows-x86_64.zip linux-x86_64.tar.gz linux-arm64.tar.gz android.apk; do test -s "$BIN-$f"; done
+          for f in windows-setup.exe windows-x86_64.zip macos.dmg linux-x86_64.tar.gz linux-arm64.tar.gz android.apk; do test -s "$BIN-$f"; done
           sha256sum * > SHA256SUMS; cat SHA256SUMS; cd ..
           D="https://github.com/${{ github.repository }}/blob/main/docs"
           N=$(awk -v v="## ${TAG#v}" '$0==v {f=1; next} /^## / {f=0} f && NF' CHANGELOG.md); test -n "$N"
@@ -258,11 +308,12 @@ jobs:
 
           - Windows 10 and 11: $BIN-windows-setup.exe
           - Windows, without installation: $BIN-windows-x86_64.zip
+          - Mac, Apple chip or Intel, macOS 13 or later: $BIN-macos.dmg
           - Linux PC or server: $BIN-linux-x86_64.tar.gz
           - Raspberry Pi (64-bit) and other ARM64 devices: $BIN-linux-arm64.tar.gz
           - Android 7 or later (64-bit): $BIN-android.apk
 
-          Windows and Android ask before you install, because the files do not come from a store.
+          Windows, macOS and Android ask before the first start, because the files do not come from a store. On the Mac, open the app once, then allow it in System Settings, Privacy & Security, "Open Anyway".
 
           The Android app contains the Komodo DeFi Framework 3.0.0-beta (GPL-3.0). Source code: https://github.com/KomodoPlatform/komodo-defi-framework/tree/v3.0.0-beta
 

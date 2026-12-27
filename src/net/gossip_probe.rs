@@ -105,8 +105,7 @@ pub fn decode_msg(b: &[u8]) -> Option<(String, u64, u64)> {
 }
 
 fn rss_kb() -> u64 {
-    let (b, _) = crate::resources::parse_status(&std::fs::read_to_string("/proc/self/status").unwrap_or_default());
-    b / 1024
+    crate::resources::own_memory().0 / 1024
 }
 
 fn load_key() -> SecretKey {

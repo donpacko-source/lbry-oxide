@@ -49,6 +49,38 @@ pub fn count_established(text: &str) -> u64 {
     text.lines().skip(1).filter(|l| l.split_whitespace().nth(3) == Some("01")).count() as u64
 }
 
+/// Dieses Programm: (Arbeitsspeicher in Byte, Threads). Unter Windows hier ohne Angabe, dort misst `sample`.
+pub fn own_memory() -> (u64, u64) {
+    #[cfg(target_os = "macos")]
+    return crate::mac::own_memory();
+    #[cfg(not(target_os = "macos"))]
+    parse_status(&std::fs::read_to_string("/proc/self/status").unwrap_or_default())
+}
+
+/// Rechenzeit dieses Programms in 1/100 s.
+pub fn own_ticks() -> u64 {
+    #[cfg(target_os = "macos")]
+    return crate::mac::own_ticks();
+    #[cfg(not(target_os = "macos"))]
+    parse_stat(&std::fs::read_to_string("/proc/self/stat").unwrap_or_default()).map(|x| x.0).unwrap_or(0)
+}
+
+/// Arbeitsspeicher des Geräts: (gesamt, frei) in Byte.
+pub fn memory() -> (u64, u64) {
+    #[cfg(target_os = "macos")]
+    return crate::mac::memory();
+    #[cfg(not(target_os = "macos"))]
+    parse_meminfo(&std::fs::read_to_string("/proc/meminfo").unwrap_or_default())
+}
+
+/// Bestehende TCP-Verbindungen des Geräts.
+pub fn established() -> u64 {
+    #[cfg(target_os = "macos")]
+    return crate::mac::established();
+    #[cfg(not(target_os = "macos"))]
+    ["/proc/net/tcp", "/proc/net/tcp6"].iter().map(|p| count_established(&std::fs::read_to_string(p).unwrap_or_default())).sum()
+}
+
 /// (gesamt, belegt, frei) in Byte aus der Ausgabe von `df -kP`.
 /// Platte des Datenordners: (gesamt, belegt, frei) in Bytes. Unter Linux/Android per `df`.
 #[cfg(not(windows))]
@@ -119,7 +151,7 @@ pub fn sleep_aligned(period_s: u64) {
 static CPU: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
 static DIRS: Mutex<Option<(Instant, u64, u64, u64)>> = Mutex::new(None);
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn read(p: &str) -> String {
     std::fs::read_to_string(p).unwrap_or_default()
 }
@@ -223,7 +255,16 @@ struct Sample {
     load1: String,
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn sample() -> Sample {
+    use crate::mac;
+    let ((rss, threads), (mem_total, mem_avail), up_s) = (mac::own_memory(), mac::memory(), mac::own_uptime());
+    // Laufzeit statt Startzeit: Damit rechnet `cpu_percent` beim ersten Mal den Schnitt seit dem Start
+    let cpu = cpu_percent(mac::own_ticks(), 0, up_s as f64);
+    Sample { rss, threads, mem_total, mem_avail, up_s, cpu, conns: mac::established(), load1: format!("{:.2}", mac::load1()) }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn sample() -> Sample {
     let (rss, threads) = parse_status(&read("/proc/self/status"));
     let (mem_total, mem_avail) = parse_meminfo(&read("/proc/meminfo"));

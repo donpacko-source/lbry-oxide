@@ -37,12 +37,16 @@ const RAM_MIN: u64 = 7_500_000_000;
 const PACK_X64: Pack = Pack { url: "https://github.com/lbryio/lbcd/releases/download/v0.22.119/lbcd_0.22.119_linux_amd64.tar.gz", sha: "58a6e6d98f57c623985be6a99ea8bbfa1413a8233386b7edb429865015d7873b", size: 10_711_333, inside: "lbcd", out: "lbcd" };
 const PACK_ARM: Pack = Pack { url: "https://github.com/lbryio/lbcd/releases/download/v0.22.119/lbcd_0.22.119_linux_arm64.tar.gz", sha: "66e72b8203f9b54900ccfcb567436219fa8e0bf3850710e0d6767f265dadee14", size: 9_953_414, inside: "lbcd", out: "lbcd" };
 const PACK_WIN: Pack = Pack { url: "https://github.com/lbryio/lbcd/releases/download/v0.22.119/lbcd_0.22.119_windows_amd64.tar.gz", sha: "9a36ec2c6b54bc3f4966dd509c438ad7d1538b9269a8c9c0ebf6aaecc53a6911", size: 10_856_328, inside: "lbcd.exe", out: "lbcd.exe" };
+const PACK_MAC_X64: Pack = Pack { url: "https://github.com/lbryio/lbcd/releases/download/v0.22.119/lbcd_0.22.119_darwin_amd64.tar.gz", sha: "4882aff9d40cab59fa1b33829e3a2ecf1c9f75c70b4312008db97d264b39141b", size: 11_036_301, inside: "lbcd", out: "lbcd" };
+const PACK_MAC_ARM: Pack = Pack { url: "https://github.com/lbryio/lbcd/releases/download/v0.22.119/lbcd_0.22.119_darwin_arm64.tar.gz", sha: "ba199e32a2843fde06c385cb45591a257c78d375b399f524d6797e9e63c30c24", size: 10_668_837, inside: "lbcd", out: "lbcd" };
 
 fn pack() -> Option<&'static Pack> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("linux", "x86_64") => Some(&PACK_X64),
         ("linux", "aarch64") => Some(&PACK_ARM),
         ("windows", "x86_64") => Some(&PACK_WIN),
+        ("macos", "x86_64") => Some(&PACK_MAC_X64),
+        ("macos", "aarch64") => Some(&PACK_MAC_ARM),
         _ => None,
     }
 }
@@ -162,7 +166,7 @@ fn ram() -> u64 {
         #[cfg(windows)]
         return powershell("(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory", Path::new(".")).and_then(|t| t.trim().parse().ok()).unwrap_or(0);
         #[cfg(not(windows))]
-        std::fs::read_to_string("/proc/meminfo").map(|t| crate::resources::parse_meminfo(&t).0).unwrap_or(0)
+        crate::resources::memory().0
     })
 }
 
@@ -319,7 +323,7 @@ fn port_used(p: u16) -> bool {
 }
 
 fn pid_is_lbcd(pid: u32) -> bool {
-    pid > 0 && std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|t| t.trim() == "lbcd").unwrap_or(false)
+    pid > 0 && crate::prog::name_of(pid) == "lbcd"
 }
 
 fn alive(c: &Conf) -> bool {
@@ -804,7 +808,7 @@ mod tests {
     #[ignore]
     fn echte_archive() {
         let d = PathBuf::from(std::env::var("LBCD_DIR").unwrap());
-        for p in [&PACK_X64, &PACK_ARM, &PACK_WIN] {
+        for p in [&PACK_X64, &PACK_ARM, &PACK_WIN, &PACK_MAC_X64, &PACK_MAC_ARM] {
             let a = d.join(p.url.rsplit('/').next().unwrap());
             let b = std::fs::read(&a).unwrap();
             assert_eq!((b.len() as u64, hex::encode(Sha256::digest(&b))), (p.size, p.sha.to_string()), "{}", p.url);

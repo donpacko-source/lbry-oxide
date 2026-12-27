@@ -53,6 +53,10 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# macOS nennt Arbeitsspeicher, Rechenzeit und Laufwerke nur auf Systemaufrufe (src/stats/mac.rs). Steckt ohnehin schon in tokio.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 [features]
 default = ["native-http"]
 native-http = ["dep:rustls", "dep:webpki-roots"]

@@ -25,7 +25,9 @@ fn tool(name: &str) -> Option<PathBuf> {
     if own.is_file() {
         return std::env::current_dir().ok().map(|d| d.join(own));
     }
-    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(&exe)).find(|p| p.is_file())
+    // Aus dem Finder gestartet kennt ein Programm die Ordner von Homebrew nicht
+    let more = if cfg!(target_os = "macos") { ["/opt/homebrew/bin", "/usr/local/bin"].as_slice() } else { &[] };
+    std::env::split_paths(&std::env::var_os("PATH")?).chain(more.iter().map(PathBuf::from)).map(|d| d.join(&exe)).find(|p| p.is_file())
 }
 
 /// Startet das Programm auf diesem System?

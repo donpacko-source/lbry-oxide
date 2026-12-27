@@ -14,7 +14,7 @@ const SESSION_SHARE: f64 = 0.30;
 /// Mehr Verbindungen gibt es nur auf ausdrücklichen Wunsch (Einstellung `max_sessions`).
 const AUTO_MAX: u64 = 4096;
 /// So viele offene Dateien soll der Node haben dürfen.
-#[cfg(all(any(target_os = "linux", target_os = "android"), target_pointer_width = "64"))]
+#[cfg(any(target_os = "macos", all(any(target_os = "linux", target_os = "android"), target_pointer_width = "64")))]
 const WANT_FILES: u64 = 65_536;
 
 #[derive(Clone, Copy, Default)]
@@ -57,6 +57,8 @@ fn cgroup() -> Option<(u64, u64)> {
 /// Grenze für offene Dateien anheben, soweit das System es erlaubt. Dienste starten unter Linux meist mit 1024. Jede Verbindung
 /// braucht eine Datei, und aus 1024 rechnete sich der Node nur 256 Verbindungen zu, egal wie groß das Gerät ist.
 pub fn raise_open_files() {
+    #[cfg(target_os = "macos")]
+    crate::mac::raise_open_files(WANT_FILES);
     #[cfg(all(any(target_os = "linux", target_os = "android"), target_pointer_width = "64"))]
     {
         #[repr(C)]
@@ -124,7 +126,12 @@ fn windows_memory() -> Option<(u64, u64)> {
     (ok && m.total_phys > 0).then_some((m.total_phys, m.avail_phys))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn open_files_limit() -> u64 {
+    crate::mac::open_files_limit()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn open_files_limit() -> u64 {
     if let Ok(t) = std::fs::read_to_string("/proc/self/limits") {
         for l in t.lines() {
@@ -142,6 +149,10 @@ fn measure() -> Snap {
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
     let fds = open_files_limit();
     let load1 = std::fs::read_to_string("/proc/loadavg").ok().and_then(|t| t.split_whitespace().next().and_then(|v| v.parse().ok())).unwrap_or(0.0);
+    #[cfg(target_os = "macos")]
+    if let (ram_total @ 1.., ram_avail) = crate::mac::memory() {
+        return Snap { ram_total, ram_avail, cores, fds, load1: crate::mac::load1() as f32, known: true };
+    }
     #[cfg(windows)]
     if let Some((ram_total, ram_avail)) = windows_memory() {
         return Snap { ram_total, ram_avail, cores, fds, load1, known: true };
@@ -260,6 +271,10 @@ fn first_line(path: &str, keys: &[&str]) -> Option<String> {
 }
 
 fn os_name() -> String {
+    #[cfg(target_os = "macos")]
+    return format!("macOS {}", crate::mac::text(c"kern.osproductversion"));
+    #[cfg(not(target_os = "macos"))]
+    {
     if let Ok(t) = std::fs::read_to_string("/etc/os-release") {
         for l in t.lines() {
             if let Some(v) = l.strip_prefix("PRETTY_NAME=") {
@@ -268,6 +283,7 @@ fn os_name() -> String {
         }
     }
     std::env::consts::OS.to_string()
+    }
 }
 
 fn proc_status(key: &str) -> u64 {
@@ -310,12 +326,12 @@ pub fn start_housekeeping() {
         if round % 5 != 0 {
             continue;
         }
-        let rss = proc_status("VmRSS:");
+        let (rss, threads) = crate::resources::own_memory();
         if rss == 0 {
             continue;
         }
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let line = format!("{} rss_kb={} anon_kb={} threads={}\n", t, rss, proc_status("RssAnon:"), proc_status("Threads:"));
+        let line = format!("{} rss_kb={} anon_kb={} threads={}\n", t, rss / 1024, proc_status("RssAnon:"), threads);
         use std::io::Write;
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("rss.log") {
             let _ = f.write_all(line.as_bytes());
@@ -343,22 +359,48 @@ pub fn phone() -> bool {
     *P.get_or_init(|| is_android() && std::env::var("LBRY_DHT_ANNOUNCE").as_deref() != Ok("1"))
 }
 
+/// Was das Gerät über sich sagt, für die Systemanalyse.
+struct Machine {
+    cpu: String,
+    model: String,
+    kernel: String,
+    uptime: u64,
+    swap: (u64, u64),
+    /// Ordner mit den offenen Dateien dieses Programms
+    fd_dir: &'static str,
+}
+
+#[cfg(target_os = "macos")]
+fn machine() -> Machine {
+    use crate::mac::{swap, text, uptime};
+    Machine { cpu: text(c"machdep.cpu.brand_string"), model: text(c"hw.model"), kernel: text(c"kern.osrelease"), uptime: uptime(), swap: swap(), fd_dir: "/dev/fd" }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn machine() -> Machine {
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    Machine {
+        cpu: first_line("/proc/cpuinfo", &["model name", "Hardware", "Processor", "cpu model"]).unwrap_or_default(),
+        model: read("/sys/firmware/devicetree/base/model").trim_matches('\0').trim().to_string(),
+        kernel: read("/proc/sys/kernel/osrelease"),
+        uptime: read("/proc/uptime").split_whitespace().next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) as u64,
+        swap: (meminfo("SwapTotal").unwrap_or(0), meminfo("SwapFree").unwrap_or(0)),
+        fd_dir: "/proc/self/fd",
+    }
+}
+
 pub fn sysinfo_json() -> String {
     let s = snap();
     let (dt, df) = disk();
     let android = is_android();
-    let cpu = first_line("/proc/cpuinfo", &["model name", "Hardware", "Processor", "cpu model"]).unwrap_or_default();
-    let model = std::fs::read_to_string("/sys/firmware/devicetree/base/model").map(|m| m.trim_matches('\0').trim().to_string()).unwrap_or_default();
-    let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
-    let uptime = std::fs::read_to_string("/proc/uptime").ok().and_then(|t| t.split_whitespace().next().and_then(|v| v.parse::<f64>().ok())).unwrap_or(0.0) as u64;
-    let swap_t = meminfo("SwapTotal").unwrap_or(0);
-    let swap_f = meminfo("SwapFree").unwrap_or(0);
-    let open_fds = std::fs::read_dir("/proc/self/fd").map(|d| d.count()).unwrap_or(0);
+    let Machine { cpu, model, kernel, uptime, swap: (swap_t, swap_f), fd_dir } = machine();
+    let open_fds = std::fs::read_dir(fd_dir).map(|d| d.count()).unwrap_or(0);
+    let (rss, threads) = crate::resources::own_memory();
     let q = crate::stats::json_str;
     format!(
         "{{\"ok\":true,\"known\":{},\"os\":{},\"kernel\":{},\"arch\":{},\"cpu\":{},\"model\":{},\"android\":{},\"cores\":{},\"load1\":{:.2},\"uptime\":{},\"ram_total\":{},\"ram_avail\":{},\"swap_total\":{},\"swap_free\":{},\"disk_total\":{},\"disk_free\":{},\"fds_limit\":{},\"fds_open\":{},\"rss\":{},\"threads\":{},\"max_sessions\":{},\"max_per_ip\":{},\"workers\":{},\"pressure\":{}}}",
         s.known, q(&os_name()), q(kernel.trim()), q(std::env::consts::ARCH), q(&cpu), q(&model), android, s.cores, s.load1, uptime, s.ram_total, s.ram_avail, swap_t, swap_f, dt, df, s.fds, open_fds,
-        proc_status("VmRSS:") * 1024, proc_status("Threads:"), max_sessions(), max_per_ip(), workers_from(&s), pressure()
+        rss, threads, max_sessions(), max_per_ip(), workers_from(&s), pressure()
     )
 }
 
@@ -395,7 +437,7 @@ mod tests {
         let s = measure();
         println!("{}", json());
         assert!(s.cores >= 1);
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         assert!(s.known && s.ram_total > 256 << 20 && s.ram_avail <= s.ram_total);
         assert!(crate::hub::parse_json(&json()).is_ok() && crate::hub::parse_json(&sysinfo_json()).is_ok());
     }

@@ -202,7 +202,7 @@ pub fn json() -> String {
             ),
         )
     });
-    let (mem_total, mem_avail) = crate::resources::parse_meminfo(&std::fs::read_to_string("/proc/meminfo").unwrap_or_default());
+    let (mem_total, mem_avail) = crate::resources::memory();
     let rows: Vec<String> = series
         .iter()
         .map(|s| format!("[{},{},{:.1},{},{},{},{},{},{}]", s.t, s.rss, s.cpu, s.threads, s.conns, s.sessions, s.jobs, s.plays, s.tx))
@@ -222,10 +222,6 @@ pub fn json() -> String {
     )
 }
 
-fn read(p: &str) -> String {
-    std::fs::read_to_string(p).unwrap_or_default()
-}
-
 /// Startet den Messfaden (eine Messung alle 5 s). Die CPU-Last ist wie überall in der Oberfläche in Prozent eines Kerns
 /// gerechnet, bei mehreren Kernen sind also Werte über 100 % möglich.
 pub fn start() {
@@ -235,8 +231,7 @@ pub fn start() {
         loop {
             crate::resources::sleep_aligned(STEP_S);
             let now = Instant::now();
-            let (rss, threads) = crate::resources::parse_status(&read("/proc/self/status"));
-            let ticks = crate::resources::parse_stat(&read("/proc/self/stat")).map(|x| x.0).unwrap_or(0);
+            let ((rss, threads), ticks) = (crate::resources::own_memory(), crate::resources::own_ticks());
             let tx_total = crate::stats::bytes_sent_total();
             let (cpu, tx) = match last {
                 Some((t, pt, ptx)) => {
@@ -249,7 +244,7 @@ pub fn start() {
             // Nur jede Minute: Für diese Liste geht Linux die ganze Verbindungstabelle durch, auf Servern mit viel RAM ist sie groß
             // (gemessen auf einem VPS mit 18 GB: 0,5 % eines Kerns bei einer Abfrage alle 5 s).
             if round % (60 / STEP_S) == 0 {
-                conns = crate::resources::count_established(&read("/proc/net/tcp")) + crate::resources::count_established(&read("/proc/net/tcp6"));
+                conns = crate::resources::established();
             }
             round += 1;
             record(Sample {

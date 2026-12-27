@@ -19,6 +19,15 @@ pub fn command(prog: impl AsRef<OsStr>) -> Command {
     c
 }
 
+/// Name des laufenden Programms mit dieser Nummer. Leer, wenn es keines gibt oder das System ihn hier nicht nennt (Windows).
+pub fn name_of(pid: u32) -> String {
+    #[cfg(target_os = "macos")]
+    let name = crate::mac::process_name(pid);
+    #[cfg(not(target_os = "macos"))]
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
+    name.trim().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;

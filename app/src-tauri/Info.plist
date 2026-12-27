@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Ergänzt die Info.plist der Mac-App. Das Fenster zeigt die Oberfläche des Nodes auf 127.0.0.1, ohne die erste Angabe sperrt macOS diese
+     Adresse. Die Texte erklären die Nachfragen des Systems, auf Deutsch stehen sie in mac/de.strings. -->
+<plist version="1.0">
+<dict>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+  <key>NSCameraUsageDescription</key>
+  <string>For recordings and live streams in the creator area.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>For the sound in your recordings and live streams.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>To open the port on your router and to exchange data with nodes in your network.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>To save files that you download.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>To store data on the drive you choose.</string>
+</dict>
+</plist>

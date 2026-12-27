@@ -165,10 +165,10 @@ pub fn cleanup_orphan() {
     let Ok(t) = std::fs::read_to_string(&p) else { return };
     let _ = std::fs::remove_file(&p);
     let Ok(pid) = t.trim().parse::<u32>() else { return };
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
     {
-        let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).unwrap_or_default();
-        if ["kdf", "mm2", "libkdf"].iter().any(|n| comm.trim().starts_with(n)) {
+        let comm = crate::prog::name_of(pid);
+        if ["kdf", "mm2", "libkdf"].iter().any(|n| comm.starts_with(n)) {
             let _ = command("kill").arg(pid.to_string()).status();
             log::info!("KDF: übrig gebliebenen Prozess {pid} beendet");
         }
@@ -177,7 +177,7 @@ pub fn cleanup_orphan() {
     {
         let _ = command("taskkill").args(["/PID", &pid.to_string(), "/F"]).status();
     }
-    #[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", windows)))]
     let _ = pid;
 }
 

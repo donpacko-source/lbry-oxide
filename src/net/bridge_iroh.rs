@@ -1521,8 +1521,10 @@ const POLICY_FILE: &str = "bridge_seeders.tsv";
 
 /// Höchstens ein Zehntel des Arbeitsspeichers für das Verzeichnis aller Seeder (rund 100 Byte je Eintrag).
 fn total_cap() -> usize {
-    let kb = std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find(|l| l.starts_with("MemTotal:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<usize>().ok()));
-    kb.map(|k| (k * 1024 / 10 / 100).clamp(200_000, 20_000_000)).unwrap_or(2_000_000)
+    match crate::resources::memory().0 as usize {
+        0 => 2_000_000,
+        ram => (ram / 10 / 100).clamp(200_000, 20_000_000),
+    }
 }
 
 fn limits_from_settings() -> Limits {

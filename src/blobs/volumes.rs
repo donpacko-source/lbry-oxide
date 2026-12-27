@@ -2,7 +2,7 @@
 //!
 //! Die Node legt ihre Blobs im Ordner `blobs` ab. Dieser Ordner darf ein Link auf ein anderes Laufwerk sein
 //! (`blobs -> /mnt/platte/lbry-blobs`), alle anderen Teile des Programms merken davon nichts. Dieses Modul
-//! 1. erkennt angeschlossene Laufwerke (Linux: `lsblk`, sonst `/proc/mounts`) und ihren freien Platz,
+//! 1. erkennt angeschlossene Laufwerke (Linux: `lsblk`, sonst `/proc/mounts`, macOS: `/Volumes`) und ihren freien Platz,
 //! 2. bindet auf Wunsch eine nicht eingebundene Partition ein,
 //! 3. wechselt den Blob-Speicher auf ein Laufwerk: kopieren, prüfen, Link umlegen, Nachzügler nachkopieren.
 //! Die alte Kopie bleibt liegen, bis der Betreiber sie ausdrücklich löscht. Fehlt das Laufwerk später (abgezogen),
@@ -22,8 +22,8 @@ use std::time::{Duration, Instant};
 const BLOBS: &str = "blobs";
 const INFO_FILE: &str = "storage_volume.txt";
 /// Dateisysteme, die wir für Blobs benutzen (und einbinden) wollen.
-const FS_OK: &[&str] = &["ext2", "ext3", "ext4", "xfs", "btrfs", "exfat", "vfat", "ntfs", "ntfs3", "f2fs"];
-const FS_NET: &[&str] = &["nfs", "nfs4", "cifs", "smb3"];
+const FS_OK: &[&str] = &["ext2", "ext3", "ext4", "xfs", "btrfs", "exfat", "vfat", "ntfs", "ntfs3", "f2fs", "apfs", "hfs"];
+const FS_NET: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs"];
 
 #[derive(Clone, Debug, Default)]
 struct Row {
@@ -69,6 +69,13 @@ fn unescape_mount(s: &str) -> String {
 }
 
 /// (Gerät, Einhängepunkt, Dateisystem, nur lesbar)
+#[cfg(target_os = "macos")]
+fn mounts() -> Vec<(String, String, String, bool)> {
+    crate::mac::mounts()
+}
+
+/// (Gerät, Einhängepunkt, Dateisystem, nur lesbar)
+#[cfg(not(target_os = "macos"))]
 fn mounts() -> Vec<(String, String, String, bool)> {
     let text = fs::read_to_string("/proc/mounts").unwrap_or_default();
     text.lines()
@@ -87,7 +94,7 @@ fn is_system_mount(m: &str) -> bool {
 }
 
 /// Findet das Dateisystem unter `dir` einen Namen über ein Verzeichnis? FAT und exFAT suchen der Reihe nach, ebenso manche
-/// Laufwerke über FUSE. Ohne Auskunft (Windows, macOS) gilt ja.
+/// Laufwerke über FUSE. Ohne Auskunft (Windows) gilt ja.
 pub fn searches_names_fast(dir: &Path) -> bool {
     let Ok(real) = fs::canonicalize(dir) else { return true };
     let mts = mounts();
