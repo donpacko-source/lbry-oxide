@@ -743,8 +743,8 @@ body.guest #shorts .shrail .noguest{display:none}
 
 .nz-act[hidden],.nz-strip[hidden]{display:none}
 /*MENU-V2*//*SETTINGS-V2*/
-/*Versteckte Knöpfe bleiben versteckt, auch wenn eine andere Regel ihnen eine Anzeigeart gibt*/
-button[hidden]{display:none!important}
+/*Versteckte Knöpfe und Zeilen bleiben versteckt, auch wenn eine andere Regel ihnen eine Anzeigeart gibt*/
+button[hidden],.nr[hidden],.sr[hidden],.fchips[hidden]{display:none!important}
 .sxs{display:flex;gap:28px;margin:16px 0 8px}.sxs>div{display:flex;flex-direction:column}.sxs b{font-size:24px;line-height:1.2}
 .sxr{padding:14px 0 12px;border-top:1px solid var(--bd)}.sxh{display:flex;gap:12px;align-items:baseline;justify-content:space-between}.sxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.sxh>b{font-size:17px;flex:none}
 .sxg{display:flex;align-items:flex-end;gap:3px;height:28px;margin-top:8px}.sxg i{flex:1;border-radius:2px;background:#2e9e5b}.sxf{display:flex;justify-content:space-between;margin-top:4px;font-size:12px}

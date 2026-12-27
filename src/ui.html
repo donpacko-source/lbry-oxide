@@ -752,8 +752,8 @@ body.guest #shorts .shrail .noguest{display:none}
 
 .nz-act[hidden],.nz-strip[hidden]{display:none}
 /*MENU-V2*//*SETTINGS-V2*/
-/*Versteckte Knöpfe bleiben versteckt, auch wenn eine andere Regel ihnen eine Anzeigeart gibt*/
-button[hidden]{display:none!important}
+/*Versteckte Knöpfe und Zeilen bleiben versteckt, auch wenn eine andere Regel ihnen eine Anzeigeart gibt*/
+button[hidden],.nr[hidden],.sr[hidden],.fchips[hidden]{display:none!important}
 .sxs{display:flex;gap:28px;margin:16px 0 8px}.sxs>div{display:flex;flex-direction:column}.sxs b{font-size:24px;line-height:1.2}
 .sxr{padding:14px 0 12px;border-top:1px solid var(--bd)}.sxh{display:flex;gap:12px;align-items:baseline;justify-content:space-between}.sxt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.sxh>b{font-size:17px;flex:none}
 .sxg{display:flex;align-items:flex-end;gap:3px;height:28px;margin-top:8px}.sxg i{flex:1;border-radius:2px;background:#2e9e5b}.sxf{display:flex;justify-content:space-between;margin-top:4px;font-size:12px}
@@ -1607,13 +1607,13 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 <div class="bar"><i id="rs_bar" style="width:0"></i></div>
 <div id="rs_warn" class="sm" style="display:none;margin-top:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--bad);color:var(--bad)"></div>
 <details class="ndet nerd"><summary>Arbeitsdaten anzeigen</summary>
-<div class="nr" hidden><span>Laufzeit des Nodes</span><b id="rs_up">–</b></div>
-<div class="nr" hidden><span>Verbindungen</span><b id="rs_conn">–</b></div>
-<div class="nr" hidden><span>Threads</span><b id="rs_thr">–</b></div>
+<div class="nr"><span>Laufzeit des Nodes</span><b id="rs_up">–</b></div>
+<div class="nr"><span>Verbindungen</span><b id="rs_conn">–</b></div>
+<div class="nr"><span>Threads</span><b id="rs_thr">–</b></div>
 <div class="nr"><span>Last (1 Min)</span><b id="rs_load">–</b></div>
 <div class="nr"><span>Server-Arbeitsspeicher</span><b id="rs_sram">–</b></div>
 <div class="nr"><span>Blobs auf der Platte <small class="mut">(Anzahl)</small></span><b id="rs_blobs">–</b></div>
-<div class="nr" hidden><span>Reflector-Quota</span><b id="rs_refl">–</b></div>
+<div class="nr"><span>Reflector-Quota</span><b id="rs_refl">–</b></div>
 <div class="nr"><span>Header-Datei</span><b id="rs_hdr">–</b></div>
 <div class="nr"><span>Upload-Zwischenspeicher</span><b id="rs_upl">–</b></div>
 <div class="nsec">Last und Ressourcen</div>
@@ -1624,7 +1624,7 @@ html.phone .noph,html.phone #lt2.ph0{display:none!important}
 <div class="nr"><span>Threads (jetzt / Spitze)</span><b id="pf_thr">–</b></div>
 <div class="nr"><span>Senderate jetzt</span><b id="pf_tx">–</b></div>
 <div class="nr"><span>Downloads / Videoauslieferungen aktiv</span><b id="pf_act">–</b></div>
-<div class="nr" hidden><span>Server-RAM frei</span><b id="pf_mem">–</b></div>
+<div class="nr"><span>Server-RAM frei</span><b id="pf_mem">–</b></div>
 <div id="pf_ch" class="pfch"></div>
 <div class="nsec">Last nach Tätigkeit</div>
 <div class="pfl" id="pf_t1"></div>
