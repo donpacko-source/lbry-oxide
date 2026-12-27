@@ -150,7 +150,8 @@ pub fn download(e: DownloadEvent) -> bool {
 pub fn open_again() -> bool {
     let exe = std::env::current_exe().unwrap_or_default();
     let Some(app) = exe.ancestors().nth(3).filter(|p| p.extension().is_some_and(|e| e == "app")) else { return false };
-    let wait = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec open \"$2\"";
+    // Ist der Prozess weg, hält macOS die App noch kurz für geöffnet, und ein einfaches `open` tut dann nichts. `-n` startet sie auf jeden Fall
+    let wait = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; sleep 0.5; for i in 1 2 3 4 5; do open -n \"$2\" && exit; sleep 1; done";
     // Eigene Prozessgruppe: macOS beendet mit einer App alles, was noch zu ihrer Gruppe gehört
     std::process::Command::new("/bin/sh").args(["-c", wait, "sh", &std::process::id().to_string()]).arg(app).process_group(0).spawn().is_ok()
 }

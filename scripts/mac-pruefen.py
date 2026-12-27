@@ -311,9 +311,10 @@ time.sleep(2)
 skript('tell application "System Events" to keystroke "/tmp/bild zum hochladen.txt"')
 time.sleep(2)
 bild("mac-24-datei", 1024)
-for _ in range(2):   # Pfad bestätigen, dann „Öffnen“
+for _ in range(5):   # Pfad bestätigen, dann „Öffnen“. Langsame Rechner verschlucken gelegentlich eine Taste
     skript('tell application "System Events" to key code 36')
-    time.sleep(2)
+    if warte(3, lambda: antwort.get(nr)):
+        break
 a = js_da(nr, 15)
 time.sleep(2)
 bild("mac-24-datei-danach", 1024)
@@ -425,12 +426,20 @@ print(sh("ps", "-axo", "pid,rss,%cpu,comm", "-r").split("\n")[0])
 print("\n".join(x for x in sh("ps", "-axo", "pid,rss,%cpu,comm").split("\n") if "LBRY" in x or "WebKit" in x))
 
 # ================================================================ neu starten, beenden
-alt = pid()
-print("Neustart:", api("/api/restart", "{}"))
-if not pruef("Node neu starten", bool(warte(60, lambda: pid() not in (0, alt) and api("/api/resources"))), f"{alt} -> {pid()}"):
-    sh("open", APP)
-    da()
-pruef("KDF endet mit der App", not kdf(), kdf())
+wege = [pid()]
+for i in range(5):
+    alt = pid()
+    api("/api/restart", "{}")
+    if warte(60, lambda: pid() not in (0, alt) and api("/api/resources")):
+        wege.append(pid())
+        if i == 0:
+            pruef("KDF endet mit der App", not kdf(), kdf())
+        time.sleep(2)
+    else:
+        wege.append(0)
+        sh("open", APP)
+        da()
+pruef("Fünfmal Node neu starten", 0 not in wege, wege)
 time.sleep(6)
 bild("mac-40-neustart", 1024)
 pruef("Nach dem Neustart läuft die App genau einmal", len(sh("pgrep", "-x", NAME).split()) == 1, sh("pgrep", "-x", NAME).replace("\n", " "))
