@@ -7,8 +7,8 @@ $ErrorActionPreference = 'Stop'
 $api = 'http://127.0.0.1:5580/api'
 $env:LBRY_TEST_NET = '1'   # eigene Treffpunkte: Der Prüflauf soll fremde Nodes und Brücken in Ruhe lassen
 $env:LBRY_BRIDGE_HELLO_PORT = '5998'
-# Die App tut nach 20 Sekunden so, als tippte jemand auf diesen Link. Er zeigt auf den Node selbst, das Netz bleibt außen vor
-$marke = [guid]::NewGuid().ToString('N'); $env:LBRY_LINK_PROBE = "http://127.0.0.1:5580/?probe=$marke"
+# Was in dieser Datei steht, führt die Oberfläche der App aus
+$env:LBRY_APP_PROBE = Join-Path $env:TEMP 'lbry-probe.js'; Remove-Item $env:LBRY_APP_PROBE -ErrorAction SilentlyContinue
 
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Linq; using System.Runtime.InteropServices; using System.Text; using System.Threading;
@@ -52,7 +52,10 @@ Write-Host "App gestartet: $da"
 1..12 | ForEach-Object { try { Invoke-RestMethod "$api/resources" -TimeoutSec 20 | Out-Null } catch {}; Start-Sleep 5 }
 $w = [Fenster]::Stop(); Zeige 'App, erste Minute' $w
 
-# Ein Link nach draußen muss im Standardbrowser aufgehen
+# Ein Link nach draußen muss im Standardbrowser aufgehen. Dieser zeigt auf den Node selbst, das Netz bleibt außen vor
+$marke = [guid]::NewGuid().ToString('N')
+Set-Content "$env:LBRY_APP_PROBE.neu" "{const a=document.createElement('a');a.href='http://127.0.0.1:5580/?probe=$marke';a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove()}"
+Move-Item "$env:LBRY_APP_PROBE.neu" $env:LBRY_APP_PROBE -Force
 $link = Warte 30 { $p = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*$marke*" }); $p | ForEach-Object { Write-Host "  $($_.Name)" }; $p.Count -gt 0 }
 Write-Host "Link nach draußen geht im Standardbrowser auf: $link"
 Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

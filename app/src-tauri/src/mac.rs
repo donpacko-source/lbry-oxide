@@ -3,6 +3,7 @@
 //!   abgebrochen, und Löschen, Handeln oder Umbenennen täten nichts.
 //! - Herunterladen: Ohne eigene Behandlung bricht das Fenster jeden Download ab.
 //! - Bremse: macOS drosselt Apps, deren Fenster verdeckt ist. Der Node soll trotzdem weiter abgeben.
+//! - Neustart und das mitgelieferte KDF.
 use block2::Block;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
@@ -108,6 +109,22 @@ pub fn download(e: DownloadEvent) -> bool {
         _ => {}
     }
     true
+}
+
+/// Öffnet die App noch einmal, sobald dieser Prozess beendet ist. `false`, wenn sie nicht als .app läuft.
+/// Tauris eigener Neustart startet die zweite sofort daneben: Dann stehen zwei Symbole im Dock, und das neue Fenster bleibt hinten.
+pub fn open_again() -> bool {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let Some(app) = exe.ancestors().nth(3).filter(|p| p.extension().is_some_and(|e| e == "app")) else { return false };
+    let wait = "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec open \"$2\"";
+    std::process::Command::new("/bin/sh").args(["-c", wait, "sh", &std::process::id().to_string()]).arg(app).spawn().is_ok()
+}
+
+/// KDF (Handel) liegt in der App neben dem Programm, weil es für macOS nirgends fertig zu laden ist (app/kdf/README.md).
+pub fn bundled_kdf() {
+    if let Some(p) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("kdf"))).filter(|p| p.is_file()) {
+        std::env::set_var("LBRY_KDF_BIN", p);
+    }
 }
 
 /// Der Node arbeitet auch bei verdecktem Fenster in vollem Tempo. Schlafen darf der Mac trotzdem wie eingestellt.

@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "macOS": {
+      "files": {
+        "MacOS/kdf": "kdf/kdf",
+        "Resources/kdf/README.md": "../kdf/README.md",
+        "Resources/kdf/LICENSE": "../../android/kdf/LICENSE"
+      }
+    }
+  }
+}

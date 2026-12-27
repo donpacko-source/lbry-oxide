@@ -1175,7 +1175,7 @@ fn job_set(running: bool, phase: &str, err: &str) {
 
 pub fn job_json() -> String {
     let j = JOB.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    format!("{{\"running\":{},\"phase\":{},\"err\":{},\"supported\":{}}}", j.0, json_str(&j.1), json_str(&j.2), asset().is_some() || bundled().is_some())
+    format!("{{\"running\":{},\"phase\":{},\"err\":{},\"supported\":{},\"bundled\":{}}}", j.0, json_str(&j.1), json_str(&j.2), asset().is_some() || bundled().is_some(), bundled().is_some())
 }
 
 fn u16le(b: &[u8], o: usize) -> Option<usize> {

@@ -184,11 +184,17 @@ jobs:
           & $m -Scan -ScanType 3 -DisableRemediation -File (Get-Item "dist/$env:BIN-windows-setup.exe").FullName
           & $m -Scan -ScanType 3 -DisableRemediation -File $env:APP
 
+  # Handel auf dem Mac: KDF gibt es dafür nicht fertig zu laden, deshalb liegt es in der App (dauert nur beim ersten Mal)
+  kdf-mac:
+    name: KDF
+    if: inputs.nur == '' || inputs.nur == 'mac'
+    uses: ./.github/workflows/kdf-mac.yml
+
   # Eine App für beide Prozessorarten (Apple und Intel). Unterschrieben ist sie nur "ad hoc", also ohne Entwicklerkonto bei Apple:
   # Beim ersten Start muss man sie in den Systemeinstellungen erlauben (docs/HANDBOOK.md)
   mac:
     name: mac-app
-    if: inputs.nur == '' || inputs.nur == 'mac'
+    needs: kdf-mac
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -213,9 +219,23 @@ jobs:
         working-directory: app
         run: npm run tauri -- icon src-tauri/icon-mac.png
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kdf-mac-*
+          path: kdf-teile
+          merge-multiple: true
+
+      - name: KDF für beide Prozessorarten zusammenfügen
+        run: |
+          mkdir -p app/src-tauri/kdf && lipo -create kdf-teile/kdf-aarch64 kdf-teile/kdf-x86_64 -output app/src-tauri/kdf/kdf
+          chmod 755 app/src-tauri/kdf/kdf && codesign --force --sign - app/src-tauri/kdf/kdf && ls -la app/src-tauri/kdf
+
+      # CI=false: Sonst lässt das Werkzeug die Gestaltung des DMG-Fensters weg
       - name: Bauen
         working-directory: app
-        run: npm run tauri -- build --target universal-apple-darwin
+        env:
+          CI: "false"
+        run: npm run tauri -- build --target universal-apple-darwin --config src-tauri/mac/kdf.conf.json
 
       - name: Fester Dateiname
         run: |
@@ -231,6 +251,19 @@ jobs:
       # Kopieren, starten, bedienen, neu starten, beenden. Läuft das nicht durch, entsteht kein Release
       - name: Auf echtem Mac prüfen
         run: python3 scripts/mac-pruefen.py "dist/$BIN-macos.dmg" bilder
+
+  # Dieselbe Datei auf einem Mac mit Intel-Prozessor
+  mac-intel:
+    name: mac-intel
+    needs: mac
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-app
+          path: dist
+      - run: python3 scripts/mac-pruefen.py "dist/$BIN-macos.dmg" bilder
 
   android:
     name: Android
@@ -278,7 +311,7 @@ jobs:
 
   release:
     name: Entwurf für das Release
-    needs: [programm, installer, mac, apk]
+    needs: [programm, installer, mac, mac-intel, apk]
     if: startsWith(inputs.version, 'v')
     runs-on: ubuntu-22.04
     steps:
@@ -315,7 +348,7 @@ jobs:
 
           Windows, macOS and Android ask before the first start, because the files do not come from a store. On the Mac, open the app once, then allow it in System Settings, Privacy & Security, "Open Anyway".
 
-          The Android app contains the Komodo DeFi Framework 3.0.0-beta (GPL-3.0). Source code: https://github.com/KomodoPlatform/komodo-defi-framework/tree/v3.0.0-beta
+          The Android app and the Mac app contain the Komodo DeFi Framework 3.0.0-beta (GPL-3.0). Source code: https://github.com/KomodoPlatform/komodo-defi-framework/tree/v3.0.0-beta
 
           Handbook: $D/HANDBOOK.md
           Handbuch: $D/HANDBUCH.md

@@ -35,11 +35,16 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let dir = dir.to_string_lossy().to_string();
+            #[cfg(target_os = "macos")]
+            mac::bundled_kdf();
 
-            // "Node neu starten" in der Oberfläche: Die App startet sich neu (Windows). Auf dem Handy beendet sie sich;
-            // man öffnet sie wieder.
+            // "Node neu starten" in der Oberfläche: Die App startet sich neu. Auf dem Handy beendet sie sich; man öffnet sie wieder.
             let handle = app.handle().clone();
             lbry_node::set_restart_handler(Box::new(move || {
+                #[cfg(target_os = "macos")]
+                if mac::open_again() {
+                    return handle.exit(0);
+                }
                 #[cfg(desktop)]
                 handle.restart();
                 #[cfg(mobile)]
@@ -64,11 +69,15 @@ pub fn run() {
                 win.with_webview(mac::dialogs)?;
                 mac::keep_running();
             }
-            // Für den Prüflauf auf echtem Windows (scripts/windows-fenster.ps1): so tun, als tippte jemand auf diesen Link
-            if let Ok(url) = std::env::var("LBRY_LINK_PROBE") {
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(20));
-                    let _ = win.eval(format!("{{let a=document.createElement('a');a.href={url:?};a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove()}}"));
+            // Für die Prüfläufe auf echtem Windows und echtem Mac (scripts/windows-fenster.ps1, scripts/mac-pruefen.py): Was in dieser Datei
+            // steht, führt die Oberfläche aus. So lassen sich Links, Rückfragen und Downloads ohne Hand am Rechner auslösen
+            if let Some(file) = std::env::var_os("LBRY_APP_PROBE").map(std::path::PathBuf::from) {
+                std::thread::spawn(move || loop {
+                    if let Ok(js) = std::fs::read_to_string(&file) {
+                        let _ = std::fs::remove_file(&file);
+                        let _ = win.eval(js);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(300));
                 });
             }
 
