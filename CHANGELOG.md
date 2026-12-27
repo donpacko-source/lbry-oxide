@@ -3,7 +3,7 @@
 ## 0.8.0
 
 - Share what you watch: the node asks once, at the first start. With a Yes, watched videos stay until the space is needed, and other LBRY Oxide nodes download them straight from you, even with a closed port. Phones share on Wi-Fi only, at most 2 GB a day. Without a Yes, what you only watched is never offered. With it, everything complete on your node is, and your IP address is public next to it
-- Much faster: lists, channels, years and search need far fewer round trips to the wallet server, the home page is there at once with its last picture, nothing jumps while pages open, and going back is instant. The phone app starts with its last list, too
+- Much faster: channels, years and search need far fewer round trips to the wallet server. Lists you saw a short while ago are there at once and refresh alongside, and the next pages are already waiting. The home page opens with its last picture, nothing jumps while pages open, and going back is instant. The phone app starts with its last list, too
 - Preview pictures no longer stay empty when many are needed at once
 - Deleting a video while it is still downloading now stops the download
 - Your visibility in the network and viewer mode apply at once, without a restart
