@@ -483,6 +483,7 @@ def blatt_unten(n=3):
 def handel():
     """Wallet und Handel mit erdachten Daten ansehen, danach das echte KDF über die Oberfläche einschalten."""
     falsch(("/api/kdf/", "/api/price", "/api/market/", "/api/wallet/", "/api/spv", "/api/supports"))
+    neu()  # sonst fragt die App über ihre offene Verbindung weiter den echten Node
     area("wallet", 12)
     shot("h0_wallet")
     print("HANDEL", texts(30))
@@ -1132,6 +1133,9 @@ def klassisch():
         oben()
 
     falsch(erdacht)
+    setze(look="klassisch", theme="dark")  # Neustart, sonst fragt die App über ihre offene Verbindung weiter den echten Node
+    adb("shell", "input", "tap", "1010", "208")
+    time.sleep(2)
     handeln("kl_handel")
     area("wallet", 8)
     pages("kl_wallet_voll", 2)
@@ -1142,9 +1146,9 @@ def klassisch():
         shot("kl_" + k)
     area("shorts", 7)
     shot("kl_shorts")
+    falsch(erdacht)
     setze(look="klassisch", theme="light")
     shot("kl_hell_start")
-    falsch(erdacht)
     adb("shell", "input", "tap", "1010", "208")
     time.sleep(2)
     shot("kl_hell_menue")
