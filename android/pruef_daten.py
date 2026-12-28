@@ -26,11 +26,11 @@ C=['LBC','LTC','KMD','DOGE','DGB','FIRO','DASH','BCH','QTUM','BTC']
 def zensus():
     """Eine Zählung und ihr Verlauf mit erfundenen Zahlen, wie sie census.json und census_days.tsv im Node haben."""
     G = 2 ** 30
-    r = lambda how, on, gb=0, videos=0, ver='0.8.1', up=4 * 86400: dict(how=how, on=on, me=False, **(dict(ver=ver, up=up, videos=videos, bytes=int(gb * G)) if gb else {}))
-    l = [r('o', True, 343.3, 3371), r('o', True, 86, 912, '0.8.0'), r('o', True, 41, 530), r('d', True, 28, 340), r('o', True, 19, 210), r('d', True, 11, 170), r('d', True, 9, 120, '0.7.9'), r('o', True, 6, 80), r('d', True, 4, 55), r('s', True), r('s', False), r('s', False)]
-    each = ''.join('1' if random.random() < .91 else '2' if random.random() < .75 else '3' for _ in range(512))
-    c = dict(nodes=9, one=each.count('1'), two=each.count('2'), more=each.count('3'), each=each)
-    j = dict(ok=True, v=2, at=now - 7200, seen=12, on=10, open=5, direct=4, silent=3, videos=5172, copies_all=5788, bytes=int(547.3 * G), bytes_once=int(489 * G), sure=True, copies=c, vers=[['0.8.1', 7], ['0.8.0', 1], ['0.7.9', 1]], list=l)
+    ein = '1' * 24
+    r = lambda how, on, gb=0, videos=0, up=4 * 86400, h=ein: dict(how=how, on=on, me=False, h=h, **(dict(up=up, videos=videos, bytes=int(gb * G)) if gb else {}))
+    l = [r('o', True, 343.3, 3371), r('o', True, 86, 912, 12 * 86400), r('o', True, 41, 530, 62000, '000000111111111111111111'), r('d', True, 28, 340), r('o', True, 19, 210), r('d', True, 11, 170, 18000, '111110000000000000111111'), r('d', True, 9, 120, 6000, '000000011111110000000011'), r('o', True, 6, 80), r('d', True, 4, 55, 15000, '110000000000000000011111'), r('s', False, h='111111100000000000000000'), r('s', False, h='000000001111110000000000'), r('s', False, h='000111000000000000000000')]
+    c = dict(nodes=9, one=466, two=29, three=12, more=5)
+    j = dict(ok=True, v=2, at=now - 7200, seen=12, on=9, open=5, direct=4, silent=3, videos=5172, copies_all=5788, bytes=int(547.3 * G), bytes_once=int(489 * G), sure=True, about=True, copies=c, hours=[sum(x['h'][i] == '1' for x in l) for i in range(24)], list=l)
     seen = [1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 5, 6, 6, 7, 7, 7, 7, 7, 7, 8, 9, 10, 10, 11, 11]
     tage = [(now // 86400 - 29 + i) * 86400 + 43200 for i in range(29)]
     zeilen = [f'{a}\t{n}\t{max(1, n - 1 - i // 10)}\t{"f" if i < 12 else "o"}' for i, (a, n) in enumerate(zip(tage, seen))]

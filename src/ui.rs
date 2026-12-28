@@ -798,9 +798,9 @@ fn home_login_page(req: &str) -> String {
     let de = header(req, "accept-language").is_some_and(|v| v.trim_start().to_ascii_lowercase().starts_with("de"));
     let t: &[(&str, &str, &str)] = &[
         ("{{LANG}}", "de", "en"),
-        ("{{TITLE}}", "Anmelden", "Sign in"),
+        ("{{TITLE}}", "Anmelden", "Log in"),
         ("{{PW}}", "Passwort", "Password"),
-        ("{{GO}}", "Anmelden", "Sign in"),
+        ("{{GO}}", "Anmelden", "Log in"),
         ("{{HINT}}", "Das Passwort hast du beim Einrichten festgelegt. In Docker steht es sonst im Protokoll.", "You chose the password during setup. In Docker you find it in the log otherwise."),
         ("{{WRONG}}", "Das Passwort stimmt nicht.", "The password is not correct."),
         ("{{WAIT}}", "Zu viele Versuche. Warte noch {n} Sekunden.", "Too many attempts. Wait another {n} seconds."),

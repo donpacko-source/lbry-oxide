@@ -14,7 +14,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY ${TARGETARCH}/lbry-oxide /usr/local/bin/lbry-oxide
 COPY start.sh /usr/local/bin/start.sh
-ENV LBRY_DOCKER=1 LBRY_NO_BROWSER=1 LBRY_DATA_DIR=/data HOME=/data LBRY_UI_PASSWORD=
+ENV LBRY_DOCKER=1 LBRY_NO_BROWSER=1 LBRY_DATA_DIR=/data HOME=/data
 VOLUME /data
 WORKDIR /data
 HEALTHCHECK --interval=1m --timeout=10s --start-period=1m CMD curl -fsS -o /dev/null "http://127.0.0.1:${LBRY_UI_PORT:-5580}/api/home"

@@ -12,7 +12,7 @@ function pwForm(first){const d=E('div'),old=H&&!first?field('Bisheriges Passwort
  const go=btn(first?'Einschalten':'Speichern','',async()=>{m.textContent='';if([...a.value].length<8){m.textContent=T('Das Passwort braucht mindestens 8 Zeichen');return}if(a.value!==c.value){m.textContent=T('Die beiden Passwörter sind nicht gleich.');return}
   go.disabled=true;const ok=await post(first?{key:a.value,on:true}:{key:a.value,now:old?old.value:''},m);go.disabled=false;if(ok)edit=false,paint()});
  const l=E('div','inl');l.appendChild(go);if(!first)l.appendChild(btn('Abbrechen','alt',()=>{edit=false;paint()}));d.append(l,m);return d}
-function paint(){b.textContent='';if(!J)return;box.hidden=!J.possible;$('acc_homev').textContent=T(J.on?'an':'aus');
+function paint(){b.textContent='';if(!J)return;box.hidden=!J.possible;window.hmOn=J.on;$('acc_homev').textContent=T(J.on?'an':'aus');
  b.appendChild(E('div','sm mut',T('Öffne diese Oberfläche auch auf deinem Handy oder einem anderen PC. Dafür braucht sie ein Passwort. Aus dem Internet kommt niemand herein, auch nicht mit Passwort.')));
  const msg=E('div','sm mut hmsg');
  if(!J.on){if(J.password&&!edit){const l=E('div','inl');l.append(btn('Einschalten','',()=>post({on:true},msg)),btn('Passwort ändern','alt',()=>{edit=true;paint()}));b.append(l,msg)}else b.appendChild(pwForm(!J.password));return}
@@ -24,7 +24,7 @@ function paint(){b.textContent='';if(!J)return;box.hidden=!J.possible;$('acc_hom
  if(!H&&window.FW&&FW.win){const h=FW.hint();if(h&&(h[1]||h[0]===FW.note())){const w=E('div','sm warn');w.style.marginTop='10px';w.appendChild(E('div',null,h[0]));if(h[1])w.appendChild(btn('Firewall freigeben','alt',()=>FW.set(true)));b.appendChild(w)}}
  /*Wallet und Handel*/
  {const l=E('div','sr'),n=E('label','srl',T('Wallet auch im Heimnetz')),w=E('input','sw');w.type='checkbox';w.id='hm_money';n.htmlFor='hm_money';w.checked=!!J.money;l.append(n,w);
-  const h=E('div','srt sm mut',T('Ab Werk gesperrt: Die Übertragung ist nicht verschlüsselt. Wer in deinem WLAN mitliest, könnte dein Wallet-Passwort oder die 12 Wörter sehen. Schalte es nur in einem Netz ein, dem du vertraust.'));
+  const h=E('div','srt sm mut',T('Zahlungen, Wallet-Passwort und die 12 Wörter sind hier ab Werk gesperrt, denn die Übertragung ist nicht verschlüsselt. Wer in deinem WLAN mitliest, könnte sie sehen. Schalte es nur in einem Netz ein, dem du vertraust.'));
   const ask=E('div');w.onchange=async()=>{msg.textContent='';ask.textContent='';if(w.checked&&H){w.checked=false;const p=field('Passwort dieser Oberfläche','current-password'),g=btn('Erlauben','',async()=>{if(await post({money:true,now:p.value},msg)){H.money=true}});const x=E('div','inl');x.appendChild(g);ask.append(p,x);p.focus();return}
    if(!await post({money:w.checked},msg))w.checked=!w.checked;else if(H)H.money=w.checked};b.append(l,h,ask)}
  /*Angemeldete Geräte*/

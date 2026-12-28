@@ -68,8 +68,8 @@ Dann `systemctl enable --now lbry-oxide`. Den Zugang im Heimnetz schaltest du so
 
 ## Wallet und unterwegs
 
-Im Heimnetz ist die Übertragung nicht verschlüsselt. Deshalb nimmt der Node dort nichts an, was ein Wallet-Passwort oder die 12 Wörter enthält: kein
-Entsperren, Zahlen, Veröffentlichen oder Handeln. Ansehen, Laden, Sichern und Einstellen gehen ganz normal. Für das Wallet gibt es zwei Wege:
+Im Heimnetz ist die Übertragung nicht verschlüsselt. Deshalb ist dort alles rund ums Wallet gesperrt: Entsperren, Zahlen, Veröffentlichen und Handeln.
+Ansehen, Laden, Sichern und Einstellen gehen ganz normal. Für das Wallet gibt es zwei Wege:
 
 - **Mit einem SSH-Tunnel**, dann ist alles verschlüsselt. Am PC `ssh -L 5580:127.0.0.1:5580 NUTZER@ADRESSE` offen halten und
   `http://127.0.0.1:5580` öffnen. Dort gilt keine Sperre.
@@ -90,7 +90,8 @@ dem Internet dort nicht, auch nicht mit richtigem Passwort.
 | UDP 7843 | direkter Weg zwischen LBRY Oxide | nein, das geht meist auch so |
 
 Ist einer schon belegt, trägst du in `compose.yaml` unter `environment` einen anderen ein: `LBRY_HOME_PORT` (5582), `LBRY_TCP_PORT` (5555),
-`LBRY_DHT_PORT` (5557).
+`LBRY_DHT_PORT` (5557). Auf dem Gerät selbst belegt der Node außerdem 5580 (`LBRY_UI_PORT`), 5566 (`LBRY_REFLECTOR_PORT`) und 5581
+(`LBRY_GUEST_PORT`).
 
 ## Aktualisieren, umziehen, Passwort vergessen
 

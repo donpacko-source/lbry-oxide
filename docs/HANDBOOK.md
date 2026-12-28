@@ -45,6 +45,9 @@ ports. If the firewall of macOS is on, also allow incoming connections. Trading 
 The data is in the folder you start it in. Choose another folder with `--data-dir <folder>` and another port for the interface with
 `--ui-port <port>`.
 
+**NAS, Raspberry Pi or home server, with or without Docker [in test].** The device is always on, you use it from your phone or PC. There is a short guide
+of its own: [DOCKER.md](DOCKER.md).
+
 **Server (VPS, Debian or Ubuntu, as root).** The script installs what is missing, builds the program, opens the firewall and sets up a
 service that starts by itself after a reboot:
 
@@ -58,6 +61,11 @@ The interface can only be reached on the server itself. Keep a tunnel open on yo
 install apps; allow it. Node, trading and studio are in the app. To keep the node running in the background, allow that under
 **Settings → Phone & battery**. **Uninstalling deletes everything, including the wallet. Write down the 12 words first.** Without the app it
 works with Termux from F-Droid: `pkg install rust git`, then build as below and open the interface in the phone's browser.
+
+**Open it in the home network [in test].** If the node runs on your PC, you can reach the same interface from your phone or another device in your Wi-Fi.
+Turn it on under **Settings → Access → Open in the home network** and think of a password, at least 8 characters. The address is then shown there, for
+example `http://192.168.178.20:5582`. Addresses from the internet get no answer, not even with the password. Nothing is encrypted in the home network, so
+payments, passwords and the 12 words stay locked there until you allow **Wallet in the home network too**.
 
 **From source.** You need a current Rust:
 
@@ -181,6 +189,12 @@ Under **Creator → Back up**. The basis is your own export from Google (Takeout
 3. Look at the cost, enter a maximum amount, start. The node never spends more.
 
 It publishes one by one, the oldest first. The date from YouTube is kept if you like. Not yet tried with a real export.
+
+### Preserve an Odysee channel
+
+Under **Creator → Back up → Odysee**, find your channel by its name or its Odysee link and tap **Preserve channel**. Your node then downloads everything from
+the channel, keeps it and also fetches what is new. If it is a **Seeder**, others download it from there even if Odysee ever stops offering it. You need no
+key and no account for this, it works with any channel. If you want to keep publishing under the channel, you need its key, see below.
 
 ### Take over old channels [in test]
 
@@ -309,10 +323,13 @@ You can, for example, run a node at home, a server and a phone, all with the sam
 - **Your IP address is visible** to everyone your node talks to directly. Whoever is listed as a provider is in the DHT with their IP.
 - **A bridge sees** which videos its seeders offer. Choose bridges you trust.
 - **Wrong data does not get through.** Every blob is compared with its checksum.
-- **The interface** can only be reached on the device itself. From outside, use an SSH tunnel, not port forwarding. On a phone the node only answers the
-  app itself, other apps cannot get in without a key.
-- **Census:** twice a day the node reports figures (number of videos, size, uptime), so that it becomes visible what is rare in the network. Titles, names and files are
-  not included. Turn it off under **Network → Weight** or with `census_public` = 0.
+- **The interface** can only be reached on the device itself by default, and in the home network with a password if you want (see
+  [Getting started](#1-getting-started)). From outside, use an SSH tunnel or a VPN, not port forwarding. On a phone the node only answers the app itself,
+  other apps cannot get in without a key.
+- **Census:** to show how large the network is and what exists in it only once, a visible node reports once an hour that it is on. Whoever counts gets figures
+  from it (number of videos, size, uptime, version) and a sample of up to 512 videos as short codes. Titles and names are not included, but whoever knows a
+  video can work out its code. That is why only what your node offers to everyone anyway is named. Turn it off under
+  **Network → Census** at the very bottom or with `census_public` = 0.
 - **New versions:** once a day the node checks at GitHub whether there is a newer version. GitHub sees your IP address then. It never downloads or installs anything by
   itself. Turn it off under **Settings → Appearance** or with `update_hint` = 0.
 - **Back up these files:** `bridge_key.bin`, your wallet and its `.chankeys` file.
@@ -360,12 +377,13 @@ the file `lbry-oxide`. On the server:
 | Problem | Hint |
 |---|---|
 | The page on 5580 does not load | Is the node running? On a server: is the SSH tunnel open? |
+| The page on 5582 does not load | Is **Open in the home network** on, and is the other device in the same network, not in the guest Wi-Fi? On Windows the firewall has to let the node through as well: **Network → Iroh → Ways → Windows Firewall** |
 | No contacts in the network | Wait a few minutes, then check the UDP port in router and firewall |
 | Others cannot find me | Is the port open from outside? On Windows, first look at **Network → Iroh → Ways → Windows Firewall**. Otherwise choose the role **Seeder**: other LBRY Oxide nodes then download from you without an open port, too, and a bridge helps the other LBRY apps |
 | The seeder reports nothing | Is the bridge running, is its ID right (exactly 64 characters, 0–9 and a–f), are both nodes up to date? |
 | Search and channels stay empty | The wallet server does not answer. **Settings → Server** shows which one is used and whether there is a spare |
 | No trading pair appears | KDF must be running. More coins can be added under **Pairs** |
-| Camera or microphone do not work | Open the page over `localhost`, on a server through the tunnel |
+| Camera or microphone do not work | Open the page over `localhost`, on a server through the tunnel. It does not work in the home network |
 
 At the very bottom of **Node** there is **Copy diagnostics**. The text contains no passwords and no keys and helps with a bug report under
 [Issues](https://github.com/donpacko-source/lbry-oxide/issues).

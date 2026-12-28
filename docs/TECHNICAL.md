@@ -50,6 +50,7 @@ flowchart LR
 | Software | project pages, releases, source code with `git clone` | `src/content/` |
 | Trading | control of the Komodo DeFi Framework, a separate program | `src/trade/` |
 | Apps | Windows and macOS (Tauri), Android (Kotlin), the node runs inside the app | `app/`, `android/` |
+| Docker | one image for x86-64 and ARM64, built from the finished programs of the release | `docker/`, `compose.yaml` |
 
 **Rules**
 
@@ -373,7 +374,7 @@ damage appears in a short time, the check stops, because that points to a dying 
 - **Direct search:** the node keeps a list of all reachable DHT nodes (`dht_nodes.txt`), renewed every 6 hours, on a phone at most once a day. With it, it asks
   the closest nodes for a video all at once. Without the list it searches the usual way.
 - **Own meeting points** in the same DHT, each a fixed key: `SHA-384("lbry-node-bridge-v1")` for bridges, `SHA-384("lbry-node-reflector-v1")` for reflectors,
-  `SHA-384("lbry-feed-nodes-v1")` for the feed and one per half day for the census, plus one per video for seeders without an open port (2.7, item 4). Other LBRY programs only see announcements for hashes they do not know.
+  `SHA-384("lbry-feed-nodes-v1")` for the feed, one per half day and one per hour for the census (9.3), plus one per video for seeders without an open port (2.7, item 4). Other LBRY programs only see announcements for hashes they do not know.
 - **iroh address** (`iroh_dht`): one entry per node, every 6 hours. It is not signed, iroh checks the ID when connecting.
 - **Router** (`src/net/portmap.rs`): the node asks it over UPnP or NAT-PMP for TCP 5555 (videos) and UDP 5557 (DHT), and depending on the role for the
   ports of the bridge, iroh and the reflector. The openings last one hour and are renewed every 20 minutes. `portmap` = 0 turns this off.
@@ -483,12 +484,11 @@ Changes:
 
 ## 9. Census
 
-**[in test]** A small, voluntary protocol: nodes report how much they hold, and anyone can evaluate the whole network. Any node or client in the LBRY DHT can
-implement it, for example in Go. Source: `src/stats/census.rs`.
+**[in test]** A small, voluntary protocol: nodes report that they exist and how much they hold, and anyone can evaluate the whole network. Any node or
+client in the LBRY DHT can implement it, for example in Go. Source: `src/stats/census.rs` and `src/stats/census_days.rs`.
 
-Without a census nobody knows how much is stored where. Streams are spread evenly over 4096 areas, each node reports
-how many complete streams it holds per area, and the sum shows which areas have few or no holders. This is the base
-for deciding what to fetch next. It is not a replacement for checking: the figures are self-reported.
+Without a census nobody knows how many nodes there are, what they hold together and what exists only once. It is not a replacement for checking: the
+figures are self-reported.
 
 ### 9.1 Areas
 
@@ -512,6 +512,9 @@ blobs=9000
 bytes=190000000000
 limit_gb=400
 cover=<8192 hex characters>
+node=0011223344556677
+sample=<280 times 12 hex characters>
+days=20789:12:9,20790:13:10
 ```
 
 | Key | Meaning |
@@ -519,20 +522,26 @@ cover=<8192 hex characters>
 | `ver` | Client name and version, at most 24 characters from `A-Z a-z 0-9 . - _`, for example `lbry-oxide-0.8.1`. Use your own client name so mixed networks can be told apart |
 | `at` | Time of the measurement, seconds since 1970 |
 | `up` | Uptime in seconds |
-| `streams` | Streams known (complete or not) |
-| `complete` | Streams held completely, so `complete <= streams` |
+| `streams` | Streams (complete or not) that the node offers |
+| `complete` | Of these, held completely, so `complete <= streams` |
 | `blobs` | Blobs stored |
 | `bytes` | Bytes stored |
 | `limit_gb` | Storage limit in GB (0 = none) |
 | `cover` | 4096 bytes as 8192 lowercase hex characters. Byte *i* is the number of **complete** streams whose SD hash starts with the three hex characters of *i*, capped at 255 |
+| `node` | Since 0.8.1: the first 16 hex characters of the DHT node ID. It tells the asking node whether the one it means really is at that address |
+| `sample` | Since 0.8.1: a sample of the complete streams, see 9.6. No separators, ascending, 12 hex characters per stream, at most 512 streams |
+| `days` | Since 0.8.1: the node's own counts of the last 60 days, separated by commas: `day:seen:on`, the day as the number of days since 1970 |
 
-Unknown keys must be ignored. A report without a valid `cover` of exactly 8192 characters is rejected.
+Unknown keys must be ignored. A report without a valid `cover` of exactly 8192 characters is rejected, and so is one with more than 20 PB or
+100 million streams.
 
-**The report holds no hashes, titles, names or files.** No single stream can be read from the map.
+**The report holds no titles, names or files.** The sample does name single videos, though: whoever knows the SD hash of a video can work out whether it is
+in the sample of a node. So only what the node offers to everyone anyway belongs in it. What was only watched, or is set to "do not offer", is missing from
+the whole report except for `blobs` and `bytes`.
 
 ### 9.3 Announcing in the DHT
 
-Twice a day there is a new rendezvous key. The half-day is the UTC date and the hour block, `T00` from 00:00 to
+**Half-day.** Twice a day there is a new rendezvous key. The half-day is the UTC date and the hour block, `T00` from 00:00 to
 11:59 and `T12` from 12:00 to 23:59:
 
 ```
@@ -540,11 +549,28 @@ slot = "2026-12-04T12"
 key  = SHA-384( "lbry-node-census-v1:" + slot )        (48 bytes, like a blob hash)
 ```
 
-A node announces this key like any blob hash (store with its TCP blob port). Announcements expire, so repeat them
-about hourly. Other clients see an announcement for a hash they do not know and ignore it.
+A node announces this key like any blob hash (store with its TCP blob port) and repeats that hourly. Other clients see an announcement for a hash they do
+not know and ignore it.
 
 Test value: `SHA-384("lbry-node-census-v1:2026-12-04T12")` =
 `243f3c9adcb6f060acec91877c568bfd89aaf02295d51ec6540e8fdfec03a437f335cd6c022f3f825641e7cb74f1f66e`
+
+**Sign of life (since 0.8.1).** Entries stay in the DHT for 24 hours, even if the node was switched off long ago. For "on right now" there is therefore a
+key of its own for every hour:
+
+```
+hour = "2026-12-28T09"
+key  = SHA-384( "lbry-oxide-alive-v1:" + hour )
+```
+
+The sign of life is due at a fixed minute of every hour: the first two bytes of the DHT node ID as a number (big-endian), modulo 60. After the start and
+after a pause the node reports at once. A node stores up to two entries:
+
+1. an ordinary one with its DHT node ID and the TCP blob port,
+2. if it can be reached directly (2.7), a second one for the way over iroh. The ID there is the iroh ID (32 bytes) followed by the first 16 bytes of the
+   DHT node ID, the port is the UDP port of iroh.
+
+The same 16 bytes in both entries tell the asking node that it is one and the same node.
 
 ### 9.4 Fetching a report
 
@@ -560,34 +586,65 @@ The node answers in the frame of a blob reply: a JSON line with `incoming_blob` 
 does not take part, or refuses, answers like for an unknown blob (`"error": "blob not found"`). The pseudo hash is not
 a real blob and never counts as a delivered blob in statistics. See `blobex.rs` for the exact frames.
 
+If nobody gets in from outside, the same question goes the direct way (2.7): the pseudo hash is requested there like a blob.
+
 Limits that the reference node applies: at most 12 queries per IP and hour (more are answered as unknown), report
-cached for 60 seconds.
+cached for 5 minutes.
 
 ### 9.5 Evaluating
 
-1. Compute the keys of the current and the previous half-day.
-2. Find peers for both keys in the DHT (iterate, read all pages), drop private and loopback addresses.
-3. Ask every peer for its report (a few parallel connections, 60 seconds at most per peer), parse, drop invalid ones.
-4. Sum: for each area the number of nodes with `cover[i] > 0` and the sum of the counts; per node the key figures.
+1. **Seen in 24 hours:** find the keys of the current and the two previous half-days (iterate, read all pages), drop private and loopback addresses.
+   Entries expire after 24 hours, so the three together cover this period.
+2. **Who was there when:** find the keys of the last 24 hours. Every entry belongs to one hour in which the node was on. It is **on right now** with an entry
+   of the current hour, and with one of the previous hour as long as the next sign of life is not overdue: due minute + 5 is greater than the current minute.
+3. Entries with the same first 16 bytes of the ID are one node. At most 8 nodes per IP address and 600 in total.
+4. Ask every node for its report, first over TCP, then the direct way (16 at a time, 150 seconds at most for all). If the report names another ID than the
+   DHT, the answer does not count for that node.
+5. Sum up. Whoever answered is on, even without a sign of life, and has been since `at - up`. This way nodes before 0.8.1 count as well, and gaps in the
+   hours are closed.
 
-The reference tool: `lbry-oxide --census census.json` writes the summary and `census.json.shards.tsv`, run from an
+Nodes that are off by now can be missing: the LBRY daemon stops showing entries once the node behind them no longer answers. The figures for 24 hours are
+therefore too small rather than too large.
+
+The reference node counts by itself every 6 hours, for the first time 12 minutes after the start, if it takes part in the census itself. Phones only count
+on request. `census.json` holds the last count without addresses, `census_days.tsv` the history: every count for eight days, one value per day before that.
+For days on which the node was off it takes the median of the `days` of the others. The hours in which it was on itself are kept in `census_on.txt`, because
+the DHT does not show it its own entries.
+
+The command line tool: `lbry-oxide --census census.json` writes the summary and `census.json.shards.tsv` with the figures per area, run from an
 empty folder (otherwise the node ID file of a running node is shared). It uses UDP port 5599 and does not announce.
 
-### 9.6 Privacy and the switch
+### 9.6 How many copies there are
 
-- Anyone who evaluates sees, per node: IP and port (already public in the DHT), number of streams and blobs, bytes,
-  limit, uptime, version, and the map of counts per area.
+In `sample` every node names up to 512 of its complete streams, chosen by the same calculation for everyone:
+
+```
+place = first 6 bytes of SHA-384( "lbry-oxide census sample v1" ‖ SD hash (48 bytes) )
+```
+
+The 512 smallest values go in. If two nodes have the same video, it is therefore in both samples as long as there is room. Only the range up to the smallest
+"last" value of all full samples is compared, because up to there all of them are complete. In this range the asking node counts the copies per video and
+extends the ratio to all videos and bytes. With few nodes and small libraries this is exact, with large ones an estimate. If a node has videos but no sample
+(before 0.8.1), there is no statement about copies.
+
+The prefix `lbry-oxide census sample v1` must never change, or the samples of different versions no longer match.
+
+### 9.7 Privacy and the switch
+
+- Anyone who evaluates sees, per node: IP and port (already public in the DHT), whether it is on, number of streams and blobs, bytes, limit, uptime,
+  version, the map of counts per area and the sample (see 9.2). The interface shows no addresses.
 - Taking part must be **switchable**. The reference node has the setting `census_public` (default on). Off means:
-  no announcement and every query is answered as unknown.
+  no announcement and every query is answered as unknown. In viewer mode, with Tor and when the node is invisible in the LBRY network it does not take
+  part either. Phones are invisible by default.
 - The figures are not checked. Anyone can report wrong values. Spot checks (ask a node for a random hash from an area
   it reports) are planned, not built.
 
-### 9.7 Minimal client checklist
+### 9.8 Minimal client checklist
 
-- [ ] Count complete streams per area, build the report text.
+- [ ] Count complete streams per area, build the report text. Only what the node offers anyway.
 - [ ] Every half-day compute the key, announce with the blob port, repeat hourly.
 - [ ] In the blob server: request for the pseudo hash returns the report (rate limited, switchable).
-- [ ] Optional: the evaluation of section 5.
+- [ ] Optional: the hourly sign of life (9.3), the sample (9.6) and the evaluation (9.5).
 - [ ] Check against the two test values above.
 
 ## 10. Settings, variables and files
@@ -713,6 +770,11 @@ Important environment variables:
 | Variable | Effect |
 |---|---|
 | `LBRY_UI_PORT` | Port of the UI (default 5580, local only) |
+| `LBRY_UI_PASSWORD` | Turns on the interface in the home network and sets its password (at least 8 characters). Set but empty: the node makes one up and writes it to the log. A password changed later in the interface applies until the variable changes |
+| `LBRY_HOME_PORT` | Port of the interface in the home network (default 5582) |
+| `LBRY_TCP_PORT`, `LBRY_DHT_PORT` | Blob port (default 5555) and DHT port (default 5557) |
+| `LBRY_DATA_DIR` | Data folder, like `--data-dir` |
+| `LBRY_DOCKER` | `1` in the Docker image: on a restart from the interface the process replaces itself instead of starting a new one |
 | `LBRY_API_TOKEN` | Access key: UI and API only answer with `Authorization: Bearer <key>`. Keys for AI agents keep working, `/git/` stays open (read-only). The Android app sets a new one at every start, because on Android every app can reach `127.0.0.1` |
 | `LBRY_SPV=0` | Neither download nor verify block headers |
 | `LBRY_TCP_PORT` | TCP blob port |
@@ -733,6 +795,22 @@ Important environment variables:
 More variables (`LBRY_DHT_*`, `LBRY_IP_DAILY_MB`, `LBRY_UPLOAD_MAX_GB` and others) control details of the DHT and the
 limits; they are in the source next to the code that uses them.
 
+### Interface in the home network [in test]
+
+Source: `src/net/homeui.rs`. A port of its own (5582) next to the ordinary one, which still only answers on the device itself. Off by default.
+
+- **Who gets in:** only addresses from private networks (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, plus 100.64.0.0/10 for Tailscale).
+  All other connections are closed without an answer. This is why Docker needs `network_mode: host`, otherwise the node may see an address of a Docker
+  network instead of the real one.
+- **Logging in:** only a check value is stored (PBKDF2-HMAC-SHA512, 210,000 rounds). After five wrong tries the pause grows from 30 seconds to 15 minutes.
+  The cookie is invisible to scripts and only valid on the same site, a login expires 90 days after it was last used. At most 20 devices. A new password
+  logs everyone out.
+- **Locked,** because the transmission is not encrypted: everything that contains a password, the 12 words or a wallet file, moves money or hands out AI
+  keys. The page does not even send it, and the node refuses it as well. **Wallet in the home network too** lifts this.
+- **Other websites** in the same browser cannot trigger anything: requests that change something need the matching `Origin`.
+- **`git clone`** over this port asks for the password, any name works.
+- Endpoints: `GET /api/home` (state), `POST /api/home` (change), `POST /login`, `POST /logout`.
+
 ### Files
 
 In the node's working folder you will find, among others:
@@ -741,6 +819,8 @@ In the node's working folder you will find, among others:
 |---|---|
 | `blobs/` | The data itself, one file per blob; with very many blobs also in the subfolders `00` to `ff` |
 | `node_settings.tsv` | Settings |
+| `home_ui.txt`, `home_ui_login.tsv` | Interface in the home network: switch, check value of the password, checksums of the logged-in devices |
+| `census.json`, `census_days.tsv`, `census_on.txt` | Last count, history and the node's own hours (section 9) |
 | `node_config.json` | Node configuration, e.g. reflector size and whether it is visible |
 | `dht_seeds.txt` | Start addresses for the DHT (`IP:port`, one per line) |
 | `dht_nodes.txt` | List of all reachable DHT nodes for the direct search (the node creates it itself) |

@@ -1752,17 +1752,10 @@ def zensus():
         adb("shell", f"input swipe 700 {p[1] + 300} 420 {p[1] + 300} 4000 & sleep 2; screencap -p /sdcard/k.png; wait")
         im = Image.open(io.BytesIO(adb("exec-out", "cat", "/sdcard/k.png", raw=True))).convert("RGB")
         show("w6_zensus_kurve", im.resize((im.width * 6 // 10, im.height * 6 // 10), Image.LANCZOS))
-    for t, b in (("Nodes", "karte"), ("Held together", "gesichert"), ("Copies", "kopien"), ("Versions", "versionen")):
-        p = press(t, 2.5)
-        if p:
-            if b == "karte":
-                adb("shell", "input", "swipe", "1050", "1500", "1050", "900", "500")
-                time.sleep(1.2)
-                q = find("86 GB")
-                tap(540, 1000)
-                time.sleep(1)
-            shot("w6_zensus_" + b)
-            press(t, 1.5, up=False)
+    for b, w in (("stunden", 900), ("unten", 1500)):
+        adb("shell", "input", "swipe", "1050", "1900", "1050", str(1900 - w), "500")
+        time.sleep(1.5)
+        shot("w6_zensus_" + b)
     print("ZENSUS unten", texts(40))
 
 

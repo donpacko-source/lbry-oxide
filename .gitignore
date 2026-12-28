@@ -41,3 +41,4 @@ __pycache__/
 home_ui.txt*
 home_ui_login.tsv*
 census_days.tsv
+census_on.txt

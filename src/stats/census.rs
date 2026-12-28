@@ -4,8 +4,8 @@
 //! Gefunden werden die Nodes über das DHT, unter zwei Treffpunkten:
 //! - Halbtag: Jeder meldet sich stündlich unter einem Schlüssel an, der aus Datum und Halbtag entsteht. Einträge verfallen nach 24 Stunden,
 //!   deshalb ergeben drei Halbtage zusammen genau, wer in den letzten 24 Stunden da war.
-//! - Stunde (seit 0.8.1): ein Lebenszeichen je Stunde, für „gerade an“. Zu welcher Minute es fällig ist, steckt in der Kennung des Nodes. So
-//!   weiß auch der Suchende, ob es ausgeblieben ist.
+//! - Stunde (seit 0.8.1): ein Lebenszeichen je Stunde. Zu welcher Minute es fällig ist, steckt in der Kennung des Nodes. So weiß auch der
+//!   Suchende, ob es ausgeblieben ist, also wer gerade an ist. Die Schlüssel der letzten 24 Stunden zeigen, wer wann da war.
 //!
 //! Die Zahlen holt der Suchende beim Node selbst: auf dem gewöhnlichen Blob-Port mit einer Sonderanfrage nach einem festen Pseudo-Hash, oder auf
 //! dem direkten Weg (mesh.rs), wenn von außen niemand hereinkommt. Clients, die den Zensus nicht kennen, sehen davon nichts. Die Angaben sind
@@ -37,6 +37,8 @@ const SAMPLE: usize = 512;
 const SAMPLE_SALT: &[u8] = b"lbry-oxide census sample v1";
 /// Stellen sind 48 Bit lang.
 const TOP: u64 = 1 << 48;
+/// So viele Stunden liest die Zählung zurück, die laufende eingeschlossen. Ältere Einträge sind im LBRY-Netz verfallen.
+const HOURS: u64 = 24;
 
 /// Fester Pseudo-Hash, nach dem gefragt wird. Kein echter Blob: Die Antwort hat denselben Rahmen wie ein Blob,
 /// ihr Inhalt ist der Bericht.
@@ -243,6 +245,8 @@ pub struct Row {
     /// gerade an: hat sein Lebenszeichen gegeben oder eben geantwortet
     pub on: bool,
     pub me: bool,
+    /// In welchen Stunden er da war. Bit 0 ist die laufende, Bit 1 die davor
+    pub hours: u32,
     pub report: Option<Report>,
 }
 
@@ -277,12 +281,6 @@ impl Copies {
     }
 }
 
-/// „0.8.1“ aus „lbry-oxide-0.8.1“, andere Programme mit ihrem Namen.
-fn ver_shown(v: &str) -> String {
-    let v = v.strip_prefix("lbry-oxide-").or_else(|| v.strip_prefix("lbry-node-")).unwrap_or(v);
-    if v.is_empty() { "?".into() } else { v.to_string() }
-}
-
 /// Fasst die Zählung zusammen (JSON). Adressen stehen nicht darin.
 pub fn summarize(rows: &[Row], at: u64) -> String {
     let told: Vec<&Report> = rows.iter().filter_map(|r| r.report.as_ref()).collect();
@@ -294,23 +292,22 @@ pub fn summarize(rows: &[Row], at: u64) -> String {
     let sure = told.iter().all(|r| r.complete == 0 || r.sample.is_some());
     let part = |n: u64| (n as f64 * c.distinct()).round() as u64;
     let how = |k: char| rows.iter().filter(|r| r.how == k).count();
-    let mut vers: BTreeMap<String, usize> = BTreeMap::new();
-    told.iter().for_each(|r| *vers.entry(ver_shown(&r.ver)).or_default() += 1);
-    let mut vers: Vec<(String, usize)> = vers.into_iter().collect();
-    vers.sort_by(|a, b| ver_key(&b.0).cmp(&ver_key(&a.0)).then(a.0.cmp(&b.0)));
     let mut order: Vec<&Row> = rows.iter().collect();
-    order.sort_by_key(|r| (!r.me, r.report.is_none(), std::cmp::Reverse(r.report.as_ref().map_or(0, |x| x.bytes)), !r.on));
+    order.sort_by_key(|r| (!r.me, r.report.is_none(), std::cmp::Reverse(r.report.as_ref().map_or(0, |x| x.bytes)), !r.on, std::cmp::Reverse(r.hours.count_ones())));
+    // Die älteste Stunde steht vorn
+    let strip = |h: u32| (0..HOURS).rev().map(|i| if h >> i & 1 == 1 { '1' } else { '0' }).collect::<String>();
     let list: Vec<String> = order
         .iter()
         .take(200)
         .map(|r| {
-            let t = r.report.as_ref().map_or(String::new(), |x| format!(",\"ver\":\"{}\",\"up\":{},\"videos\":{},\"bytes\":{}", ver_shown(&x.ver), x.up, x.complete, x.bytes));
-            format!("{{\"how\":\"{}\",\"on\":{},\"me\":{}{t}}}", r.how, r.on, r.me)
+            let t = r.report.as_ref().map_or(String::new(), |x| format!(",\"up\":{},\"videos\":{},\"bytes\":{}", x.up, x.complete, x.bytes));
+            format!("{{\"how\":\"{}\",\"on\":{},\"me\":{},\"h\":\"{}\"{t}}}", r.how, r.on, r.me, strip(r.hours))
         })
         .collect();
+    let hours: Vec<String> = (0..HOURS).rev().map(|i| rows.iter().filter(|r| r.hours >> i & 1 == 1).count().to_string()).collect();
     format!(
-        "{{\"ok\":true,\"v\":2,\"at\":{at},\"seen\":{},\"on\":{},\"open\":{},\"direct\":{},\"silent\":{},\"videos\":{},\"copies_all\":{complete},\"bytes\":{bytes},\"bytes_once\":{},\"sure\":{sure},\
-\"copies\":{{\"nodes\":{},\"one\":{},\"two\":{},\"more\":{},\"each\":\"{}\"}},\"vers\":[{}],\"list\":[{}]}}",
+        "{{\"ok\":true,\"v\":2,\"at\":{at},\"seen\":{},\"on\":{},\"open\":{},\"direct\":{},\"silent\":{},\"videos\":{},\"copies_all\":{complete},\"bytes\":{bytes},\"bytes_once\":{},\"sure\":{sure},\"about\":{},\
+\"copies\":{{\"nodes\":{},\"one\":{},\"two\":{},\"three\":{},\"more\":{}}},\"hours\":[{}],\"list\":[{}]}}",
         rows.len(),
         rows.iter().filter(|r| r.on).count(),
         how('o'),
@@ -318,20 +315,16 @@ pub fn summarize(rows: &[Row], at: u64) -> String {
         how('s'),
         if sure { part(complete) } else { complete },
         if sure { part(bytes) } else { bytes },
+        // Hat einer mehr Videos, als in die Stichprobe passen, sind die Zahlen zu den Kopien hochgerechnet
+        told.iter().any(|r| r.complete > SAMPLE as u64),
         c.nodes,
         c.count(|n| n == 1),
         c.count(|n| n == 2),
-        c.count(|n| n > 2),
-        c.each.iter().take(SAMPLE).map(|n| char::from(b'0' + (*n).min(9) as u8)).collect::<String>(),
-        vers.iter().map(|(v, n)| format!("[\"{v}\",{n}]")).collect::<Vec<_>>().join(","),
+        c.count(|n| n == 3),
+        c.count(|n| n > 3),
+        hours.join(","),
         list.join(",")
     )
-}
-
-/// Zum Sortieren: Versionsnummern der Größe nach, alles andere danach.
-fn ver_key(v: &str) -> (bool, Vec<u64>) {
-    let n: Option<Vec<u64>> = v.split('.').map(|x| x.parse().ok()).collect();
-    (n.is_some(), n.unwrap_or_default())
 }
 
 /// Die Karte als Zeile je Shard (Hex-Nummer, Zahl der Nodes, Summe der Streams) für Tabellenprogramme.
@@ -372,9 +365,15 @@ fn short_id(id: &[u8; 48]) -> String {
     to_hex(&id[..8])
 }
 
+/// Die Videos ohne die, die der Node für sich behält.
+fn offered(all: impl Iterator<Item = (String, bool)>, hidden: &HashSet<String>) -> Vec<(String, bool)> {
+    all.filter(|(sd, _)| !hidden.contains(&sd.to_ascii_lowercase())).collect()
+}
+
 pub fn collect() -> Report {
-    let infos = crate::streams::all();
-    let items: Vec<(String, bool)> = infos.iter().map(|i| (i.sd_hash.clone(), i.complete())).collect();
+    // Was der Node niemandem anbietet (nur angesehen, oder auf „nicht anbieten“ gestellt), geht auch hier niemanden etwas an
+    let hidden = crate::subs_run::not_offered();
+    let items = offered(crate::streams::all().iter().map(|i| (i.sd_hash.clone(), i.complete())), &hidden);
     let (blobs, bytes) = crate::dht::local_usage();
     let limit = crate::config::NodeConfig::load("node_config.json").map(|c| c.storage_limit_gb).unwrap_or(0);
     let up = START.get().map(|s| s.elapsed().as_secs()).unwrap_or(0);
@@ -460,6 +459,44 @@ impl Signed {
     }
 }
 
+/// In welchen Stunden dieser Node dabei war. Seinen eigenen Eintrag zeigt ihm das LBRY-Netz nicht, deshalb merkt er es sich, auch über einen
+/// Neustart hinweg.
+const OWN_FILE: &str = "census_on.txt";
+
+fn own_parse(t: &str, now: u64) -> Vec<u64> {
+    let h = now / 3600;
+    let mut v: Vec<u64> = t.lines().filter_map(|l| l.trim().parse().ok()).filter(|x| *x <= h && x + HOURS > h).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+fn own_bits(v: &[u64], now: u64) -> u32 {
+    v.iter().map(|x| now / 3600 - x).filter(|i| *i < HOURS).fold(0, |m, i| m | 1 << i)
+}
+
+fn own_hours(now: u64) -> u32 {
+    own_bits(&own_parse(&std::fs::read_to_string(OWN_FILE).unwrap_or_default(), now), now)
+}
+
+/// Einmal je Stunde. `last`: die zuletzt vermerkte.
+fn own_note(last: &mut u64, now: u64) {
+    if *last == now / 3600 {
+        return;
+    }
+    *last = now / 3600;
+    let mut v = own_parse(&std::fs::read_to_string(OWN_FILE).unwrap_or_default(), now);
+    if !v.contains(last) {
+        v.push(*last);
+        let _ = std::fs::write(OWN_FILE, v.iter().map(|x| format!("{x}\n")).collect::<String>());
+    }
+}
+
+/// Stunden, in denen ein Node lief, der seit `up` Sekunden an ist.
+fn up_hours(up: u64, now: u64) -> u32 {
+    (0..HOURS).filter(|i| now.saturating_sub(up) < (now / 3600 + 1 - i) * 3600).fold(0, |m, i| m | 1 << i)
+}
+
 /// Kennung des zweiten Eintrags: die iroh-ID (32 Byte), dahinter der Anfang der DHT-Kennung (16 Byte). Daran findet man die beiden zusammen.
 fn link_id(iroh: &[u8; 32], me: &[u8; 48]) -> [u8; 48] {
     let mut k = [0u8; 48];
@@ -474,6 +511,7 @@ pub fn start() {
     crate::thr::spawn(|| {
         let mut last: Option<(String, Instant)> = None;
         let mut signed = Signed::default();
+        let mut noted = 0;
         loop {
             crate::resources::sleep_aligned(60);
             if !public() {
@@ -481,6 +519,7 @@ pub fn start() {
                 continue;
             }
             let now = unix();
+            own_note(&mut noted, now);
             let slot = slot_at(now);
             if last.as_ref().is_none_or(|(s, t)| *s != slot || t.elapsed() >= Duration::from_secs(3600)) {
                 match crate::dht::announce_key(key_for_slot(&slot)) {
@@ -536,21 +575,23 @@ struct Target {
     id: [u8; 48],
     at: Vec<(Ipv4Addr, u16)>,
     on: bool,
+    /// wie in `Row`
+    hours: u32,
     /// iroh-ID und Adresse, wenn er direkt zu erreichen ist
     iroh: Option<([u8; 32], (Ipv4Addr, u16))>,
 }
 
-/// Macht aus den Einträgen der Halbtage (`day`), dieser und der vorigen Stunde die Liste der anderen Nodes. `minute`: die laufende.
-fn targets(day: &[CompactPeer], hour: &[CompactPeer], before: &[CompactPeer], minute: u64, me: Option<[u8; 48]>) -> Vec<Target> {
-    let all = || hour.iter().chain(before).chain(day);
+/// Macht aus den Einträgen der Halbtage (`day`) und der Stunden (`hours`, die laufende zuerst) die Liste der anderen Nodes. `minute`: die laufende.
+fn targets(day: &[CompactPeer], hours: &[Vec<CompactPeer>], minute: u64, me: Option<[u8; 48]>) -> Vec<Target> {
+    let all = || hours.iter().enumerate().flat_map(|(i, l)| l.iter().map(move |p| (Some(i), p))).chain(day.iter().map(|p| (None, p)));
     let start = |id: &[u8; 48]| <[u8; 16]>::try_from(&id[..16]).unwrap_or_default();
-    let names: HashMap<[u8; 16], [u8; 48]> = all().map(|p| p.node_id).chain(me).map(|id| (start(&id), id)).collect();
+    let names: HashMap<[u8; 16], [u8; 48]> = all().map(|(_, p)| p.node_id).chain(me).map(|id| (start(&id), id)).collect();
     // Eintrag mit iroh-ID: hinten steht der Anfang einer Kennung, die es hier auch gibt
     let owner = |p: &CompactPeer| p.node_id[32..].try_into().ok().and_then(|t: [u8; 16]| names.get(&t)).filter(|o| **o != p.node_id).copied();
     let mut out: Vec<Target> = Vec::new();
     let mut nr: HashMap<[u8; 48], usize> = HashMap::new();
     let mut per_ip: HashMap<Ipv4Addr, HashSet<[u8; 48]>> = HashMap::new();
-    for (i, p) in all().enumerate() {
+    for (ago, p) in all() {
         let link = owner(p);
         let id = link.unwrap_or(p.node_id);
         if Some(id) == me {
@@ -562,17 +603,22 @@ fn targets(day: &[CompactPeer], hour: &[CompactPeer], before: &[CompactPeer], mi
         }
         known.insert(id);
         let k = *nr.entry(id).or_insert_with(|| {
-            out.push(Target { id, at: Vec::new(), on: false, iroh: None });
+            out.push(Target { id, at: Vec::new(), on: false, hours: 0, iroh: None });
             out.len() - 1
         });
         let t = &mut out[k];
-        t.on |= i < hour.len() || i < hour.len() + before.len() && minute_of(&id) + GRACE > minute;
+        t.on |= ago == Some(0) || ago == Some(1) && minute_of(&id) + GRACE > minute;
+        t.hours |= ago.map_or(0, |i| 1 << i);
         match link {
-            Some(_) => t.iroh = p.node_id[..32].try_into().ok().map(|x| (x, (p.ip, p.tcp_port))),
+            // Die neueste Adresse steht zuerst da
+            Some(_) if t.iroh.is_none() => t.iroh = p.node_id[..32].try_into().ok().map(|x| (x, (p.ip, p.tcp_port))),
+            Some(_) => {}
             None if !t.at.contains(&(p.ip, p.tcp_port)) => t.at.push((p.ip, p.tcp_port)),
             None => {}
         }
     }
+    // Das Lebenszeichen dieser Stunde kann noch ausstehen
+    out.iter_mut().for_each(|t| t.hours |= t.on as u32);
     out.sort_by_key(|t| !t.on);
     out.truncate(MOST);
     out
@@ -600,6 +646,23 @@ fn ask(t: &Target, taken: &Mutex<HashSet<(Ipv4Addr, u16)>>) -> (char, Option<Rep
     ('s', None)
 }
 
+/// Schlägt alle Schlüssel nach, sechs zugleich. `None`: Darauf hat auch beim zweiten Versuch niemand geantwortet.
+fn find_keys(keys: &[[u8; 48]]) -> Vec<Option<Vec<CompactPeer>>> {
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out: Mutex<Vec<Option<Vec<CompactPeer>>>> = Mutex::new(vec![None; keys.len()]);
+    std::thread::scope(|sc| {
+        for _ in 0..6.min(keys.len()) {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(k) = keys.get(i) else { break };
+                let l = crate::dht::census_find(*k).or_else(|| crate::dht::census_find(*k));
+                out.lock().unwrap_or_else(|e| e.into_inner())[i] = l;
+            });
+        }
+    });
+    out.into_inner().unwrap_or_default()
+}
+
 /// Sucht die Nodes der letzten 24 Stunden und holt ihre Berichte (bis zu 16 gleichzeitig). `None`: Das LBRY-Netz hat nicht geantwortet.
 pub fn gather() -> Option<(Vec<Row>, u64)> {
     P_PHASE.store(1, Ordering::Relaxed);
@@ -608,16 +671,18 @@ pub fn gather() -> Option<(Vec<Row>, u64)> {
     P_OK.store(0, Ordering::Relaxed);
     let started = Instant::now();
     let now = unix();
-    let keys = [key_for_hour(&hour_at(now)), key_for_hour(&hour_at(now.saturating_sub(3600))), key_for_slot(&slot_at(now)), key_for_slot(&slot_at(now.saturating_sub(43_200))), key_for_slot(&slot_at(now.saturating_sub(86_400)))];
-    let got: Vec<Option<Vec<CompactPeer>>> = std::thread::scope(|sc| {
-        let l: Vec<_> = keys.iter().map(|k| sc.spawn(|| crate::dht::census_find(*k))).collect();
-        l.into_iter().map(|h| h.join().unwrap_or_default()).collect()
-    });
-    let mut got = got.into_iter();
-    let (hour, before) = (got.next()??, got.next()??);
-    let day = got.collect::<Option<Vec<_>>>()?.concat();
+    // Erst die Stunden, dann die Halbtage
+    let back = |n: u64, step: u64| (0..n).map(move |i| now.saturating_sub(i * step));
+    let keys: Vec<[u8; 48]> = back(HOURS, 3600).map(|t| key_for_hour(&hour_at(t))).chain(back(3, 43_200).map(|t| key_for_slot(&slot_at(t)))).collect();
+    let mut got = find_keys(&keys);
+    let days = got.split_off(HOURS as usize).into_iter().collect::<Option<Vec<_>>>()?.concat();
+    // Ohne die laufende und die vorige Stunde lässt sich nicht sagen, wer an ist. Fehlt eine ältere, bleibt sie leer
+    if got[0].is_none() || got[1].is_none() {
+        return None;
+    }
+    let hours: Vec<Vec<CompactPeer>> = got.into_iter().map(Option::unwrap_or_default).collect();
     let me = crate::dht::own_id();
-    let todo = targets(&day, &hour, &before, now % 3600 / 60, me);
+    let todo = targets(&days, &hours, now % 3600 / 60, me);
     P_TOTAL.store(todo.len() as u64, Ordering::Relaxed);
     P_PHASE.store(2, Ordering::Relaxed);
     eprintln!("census: {} Nodes gefunden, {} mit Lebenszeichen, frage sie …", todo.len(), todo.iter().filter(|t| t.on).count());
@@ -630,7 +695,9 @@ pub fn gather() -> Option<(Vec<Row>, u64)> {
                 let late = started.elapsed() >= GATHER_LIMIT;
                 let (how, report) = if late { ('s', None) } else { ask(t, &taken) };
                 P_OK.fetch_add(report.is_some() as u64, Ordering::Relaxed);
-                out.lock().unwrap_or_else(|e| e.into_inner()).push(Row { how, on: t.on || report.is_some(), me: false, report });
+                // Wer antwortet, sagt auch, seit wann er an ist. Das füllt Lücken
+                let hours = t.hours | report.as_ref().map_or(0, |r| up_hours(r.up, now));
+                out.lock().unwrap_or_else(|e| e.into_inner()).push(Row { how, on: t.on || report.is_some(), me: false, hours, report });
                 P_DONE.fetch_add(1, Ordering::Relaxed);
             });
         }
@@ -639,7 +706,8 @@ pub fn gather() -> Option<(Vec<Row>, u64)> {
     let mut rows = out.into_inner().unwrap_or_default();
     if public() && me.is_some() {
         let open = crate::way::reach().unwrap_or_else(crate::way::hint);
-        rows.push(Row { how: if crate::way::now().mesh { 'd' } else if open { 'o' } else { 's' }, on: true, me: true, report: Some(collect()) });
+        let report = collect();
+        rows.push(Row { how: if crate::way::now().mesh { 'd' } else if open { 'o' } else { 's' }, on: true, me: true, hours: own_hours(now) | up_hours(report.up, now), report: Some(report) });
     }
     Some((rows, now))
 }
@@ -837,6 +905,18 @@ mod tests {
     }
 
     #[test]
+    fn was_niemandem_angeboten_wird_fehlt() {
+        let sd = |n: usize| crate::claim::to_hex(&sha384(&n.to_be_bytes()));
+        let hidden: HashSet<String> = [sd(1), sd(3)].into();
+        // Groß geschriebene Hashes sind dieselben
+        let l = offered([(sd(1).to_uppercase(), true), (sd(2), true), (sd(3), false), (sd(4), false)].into_iter(), &hidden);
+        assert_eq!(l, vec![(sd(2), true), (sd(4), false)]);
+        let r = Report::from_streams(&l, "x", 1, 2, 3, 4, 5);
+        assert_eq!((r.streams, r.complete, r.sample.unwrap()), (2, 1, vec![place_of(&sd(2)).unwrap()]));
+        assert_eq!(r.cover.iter().map(|c| *c as u32).sum::<u32>(), 1);
+    }
+
+    #[test]
     fn kopien_aus_den_stichproben() {
         let of = |v: &[&[u64]]| {
             let c = Copies::of(v);
@@ -877,24 +957,43 @@ mod tests {
         let id = |n: u8| [n; 48]; // Minute von [n; 48]: n*257 % 60
         assert_eq!((minute_of(&id(1)), minute_of(&id(4))), (17, 8));
         let day = [peer(id(1), [45, 0, 0, 1], 5555), peer(id(1), [45, 0, 0, 9], 5555), peer(id(2), [45, 0, 0, 2], 4444), peer(id(3), [45, 0, 0, 3], 1)];
-        let hour = [peer(id(1), [45, 0, 0, 9], 5555), peer(link_id(&[77; 32], &id(1)), [45, 0, 0, 9], 7843)];
+        let hour = vec![peer(id(1), [45, 0, 0, 9], 5555), peer(link_id(&[77; 32], &id(1)), [45, 0, 0, 9], 7843)];
         // 4 ist um :08 fällig, 5 um :25
         assert_eq!(minute_of(&id(5)), 25);
-        let before = [peer(id(4), [45, 0, 0, 4], 5555), peer(id(5), [45, 0, 0, 5], 5555), peer(link_id(&[88; 32], &id(5)), [45, 0, 0, 5], 7843)];
-        let t = targets(&day, &hour, &before, 20, None);
+        let before = vec![peer(id(4), [45, 0, 0, 4], 5555), peer(id(5), [45, 0, 0, 5], 5555), peer(link_id(&[88; 32], &id(5)), [45, 0, 0, 5], 7843)];
+        // Vor drei Stunden war 1 noch unter der alten Adresse da, und 2 war an
+        let older = vec![peer(id(2), [45, 0, 0, 2], 4444), peer(link_id(&[77; 32], &id(1)), [45, 0, 0, 1], 7843)];
+        let hours = [hour, before, vec![], older];
+        let t = targets(&day, &hours, 20, None);
         let on = |t: &[Target]| t.iter().filter(|x| x.on).map(|x| x.id[0]).collect::<Vec<_>>();
         assert_eq!((t.len(), on(&t)), (5, vec![1, 5]), "4 hätte sich um :08 melden müssen");
         assert_eq!((t[0].at.clone(), t[0].iroh), (vec![("45.0.0.9".parse().unwrap(), 5555), ("45.0.0.1".parse().unwrap(), 5555)], Some(([77; 32], ("45.0.0.9".parse().unwrap(), 7843)))));
         assert_eq!(t[1].iroh.map(|x| x.0), Some([88; 32]));
-        assert_eq!(on(&targets(&day, &hour, &before, 12, None)), vec![1, 4, 5], "fünf Minuten Nachsicht");
+        // Bit 0 ist die laufende Stunde. 5 ist an, sein Lebenszeichen dieser Stunde steht noch aus
+        let bits = |n: u8| t.iter().find(|x| x.id[0] == n).unwrap().hours;
+        assert_eq!((bits(1), bits(2), bits(3), bits(4), bits(5)), (0b1001, 0b1000, 0, 0b10, 0b11));
+        assert_eq!(on(&targets(&day, &hours, 12, None)), vec![1, 4, 5], "fünf Minuten Nachsicht");
         // Der eigene Node steht nicht dabei, auch wenn das LBRY-Netz ihm nur den Eintrag mit der iroh-ID zeigt
-        let mine = [peer(link_id(&[99; 32], &id(6)), [45, 0, 0, 6], 7843)];
-        assert_eq!(targets(&[], &mine, &[], 0, Some(id(6))), vec![]);
-        assert_eq!(targets(&day, &hour, &before, 20, Some(id(1))).len(), 4);
+        let mine = [vec![peer(link_id(&[99; 32], &id(6)), [45, 0, 0, 6], 7843)]];
+        assert_eq!(targets(&[], &mine, 0, Some(id(6))), vec![]);
+        assert_eq!(targets(&day, &hours, 20, Some(id(1))).len(), 4);
         // Erfundene Nodes: höchstens acht je Adresse
         let many: Vec<CompactPeer> = (10..60).map(|n| peer(id(n), [45, 0, 0, 7], 5000 + n as u16)).collect();
-        assert_eq!(targets(&many, &[], &[], 0, None).len(), PER_IP);
-        assert_eq!(targets(&[], &[], &[], 0, None), vec![]);
+        assert_eq!(targets(&many, &[], 0, None).len(), PER_IP);
+        assert_eq!(targets(&[], &[], 0, None), vec![]);
+    }
+
+    #[test]
+    fn stunden_an() {
+        let now = 1_796_375_100; // 09:05 UTC
+        // Eben gestartet: nur die laufende Stunde. Seit 5 Minuten: gerade noch dieselbe, seit 6 auch die davor
+        assert_eq!((up_hours(0, now), up_hours(300, now), up_hours(360, now), up_hours(2 * 3600, now)), (1, 1, 0b11, 0b111));
+        assert_eq!(up_hours(30 * 86_400, now), (1 << HOURS) - 1);
+        // Gemerkte Stunden: Altes, Doppeltes, Zukünftiges und Unlesbares fällt weg
+        let h = now / 3600;
+        let v = own_parse(&format!("{}\n{h}\n{}\nx\n{}\n{}\n{}\n", h - 2, h - 2, h - 23, h - 24, h + 1), now);
+        assert_eq!(v, vec![h - 23, h - 2, h]);
+        assert_eq!(own_bits(&v, now), 1 << 23 | 0b101);
     }
 
     #[test]
@@ -915,22 +1014,24 @@ mod tests {
             let s: Vec<(String, bool)> = v.map(|n| (sd(n), true)).collect();
             Some(Report::from_streams(&s, ver, 90, 10, 1, bytes, 100))
         };
-        let row = |how, on, me, report| Row { how, on, me, report };
+        let row = |how, on, me, report| Row { how, on, me, hours: on as u32 | 0b110, report };
         let mut rows = vec![row('o', true, false, mk(0..10, "lbry-oxide-0.8.1", 300)), row('d', true, false, mk(5..15, "lbry-oxide-0.10.0", 500)), row('s', false, false, None), row('o', true, true, mk(5..6, "lbry-oxide-0.8.1", 80)), row('s', true, false, None)];
         let j = summarize(&rows, 100);
         let has = |j: &str, l: &[&str]| l.iter().for_each(|x| assert!(j.contains(x), "{x} in {j}"));
         // 21 Kopien von 15 verschiedenen Videos: 10 einmal, 4 zweimal, 1 dreimal
-        has(&j, &["\"v\":2,", "\"seen\":5,\"on\":4,\"open\":2,\"direct\":1,\"silent\":2,", "\"videos\":15,\"copies_all\":21,\"bytes\":880,\"bytes_once\":629,\"sure\":true", "\"copies\":{\"nodes\":3,\"one\":10,\"two\":4,\"more\":1,", "\"vers\":[[\"0.10.0\",1],[\"0.8.1\",2]]"]);
-        has(&j, &["\"list\":[{\"how\":\"o\",\"on\":true,\"me\":true,\"ver\":\"0.8.1\",\"up\":10,\"videos\":1,\"bytes\":80},{\"how\":\"d\",", "{\"how\":\"s\",\"on\":true,\"me\":false},{\"how\":\"s\",\"on\":false,\"me\":false}]"]);
+        has(&j, &["\"v\":2,", "\"seen\":5,\"on\":4,\"open\":2,\"direct\":1,\"silent\":2,", "\"videos\":15,\"copies_all\":21,\"bytes\":880,\"bytes_once\":629,\"sure\":true", "\"about\":false,\"copies\":{\"nodes\":3,\"one\":10,\"two\":4,\"three\":1,\"more\":0}", ",5,5,4],\"list\""]);
+        has(&j, &["\"list\":[{\"how\":\"o\",\"on\":true,\"me\":true,\"h\":\"000000000000000000000111\",\"up\":10,\"videos\":1,\"bytes\":80},{\"how\":\"d\","]);
+        has(&j, &["{\"how\":\"s\",\"on\":true,\"me\":false,\"h\":\"000000000000000000000111\"},{\"how\":\"s\",\"on\":false,\"me\":false,\"h\":\"000000000000000000000110\"}]"]);
         assert!(crate::hub::parse_json(&j).is_ok());
         // Ein älterer Node ohne Stichprobe: Was doppelt ist, weiß dann niemand
         let mut old = mk(0..3, "lbry-oxide-0.8.0", 20).unwrap();
         old.sample = None;
         rows.push(row('o', true, false, Some(old)));
         has(&summarize(&rows, 100), &["\"videos\":24,\"copies_all\":24,\"bytes\":900,\"bytes_once\":900,\"sure\":false", "\"copies\":{\"nodes\":3,"]);
-        has(&summarize(&[], 5), &["\"seen\":0,", "\"videos\":0,", "\"each\":\"\"", "\"vers\":[],\"list\":[]"]);
+        has(&summarize(&[], 5), &["\"seen\":0,", "\"videos\":0,", "0,0],\"list\":[]"]);
+        // Mehr Videos als Platz in der Stichprobe: hochgerechnet
+        has(&summarize(&[row('o', true, false, mk(0..600, "x", 5))], 5), &["\"videos\":600,", "\"about\":true"]);
         let t = shard_table(&rows);
         assert_eq!(t.lines().count(), 1 + SHARDS);
-        assert_eq!((ver_shown("lbry-oxide-0.8.1"), ver_shown("anders-2"), ver_shown("")), ("0.8.1".into(), "anders-2".into(), "?".into()));
     }
 }

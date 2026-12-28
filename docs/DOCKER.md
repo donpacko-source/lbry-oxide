@@ -22,7 +22,7 @@ QNAP “Container Station”. The Raspberry Pi needs a 64-bit system.
 
        docker compose up -d
 
-4. On another device in the same network, open `http://ADDRESS:5582` and sign in. ADDRESS is the address of the device in your home network, it is also
+4. On another device in the same network, open `http://ADDRESS:5582` and log in. ADDRESS is the address of the device in your home network, it is also
    in the log (`docker compose logs`).
 
 If you left the password empty, the node makes one up: `docker compose logs | grep -i password`.
@@ -68,8 +68,8 @@ home network**.
 
 ## Wallet and on the go
 
-In the home network the transmission is not encrypted. The node therefore accepts nothing there that contains a wallet password or the 12 words: no
-unlocking, paying, publishing or trading. Watching, downloading, preserving and settings work as usual. There are two ways to use the wallet:
+In the home network the transmission is not encrypted. Everything around the wallet is therefore locked there: unlocking, paying, publishing and trading.
+Watching, downloading, preserving and settings work as usual. There are two ways to use the wallet:
 
 - **With an SSH tunnel**, then everything is encrypted. Keep `ssh -L 5580:127.0.0.1:5580 USER@ADDRESS` open on your PC and open
   `http://127.0.0.1:5580`. Nothing is locked there.
@@ -90,13 +90,13 @@ addresses from the internet there, not even with the correct password.
 | UDP 7843 | direct way between LBRY Oxide nodes | no, it usually works anyway |
 
 If one is already taken, enter another one in `compose.yaml` under `environment`: `LBRY_HOME_PORT` (5582), `LBRY_TCP_PORT` (5555),
-`LBRY_DHT_PORT` (5557).
+`LBRY_DHT_PORT` (5557). On the device itself the node also uses 5580 (`LBRY_UI_PORT`), 5566 (`LBRY_REFLECTOR_PORT`) and 5581 (`LBRY_GUEST_PORT`).
 
 ## Updating, moving, forgotten password
 
 - **New version:** `docker compose pull && docker compose up -d`. Your data stays.
 - **Moving:** everything is in the folder `data`. Run `docker compose down`, copy the folder together with `compose.yaml` and start it on the new device.
-- **Forgotten password:** enter another one in `compose.yaml`, then `docker compose up -d`. All devices have to sign in again afterwards.
+- **Forgotten password:** enter another one in `compose.yaml`, then `docker compose up -d`. All devices have to log in again afterwards.
 
 ## When something does not work
 

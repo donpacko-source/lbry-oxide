@@ -46,6 +46,9 @@ Erlaube das, sonst kann der Node den Router nicht um seine Ports bitten. Ist die
 Die Daten liegen in dem Ordner, in dem du startest. Einen anderen Ordner wählst du mit `--data-dir <Ordner>`, einen anderen Port
 für die Oberfläche mit `--ui-port <Port>`.
 
+**NAS, Raspberry Pi oder Heimserver, mit und ohne Docker [im Test].** Das Gerät läuft durch, bedient wird es von Handy oder PC aus. Der Weg steht in einer
+eigenen kurzen Anleitung: [DOCKER.de.md](DOCKER.de.md).
+
 **Server (VPS, Debian oder Ubuntu, als root).** Das Skript installiert, was fehlt, baut das Programm, öffnet die Firewall und
 richtet einen Dienst ein, der nach einem Neustart von selbst läuft:
 
@@ -59,6 +62,11 @@ Adresse: `ssh -L 5580:127.0.0.1:5580 root@SERVER`.
 Apps installieren darf, das erlaubst du. Node, Handel und Studio sind in der App. Damit der Node im Hintergrund weiterläuft, erlaube das
 unter **Einstellungen → Handy & Akku**. **Beim Deinstallieren löscht Android alles, auch das Wallet. Schreib vorher die 12 Wörter auf.**
 Ohne App geht es mit Termux aus F-Droid: `pkg install rust git`, dann bauen wie unten und die Oberfläche im Handy-Browser öffnen.
+
+**Im Heimnetz öffnen [im Test].** Läuft der Node auf dem PC, erreichst du dieselbe Oberfläche auch vom Handy oder einem anderen Gerät in deinem WLAN.
+Schalte das unter **Einstellungen → Zugriff → Im Heimnetz öffnen** ein und denke dir ein Passwort aus, mindestens 8 Zeichen. Die Adresse steht dann dort,
+zum Beispiel `http://192.168.178.20:5582`. Adressen aus dem Internet bekommen keine Antwort, auch nicht mit Passwort. Im Heimnetz ist nichts verschlüsselt,
+deshalb bleiben Zahlungen, Passwörter und die 12 Wörter dort gesperrt, bis du **Wallet auch im Heimnetz** erlaubst.
 
 **Aus dem Quellcode.** Du brauchst ein aktuelles Rust:
 
@@ -188,6 +196,12 @@ Vorschaubild.
 3. Kosten ansehen, einen Höchstbetrag eingeben, starten. Mehr gibt der Node nie aus.
 
 Er veröffentlicht der Reihe nach, das älteste zuerst. Auf Wunsch bleibt das Datum von YouTube. Mit einem echten Export noch nicht erprobt.
+
+### Odysee-Kanal sichern
+
+Unter **Creator → Sichern → Odysee** suchst du deinen Kanal mit seinem Namen oder dem Link von Odysee und tippst auf **Kanal sichern**. Dein Node lädt dann
+alles aus dem Kanal, behält es und holt auch Neues. Ist er **Seeder**, laden andere es bei ihm, auch wenn Odysee es einmal nicht mehr anbietet. Einen
+Schlüssel oder ein Konto brauchst du dafür nicht, es geht mit jedem Kanal. Willst du unter dem Kanal weiter veröffentlichen, brauchst du seinen Schlüssel, siehe unten.
 
 ### Alte Kanäle übernehmen [im Test]
 
@@ -325,10 +339,12 @@ Du kannst zum Beispiel einen Node zu Hause, einen Server und ein Handy betreiben
 - **Deine IP-Adresse ist sichtbar** für jeden, mit dem dein Node direkt spricht. Wer sich als Anbieter einträgt, steht mit seiner IP im DHT.
 - **Eine Brücke sieht**, welche Videos ihre Seeder anbieten. Wähle Brücken, denen du vertraust.
 - **Falsche Daten kommen nicht durch.** Jeder Blob wird mit seiner Prüfsumme verglichen.
-- **Die Oberfläche** ist nur auf dem Gerät selbst erreichbar. Nutze von außen einen SSH-Tunnel, keine Portfreigabe. Auf dem Handy antwortet der
-  Node nur der App selbst, andere Apps kommen ohne Schlüssel nicht heran.
-- **Zensus:** Zweimal am Tag meldet der Node Kennzahlen (Zahl der Videos, Größe, Laufzeit), damit man sieht, was im Netz selten ist. Titel,
-  Namen und Dateien sind nicht dabei. Abschalten unter **Netzwerk → Gewicht** oder mit `census_public` = 0.
+- **Die Oberfläche** ist ab Werk nur auf dem Gerät selbst erreichbar, auf Wunsch auch im Heimnetz mit Passwort (siehe [Starten](#1-starten)). Nutze von
+  außen einen SSH-Tunnel oder ein VPN, keine Portfreigabe. Auf dem Handy antwortet der Node nur der App selbst, andere Apps kommen ohne Schlüssel nicht heran.
+- **Zensus:** Damit man sieht, wie groß das Netz ist und was es darin nur einmal gibt, meldet ein sichtbarer Node stündlich, dass er an ist. Wer zählt,
+  bekommt von ihm Kennzahlen (Zahl der Videos, Größe, Laufzeit, Version) und eine Stichprobe von bis zu 512 Videos als kurze Codes. Titel und Namen sind
+  nicht dabei, aber wer ein Video kennt, kann seinen Code ausrechnen. Genannt wird deshalb nur, was dein Node ohnehin allen anbietet. Abschalten unter
+  **Netzwerk → Zensus** ganz unten oder mit `census_public` = 0.
 - **Neue Versionen:** Einmal am Tag sieht der Node bei GitHub nach, ob es eine neuere Version gibt. GitHub sieht dabei deine IP-Adresse. Er lädt und
   installiert nichts von selbst. Abschalten unter **Einstellungen → Aussehen** oder mit `update_hint` = 0.
 - **Sichere diese Dateien:** `bridge_key.bin`, dein Wallet und seine `.chankeys`-Datei.
@@ -376,12 +392,13 @@ die neue Datei über die alte App, unter Linux ersetzt du die Datei `lbry-oxide`
 | Problem | Hinweis |
 |---|---|
 | Die Seite unter 5580 lädt nicht | Läuft der Node? Beim Server: Ist der SSH-Tunnel offen? |
+| Die Seite unter 5582 lädt nicht | Ist **Im Heimnetz öffnen** an, und ist das andere Gerät im selben Netz, nicht im Gast-WLAN? Unter Windows muss auch die Firewall den Node durchlassen: **Netzwerk → Iroh → Wege → Windows-Firewall** |
 | Es gibt keine Kontakte ins Netz | Ein paar Minuten warten, dann den UDP-Port in Router und Firewall prüfen |
 | Andere finden mich nicht | Ist der Port von außen offen? Unter Windows zuerst **Netzwerk → Iroh → Wege → Windows-Firewall** ansehen. Sonst die Rolle **Seeder** wählen: Andere LBRY Oxide laden dann auch ohne offenen Port bei dir, für die übrigen LBRY-Apps hilft eine Brücke |
 | Seeder meldet nichts an | Läuft die Brücke, stimmt ihre ID (genau 64 Zeichen, 0–9 und a–f), sind beide Nodes aktuell? |
 | Suche und Kanäle bleiben leer | Der Wallet-Server antwortet nicht. **Einstellungen → Server** zeigt, welcher benutzt wird und ob es Ersatz gibt |
 | Es kommt kein Handelspaar | KDF muss laufen. Unter **Paare** lassen sich weitere Coins nachladen |
-| Kamera oder Mikrofon gehen nicht | Die Seite über `localhost` öffnen, beim Server also über den Tunnel |
+| Kamera oder Mikrofon gehen nicht | Die Seite über `localhost` öffnen, beim Server also über den Tunnel. Im Heimnetz geht es nicht |
 
 Unter **Node** steht ganz unten **Diagnose kopieren**. Der Text enthält keine Passwörter und keine Schlüssel und hilft bei einer
 Fehlermeldung unter [Issues](https://github.com/donpacko-source/lbry-oxide/issues).

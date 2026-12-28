@@ -1,27 +1,21 @@
 package org.lbrynode.droid
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,12 +24,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -50,16 +42,13 @@ import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.hypot
 import kotlin.math.log10
 import kotlin.math.max
-import kotlin.math.sin
-import kotlin.math.sqrt
 
-/* Zensus: wie viele LBRY Oxide es gibt und was sie zusammen halten. Gezählt wird im Node (census.rs). Das Handy zählt nur, wenn man es
-   verlangt, und meldet sich selbst nicht. Ältere Werte der Kurve kommen aus den Berichten der anderen. */
+/* Zensus: wie viele LBRY Oxide es gibt, wer in den letzten 24 Stunden wann da war und was sie zusammen halten. Gezählt wird im Node
+   (census.rs). Das Handy zählt nur, wenn man es verlangt, und meldet sich selbst nicht. Ältere Werte der Kurve kommen aus den Berichten der
+   anderen. */
 
 private class Count(val t: Long, val seen: Int, val on: Int, val own: Boolean)
 
@@ -88,7 +77,16 @@ private fun ago(t: Long): String {
     else two("Vor ${Math.round(m / 1440.0)} Tagen gezählt", "Counted ${Math.round(m / 1440.0)} days ago")
 }
 
-private fun runs(s: Long): String = if (s >= 2 * DAY) two("${s / DAY} Tagen", "${s / DAY} days") else if (s >= 7200) two("${s / 3600} Stunden", "${s / 3600} hours") else two("${max(1, s / 60)} Minuten", "${max(1, s / 60)} minutes")
+/** Hochgerechnete Zahlen: „rund“ und zwei Stellen, die zählen. */
+private fun about(n: Long, est: Boolean): String {
+    if (!est || n <= 0) return nf(n)
+    var k = 1L
+    while (n / k >= 100) k *= 10
+    return two("rund ", "around ") + nf((n + k / 2) / k * k)
+}
+
+/** Volle Stunde nach der Uhr am Handy, `end`: mit „Uhr“ dahinter. */
+private fun clock(t: Long, end: Boolean): String = if (german) date(t, "H") + (if (end) " Uhr" else "") else date(t, "H:mm")
 
 /** Überschrift: verglichen wird mit der Zählung vor einer Woche, sonst mit der ältesten, die wenigstens zwei Tage her ist. */
 private fun head(j: JSONObject?, days: List<Count>): Pair<String, String> {
@@ -127,22 +125,22 @@ fun ColumnScope.Census() {
     val say = head(x, days)
     Row(Modifier.fillMaxWidth().padding(top = 22.dp)) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            T(say.first, 21f, 600, ls = -.01f, lh = 26f, raw = true)
-            T(say.second, 13.5f, 400, p.mut, Modifier.padding(top = 5.dp), lh = 18.5f, raw = true)
+            T(say.first, 20f, 600, ls = -.01f, lh = 25f, raw = true)
+            T(say.second, 13.5f, 400, p.mut, Modifier.padding(top = 4.dp), lh = 18.5f, raw = true)
         }
         Row(
-            Modifier.clip(CircleShape).border(1.dp, p.bd, CircleShape).tap {
+            Modifier.tap {
                 if (!run) work {
                     msg = ""
                     Api.post("/api/census/run").let { if (!it.optBoolean("ok")) msg = it.optString("error").ifEmpty { "Fehler" } }
                     delay(300)
                     j = Api.get("/api/census", 10_000)
                 }
-            }.padding(14.dp, 10.dp),
+            }.padding(vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Ic(Icons.again, 14.dp, if (run) p.mut else p.ac, stroke = 2f)
-            T(if (run) "Zählt …" else "Neu zählen", 13.5f, 500, if (run) p.mut else p.fg, Modifier.padding(start = 8.dp))
+            Ic(Icons.again, 14.dp, p.mut, stroke = 1.9f)
+            T(if (run) "Zählt …" else "Neu zählen", 13.5f, 500, p.mut, Modifier.padding(start = 7.dp))
         }
     }
     val note = if (run) {
@@ -152,86 +150,166 @@ fun ColumnScope.Census() {
     val now = System.currentTimeMillis() / 1000
     val pts = remember(h, range) { if (range == "7") week else if (range == "30") days.filter { it.t > now - 30 * DAY } else days }
     if (max(days.size, week.size) > 1) {
-        Row(Modifier.padding(top = 16.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             listOf("7" to "7 Tage", "30" to "30 Tage", "all" to "Alles").forEach { (k, n) ->
-                T(
-                    n, 13.5f, 500, if (range == k) p.fg else p.mut,
-                    Modifier.clip(CircleShape).background(if (range == k) p.soft else Color.Transparent).tap { range = k; at = -1; Store.put("czr", k) }.padding(14.dp, 8.dp),
-                )
+                T(n, 13.5f, 500, if (range == k) p.fg else p.mut, Modifier.tap { range = k; at = -1; Store.put("czr", k) }.padding(vertical = 7.dp))
             }
         }
         if (pts.size > 1) Growth(pts, range, at) { at = it }
     }
-    (pts.getOrNull(at) ?: pts.lastOrNull())?.let { c ->
-        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Die Werte stehen am Ende der Kurve. Unter ihr stehen sie nur, wenn es noch keine gibt oder ein Finger darauf liegt
+    val say2 = pts.getOrNull(at) ?: if (pts.size > 1) null else pts.lastOrNull()
+    if (pts.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf("in 24 Stunden gesehen" to true, "gerade an" to false).forEach { (n, full) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(p.ac, 9.dp)
-                T("in 24 Stunden gesehen", 13.5f, 400, p.mut, Modifier.padding(start = 7.dp, end = 6.dp))
-                T(nf(c.seen), 13.5f, 600, raw = true)
+                Canvas(Modifier.width(14.dp).height(3.dp)) {
+                    drawLine(
+                        if (full) p.ac else p.mut, Offset(0f, center.y), Offset(size.width, center.y), 1.5.dp.toPx(), StrokeCap.Round,
+                        if (full) null else PathEffect.dashPathEffect(floatArrayOf(.1f, 3.4.dp.toPx())),
+                    )
+                }
+                T(n, 13f, 400, p.mut, Modifier.padding(start = 7.dp))
+                if (say2 != null) T(nf(if (full) say2.seen else say2.on), 13f, 600, modifier = Modifier.padding(start = 6.dp), raw = true)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.width(16.dp).height(3.dp)) { for (i in 0..3) drawCircle(p.mut, 1.1.dp.toPx(), Offset((1.5f + i * 4.3f).dp.toPx(), center.y)) }
-                T("gerade an", 13.5f, 400, p.mut, Modifier.padding(start = 7.dp, end = 6.dp))
-                T(nf(c.on), 13.5f, 600, raw = true)
-            }
-            if (at >= 0) T(date(c.t, if (range == "7") "EEE HH:mm" else if (german) "d. MMMM" else "d MMMM"), 13.5f, 400, p.mut, raw = true)
         }
+        if (at >= 0 && say2 != null) T(date(say2.t, if (range == "7") "EEE HH:mm" else if (german) "d. MMMM" else "d MMMM"), 13f, 400, p.mut, raw = true)
     }
     if (x == null || x.optInt("v") != 2) return
-    Hint(ago(x.optLong("at")) + ". " + (if (pts.any { !it.own }) tr("Ältere Werte haben andere Nodes gezählt.") + " " else "") + tr("Dein Handy meldet sich dabei nicht selbst."), Modifier.padding(top = 7.dp, bottom = 14.dp), raw = true)
-    Line()
-    val part = { k: String, n: String -> x.optInt(k).let { if (it > 0) nf(it) + " " + tr(n) else "" } }
-    Topic(null, p.ac, "Nodes", listOf(part("open", "offen"), part("direct", "direkt"), part("silent", "still")).filter { it.isNotEmpty() }.joinToString(", "), nf(x.optInt("seen"))) { NodeMap(x) }
-    Topic(
-        null, p.ac, "Zusammen gesichert",
-        nf(x.optLong("videos")) + " " + tr(if (!x.optBoolean("sure")) "Videos, einige davon vielleicht mehrfach" else if (x.optLong("videos") < x.optLong("copies_all")) "verschiedene Videos" else "Videos"), szs(x.optLong("bytes_once")),
-    ) {
-        if (x.optBoolean("sure") && x.optLong("videos") < x.optLong("copies_all")) {
-            Hint(two("Mit allen Kopien sind es ${nf(x.optLong("copies_all"))} Videos und ${szs(x.optLong("bytes"))}.", "Including all copies, that is ${nf(x.optLong("copies_all"))} videos and ${szs(x.optLong("bytes"))}."), Modifier.padding(bottom = 8.dp), raw = true)
-        }
-        val of = pct(100 * x.optLong("bytes_once") / 9.4e15)
-        Hint(
-            two(
-                "Im ganzen LBRY-Netz liegen rund 9,4 PB, hochgerechnet aus unserer Messung vom 28. November 2026. Davon halten die LBRY Oxide $of.",
-                "The whole LBRY network holds around 9.4 PB, extrapolated from our measurement of 28 November 2026. The LBRY Oxide nodes hold $of of it.",
-            ),
-            raw = true,
-        )
-        Hint("Die Zahlen nennt jeder Node selbst, geprüft sind sie nicht.", Modifier.padding(top = 8.dp))
-    }
+    Present(x)
     val c = x.sub("copies")
-    val n = c.optInt("one") + c.optInt("two") + c.optInt("more")
-    if (n > 0) Topic(null, p.ac, "Kopien", tr("der Videos liegen nur bei einem einzigen Node"), pct(100.0 * c.optInt("one") / n)) { Copies(c, n, x.optBoolean("sure")) }
-    val vers = x.rows("vers")
-    if (vers.isNotEmpty()) {
-        val all = vers.sumOf { it.optInt(1) }
-        Topic(null, p.ac, "Versionen", two("${nf(vers[0].optInt(1))} von ${nf(all)} auf dem neuesten Stand", "${nf(vers[0].optInt(1))} of ${nf(all)} up to date"), vers[0].optString(0)) {
-            val most = max(1, vers.maxOf { it.optInt(1) })
-            vers.take(12).forEachIndexed { i, v ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(v.optString(0), 13.5f, 400, if (i == 0) p.fg else p.mut, Modifier.width(74.dp), max = 1, raw = true)
-                    Box(Modifier.weight(1f)) { Bar(v.optInt(1).toFloat() / most, if (i == 0) p.ac else p.ac.copy(alpha = .42f)) }
-                    T(nf(v.optInt(1)), 13.5f, 400, modifier = Modifier.width(44.dp), align = TextAlign.End, raw = true)
-                }
-            }
+    val part = listOf("1×" to c.optInt("one"), "2×" to c.optInt("two"), "3×" to c.optInt("three"), "4× +" to c.optInt("more"))
+    val n = part.sumOf { it.second }
+    val est = x.optBoolean("about")
+    val sure = x.optBoolean("sure")
+    if (n > 0) {
+        Title("Kopien", tr("wie viele Nodes ein Video haben"))
+        part.forEach { (k, v) ->
+            val m = if (est) Math.round(x.optLong("videos").toDouble() * v / n) else v.toLong()
+            Figure(k, about(m, est) + " " + tr(if (m == 1L) "Video" else "Videos"), pct(100.0 * v / n), v.toFloat() / part.maxOf { it.second })
         }
+        if (!sure) Hint("Ältere LBRY Oxide fehlen hier, sie nennen ihre Videos nicht.", Modifier.padding(top = 9.dp))
+    }
+    val twice = sure && x.optLong("videos") < x.optLong("copies_all")
+    Title("Zusammen", about(x.optLong("videos"), est) + " " + tr(if (x.optLong("videos") == 1L) "Video" else if (twice) "verschiedene Videos" else "Videos"))
+    if (twice) Figure("", tr("ohne doppelte"), szs(x.optLong("bytes_once")))
+    Figure("", tr(if (twice) "mit allen Kopien" else "alles zusammen"), szs(x.optLong("bytes")))
+    Hint(
+        ago(x.optLong("at")) + ". " + tr("Die Zahlen nennt jeder Node selbst, geprüft sind sie nicht.") + (if (days.any { !it.own }) " " + tr("Ältere Werte der Kurve haben andere Nodes gezählt.") else "") + " " + tr("Dein Handy meldet sich dabei nicht selbst."),
+        Modifier.padding(top = 26.dp), raw = true,
+    )
+}
+
+/** Überschrift eines Abschnitts, rechts klein, worum es geht. */
+@Composable
+private fun Title(t: String, sub: String) = Row(Modifier.fillMaxWidth().padding(top = 30.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    T(t, 15.5f, 600, modifier = Modifier.weight(1f))
+    T(sub, 12.5f, 400, pal.mut, Modifier.padding(start = 12.dp), align = TextAlign.End, raw = true)
+}
+
+/** Zeile mit einem Wert. Ihre Trennlinie zeigt den Anteil. */
+@Composable
+private fun Figure(k: String, what: String, v: String, part: Float = 0f) {
+    val p = pal
+    Row(
+        Modifier.fillMaxWidth().height(38.dp).drawBehind {
+            val y = size.height - .5.dp.toPx()
+            drawLine(p.bd, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            if (part > 0) drawLine(p.ac.copy(alpha = .85f), Offset(0f, y), Offset(size.width * part, y), 1.5.dp.toPx())
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (k.isNotEmpty()) T(k, 13.5f, 400, modifier = Modifier.width(50.dp), raw = true)
+        T(what, 13.5f, 400, p.mut, Modifier.weight(1f), max = 1, raw = true)
+        T(v, 14f, 600, raw = true)
     }
 }
 
-/** Die Kurve: durchgezogen, wer in 24 Stunden da war, gepunktet, wer gerade an ist. Mit dem Finger lässt sich jede Zählung ablesen. */
+/** Wer war wann da: je Node ein Strich für jede der letzten 24 Stunden. */
+@Composable
+private fun ColumnScope.Present(x: JSONObject) {
+    val p = pal
+    val pen = rememberTextMeasurer(8)
+    var all by remember { mutableStateOf(false) }
+    val a = remember(x) { x.optJSONArray("hours").let { l -> List(24) { i -> l?.optInt(i) ?: 0 } } }
+    val list = remember(x) { x.list("list") }
+    val first = x.optLong("at") / 3600 * 3600 - 23 * 3600L
+    val fresh = System.currentTimeMillis() / 1000 - x.optLong("at") < 3600
+    val now = tr("jetzt")
+    Title("Nodes", tr("die letzten 24 Stunden"))
+    // Alle zusammen, darunter die Uhrzeiten
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        T("Alle", 13f, 400, p.mut, Modifier.width(56.dp))
+        Canvas(Modifier.weight(1f).height(26.dp)) {
+            val w = size.width / 24
+            val b = minOf(w - 3.dp.toPx(), 9.dp.toPx())
+            val top = max(1, a.max())
+            a.forEachIndexed { i, v ->
+                val hi = max(1.5.dp.toPx(), size.height * v / top)
+                drawRoundRect(p.ac.copy(alpha = if (i == 23) .85f else .3f), Offset(i * (size.width - b) / 23, size.height - hi), Size(b, hi), CornerRadius(1.dp.toPx()))
+            }
+        }
+        T(nf(x.optInt("on")) + " " + tr("an"), 13f, 500, modifier = Modifier.width(74.dp), align = TextAlign.End, raw = true)
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 3.dp)) {
+        Spacer(Modifier.width(56.dp))
+        Canvas(Modifier.weight(1f).height(16.dp)) {
+            val ink = look(11f, 400, p.mut)
+            for (i in listOf(0, 6, 12, 18, 23)) {
+                val m = pen.measure(if (i == 23 && fresh) now else clock(first + i * 3600L, i == 0), ink)
+                val o = if (i == 0) 0f else if (i == 23) size.width - m.size.width else size.width * i / 24 - m.size.width / 2f
+                drawText(m, topLeft = Offset(o, 0f))
+            }
+        }
+        Spacer(Modifier.width(74.dp))
+    }
+    val l = if (all) list else list.take(24)
+    l.forEach { n ->
+        val me = n.optBoolean("me")
+        val h = n.optString("h")
+        Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(if (me) "Du" else when (n.optString("how")) { "o" -> "Offen"; "d" -> "Direkt"; else -> "Still" }, 13f, if (me) 600 else 400, if (me) p.fg else p.mut, Modifier.width(56.dp), max = 1)
+            Canvas(Modifier.weight(1f).height(13.dp)) {
+                val w = size.width / 24
+                val b = minOf(w - 3.dp.toPx(), 9.dp.toPx())
+                for (i in 0 until 24) {
+                    val on = h.getOrNull(i) == '1'
+                    val hi = if (on) size.height else 1.6.dp.toPx()
+                    drawRoundRect(if (on) p.ac.copy(alpha = if (me) .82f else .5f) else p.fg.copy(alpha = .14f), Offset(i * (size.width - b) / 23, (size.height - hi) / 2), Size(b, hi), CornerRadius(1.dp.toPx()))
+                }
+            }
+            T(if (n.has("up")) szs(n.optLong("bytes")) else "–", 13f, 500, modifier = Modifier.width(74.dp), max = 1, align = TextAlign.End, raw = true)
+        }
+    }
+    val seen = x.optInt("seen")
+    if (list.size > l.size) {
+        T(
+            if (seen > list.size) two("Die ${nf(list.size)} größten zeigen", "Show the ${nf(list.size)} largest") else two("Alle ${nf(list.size)} zeigen", "Show all ${nf(list.size)}"),
+            13.5f, 500, p.ac, Modifier.tap { all = true }.padding(vertical = 9.dp), raw = true,
+        )
+    } else if (seen > list.size) {
+        Hint(two("Gezeigt sind die ${nf(list.size)} größten von ${nf(seen)}.", "These are the ${nf(list.size)} largest of ${nf(seen)}."), Modifier.padding(top = 9.dp), raw = true)
+    }
+    val lo = a.min()
+    val av = Math.round(a.average()).toInt()
+    val sum = if (lo == a.max()) two("Es ${if (lo == 1) "war" else "waren"} durchgehend ${nf(lo)} an.", "${nf(lo)} ${if (lo == 1) "was" else "were"} on all the time.")
+    else if (av == lo) two(if (av == 1) "Meist war 1 an." else "Meist waren ${nf(av)} zugleich an.", "Mostly ${nf(av)} ${if (av == 1) "was" else "were"} on.")
+    else clock(first + a.indexOf(lo) * 3600L, true).let { t -> two("Im Schnitt waren ${nf(av)} zugleich an, am wenigsten ${nf(lo)} gegen $t.", "On average ${nf(av)} were on at the same time, the fewest ${nf(lo)} around $t.") }
+    Hint(tr("Ein Strich ist eine Stunde.") + " " + sum, Modifier.padding(top = 10.dp), raw = true)
+    Hint("Offen: von außen erreichbar. Direkt: Der Router ist zu, andere LBRY Oxide kommen trotzdem durch. Still: hat sich gemeldet, antwortet aber nicht.", Modifier.padding(top = 9.dp))
+}
+
+/** Die Kurve: durchgezogen, wer in 24 Stunden da war, gepunktet, wer gerade an war. Mit dem Finger lässt sich jede Zählung ablesen. */
 @Composable
 private fun Growth(l: List<Count>, range: String, at: Int, pick: (Int) -> Unit) {
     val p = pal
-    val pen = rememberTextMeasurer(24)
+    val pen = rememberTextMeasurer(16)
     val t0 = l.first().t
     val t1 = max(l.last().t, t0 + 1)
     val most = max(1, l.maxOf { it.seen })
-    val step = listOf(1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000).firstOrNull { it * 3 >= most } ?: 100_000
-    val top = max(step * 2, (most + step - 1) / step * step)
     val today = tr("heute")
     val long = range == "all" && t1 - t0 > 300 * DAY
     Canvas(
-        Modifier.padding(top = 8.dp).fillMaxWidth().height(190.dp).pointerInput(l) {
+        Modifier.padding(top = 6.dp).fillMaxWidth().height(134.dp).pointerInput(l) {
             val near = { x: Float -> val t = t0 + (t1 - t0) * (x / size.width).toDouble(); l.indices.minBy { abs(l[it].t - t) } }
             awaitEachGesture {
                 val d = awaitFirstDown()
@@ -242,18 +320,15 @@ private fun Growth(l: List<Count>, range: String, at: Int, pick: (Int) -> Unit) 
             }
         },
     ) {
-        val left = 2.dp.toPx()
-        val right = size.width - 14.dp.toPx()
-        val high = 18.dp.toPx()
-        val low = size.height - 24.dp.toPx()
+        val last = l.last()
+        val big = pen.measure(nf(last.seen), look(12f, 600, p.fg))
+        val small = pen.measure(nf(last.on), look(12f, 400, p.mut))
+        val left = 1.dp.toPx()
+        val right = size.width - 11.dp.toPx() - max(big.size.width, small.size.width)
+        val high = 11.dp.toPx()
+        val low = size.height - 23.dp.toPx()
         val px = { t: Long -> left + (right - left) * ((t - t0).toDouble() / (t1 - t0)).toFloat() }
-        val py = { v: Int -> low - (low - high) * v / top }
-        val ink = look(10.5f, 400, p.mut)
-        for (v in step..top step step) {
-            drawLine(p.fg.copy(alpha = .07f), Offset(left, py(v)), Offset(right, py(v)), 1.dp.toPx())
-            val m = pen.measure(nf(v), ink)
-            drawText(m, topLeft = Offset(left, py(v) - m.size.height - 2.dp.toPx()))
-        }
+        val py = { v: Int -> low - (low - high) * v / most }
         val way = { f: (Count) -> Int ->
             Path().apply {
                 l.forEachIndexed { i, c ->
@@ -267,160 +342,24 @@ private fun Growth(l: List<Count>, range: String, at: Int, pick: (Int) -> Unit) 
                 }
             }
         }
-        val line = way { it.seen }
-        val area = Path().apply { addPath(line); lineTo(px(t1), low); lineTo(px(t0), low); close() }
-        drawPath(area, Brush.verticalGradient(listOf(p.ac.copy(alpha = .3f), p.ac.copy(alpha = 0f)), 0f, low))
-        drawPath(line, p.ac, style = Stroke(2.3.dp.toPx(), cap = StrokeCap.Round))
-        drawPath(way { it.on }, p.fg.copy(alpha = .45f), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.1f, 5.dp.toPx()))))
+        drawLine(p.fg.copy(alpha = .12f), Offset(0f, low), Offset(right, low), 1.dp.toPx())
+        drawPath(way { it.on }, p.mut, style = Stroke(1.3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.1f, 4.dp.toPx()))))
+        drawPath(way { it.seen }, p.ac, style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
+        // Am Ende stehen beide Werte, außer sie sind gleich
+        val ya = py(last.seen) - big.size.height / 2f
+        drawText(big, topLeft = Offset(right + 7.dp.toPx(), ya))
+        if (last.on != last.seen) drawText(small, topLeft = Offset(right + 7.dp.toPx(), max(py(last.on) - small.size.height / 2f, ya + 13.dp.toPx())))
+        val ink = look(11f, 400, p.mut)
         for (i in 0..3) {
             val t = t0 + (t1 - t0) * i / 3
             val m = pen.measure(if (i == 3 && System.currentTimeMillis() / 1000 - t1 < 18 * 3600) today else if (long) date(t, "MMM yyyy") else short(t), ink)
             val a = if (i == 0) left else if (i == 3) size.width - m.size.width else px(t) - m.size.width / 2f
-            drawText(m, topLeft = Offset(a, low + 7.dp.toPx()))
+            drawText(m, topLeft = Offset(a, low + 6.dp.toPx()))
         }
-        val c = l.getOrNull(at) ?: l.last()
+        val c = l.getOrNull(at) ?: last
         val a = px(c.t)
-        if (at >= 0) drawLine(p.fg.copy(alpha = .22f), Offset(a, high), Offset(a, low), 1.dp.toPx())
-        drawCircle(p.ac.copy(alpha = .2f), 9.dp.toPx(), Offset(a, py(c.seen)))
-        drawCircle(p.ac, 4.3.dp.toPx(), Offset(a, py(c.seen)))
-        drawCircle(p.fg.copy(alpha = .75f), 3.dp.toPx(), Offset(a, py(c.on)))
+        if (at >= 0) drawLine(p.fg.copy(alpha = .22f), Offset(a, high - 4.dp.toPx()), Offset(a, low), 1.dp.toPx())
+        drawCircle(p.ac, 2.9.dp.toPx(), Offset(a, py(c.seen)))
+        drawCircle(p.mut, 2.2.dp.toPx(), Offset(a, py(c.on)))
     }
-}
-
-private val HOW = mapOf("o" to "Von außen erreichbar", "d" to "Direkt erreichbar, ohne offenen Port", "s" to "Hat nicht geantwortet")
-
-/** Die Nodes als Karte: du in der Mitte, die Größe zeigt, wie viel ein Node hält. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ColumnScope.NodeMap(x: JSONObject) {
-    val p = pal
-    val pen = rememberTextMeasurer(24)
-    val l = remember(x) { x.list("list").filter { !it.optBoolean("me") }.take(60) }
-    var on by remember(x) { mutableIntStateOf(-1) }
-    val most = max(1L, l.maxOfOrNull { it.optLong("bytes") } ?: 1L)
-    // Lage im Feld 366 mal 286, vom größten Node innen nach außen
-    val pos = remember(l) {
-        l.indices.map { i ->
-            val a = -2.2 + i * 2.39996
-            val q = if (l.size == 1) .55 else .42 + .58 * sqrt((i + .5) / l.size)
-            Offset((183 + 148 * q * cos(a)).toFloat(), (140 + 104 * q * sin(a)).toFloat())
-        }
-    }
-    val rad = { j: JSONObject -> if (!j.has("ver")) 4.5f else 4.5f + 12f * sqrt(j.optLong("bytes").toDouble() / most).toFloat() }
-    val you = tr("Du")
-    Canvas(
-        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 460.dp).fillMaxWidth().aspectRatio(366f / 286f).pointerInput(pos) {
-            detectTapGestures { o ->
-                val k = 366f / size.width
-                on = pos.indices.minByOrNull { hypot(pos[it].x - o.x * k, pos[it].y - o.y * k) }?.takeIf { hypot(pos[it].x - o.x * k, pos[it].y - o.y * k) < 26 } ?: -1
-            }
-        },
-    ) {
-        val k = size.width / 366f
-        val mid = Offset(183 * k, 140 * k)
-        for (r in listOf(62f, 112f, 158f)) {
-            drawOval(p.fg.copy(alpha = .06f), Offset(mid.x - r * k, mid.y - r * .8f * k), Size(2 * r * k, 1.6f * r * k), style = Stroke(k, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.5f * k, 5 * k))))
-        }
-        l.forEachIndexed { i, j ->
-            val how = j.optString("how")
-            drawLine(
-                if (how == "s") p.mut.copy(alpha = .28f) else p.ac.copy(alpha = if (how == "o") .5f else .34f), mid, pos[i] * k, (if (how == "o") 1.5f else 1.1f) * k,
-                pathEffect = if (how == "s") PathEffect.dashPathEffect(floatArrayOf(3 * k, 5 * k)) else null,
-            )
-        }
-        drawCircle(Brush.radialGradient(listOf(p.ac.copy(alpha = .34f), p.ac.copy(alpha = 0f)), mid, 46 * k), 46 * k, mid)
-        val label = { s: String, o: Offset, c: Color ->
-            val m = pen.measure(s, look(11f, 400, c))
-            drawText(m, topLeft = Offset(o.x - m.size.width / 2f, o.y))
-        }
-        l.forEachIndexed { i, j ->
-            val o = pos[i] * k
-            val r = rad(j) * k
-            when (j.optString("how")) {
-                "o" -> drawCircle(p.ac, r, o)
-                "d" -> {
-                    drawCircle(p.bg, r, o)
-                    drawCircle(p.ac, r, o, style = Stroke(1.9f * k))
-                }
-                else -> {
-                    drawCircle(p.bg, r, o)
-                    drawCircle(p.mut, r, o, style = Stroke(1.3f * k, pathEffect = PathEffect.dashPathEffect(floatArrayOf(2 * k, 2.4f * k))))
-                }
-            }
-            if (i == on) drawCircle(p.fg.copy(alpha = .85f), r + 5 * k, o, style = Stroke(1.3f * k))
-            if (i < 5 && j.optLong("bytes") > most / 200) label(szs(j.optLong("bytes")), Offset(o.x, o.y + r + 4 * k), p.mut)
-        }
-        drawCircle(p.bg, 8 * k, mid)
-        drawCircle(p.fg.copy(alpha = .6f), 8 * k, mid, style = Stroke(1.6f * k))
-        label(you, Offset(mid.x, mid.y + 12 * k), p.fg)
-    }
-    FlowRow(Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        listOf("open" to "offen", "direct" to "direkt", "silent" to "still").forEach { (key, name) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.width(10.dp).height(10.dp)) {
-                    val r = size.width / 2 - 1.dp.toPx()
-                    if (key == "open") drawCircle(p.ac, r)
-                    else drawCircle(if (key == "direct") p.ac else p.mut, r, style = Stroke(1.6.dp.toPx(), pathEffect = if (key == "direct") null else PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 2.dp.toPx()))))
-                }
-                T(name, 13.5f, 400, p.mut, Modifier.padding(start = 7.dp, end = 5.dp))
-                T(nf(x.optInt(key)), 13.5f, 600, raw = true)
-            }
-        }
-    }
-    Card(Modifier.padding(top = 12.dp)) {
-        val j = l.getOrNull(on)
-        if (j == null) Hint("Tippe auf einen Kreis.") else Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                T(HOW[j.optString("how")] ?: "", 14.5f, 600, lh = 18f)
-                T(
-                    if (j.has("ver")) tr("Version") + " " + j.optString("ver") + " · " + two("läuft seit ", "running for ") + runs(j.optLong("up")) else tr(if (j.optBoolean("on")) "Gerade an, aber nicht zu erreichen" else "In den letzten 24 Stunden gesehen"),
-                    13f, 400, p.mut, Modifier.padding(top = 3.dp), lh = 17f, raw = true,
-                )
-            }
-            if (j.has("ver")) Column(horizontalAlignment = Alignment.End) {
-                T(szs(j.optLong("bytes")), 14.5f, 600, raw = true)
-                T(nf(j.optLong("videos")) + " " + tr(if (j.optLong("videos") == 1L) "Video" else "Videos"), 13f, 400, p.mut, Modifier.padding(top = 3.dp), raw = true)
-            }
-        }
-    }
-    Hint(
-        tr("„Direkt“ heißt: Der Router lässt von außen niemanden herein, andere LBRY Oxide kommen trotzdem durch. „Still“ ist, wer sich gemeldet hat, aber nicht antwortet, weil er aus ist oder nicht zu erreichen.") +
-            if (x.optInt("seen") > 61) " " + tr("Gezeigt sind die 60 größten.") else "",
-        Modifier.padding(top = 12.dp), raw = true,
-    )
-}
-
-/** Wie viele Kopien es gibt: ein Balken, darunter ein Kästchen je Video der Stichprobe. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Copies(c: JSONObject, n: Int, sure: Boolean) {
-    val p = pal
-    val l = listOf(Triple(c.optInt("one"), .3f, "1 Kopie"), Triple(c.optInt("two"), .64f, "2 Kopien"), Triple(c.optInt("more"), 1f, "3 und mehr"))
-    Row(Modifier.fillMaxWidth().height(9.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        l.filter { it.first > 0 }.forEach { (v, a, _) -> Box(Modifier.weight(max(v.toFloat() / n, .012f)).height(9.dp).clip(CircleShape).background(p.ac.copy(alpha = a))) }
-    }
-    FlowRow(Modifier.padding(top = 11.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        l.forEach { (v, a, s) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Dot(p.ac.copy(alpha = a), 9.dp)
-                T(s, 13.5f, 400, p.mut, Modifier.padding(start = 7.dp, end = 5.dp))
-                T(pct(100.0 * v / n), 13.5f, 600, raw = true)
-            }
-        }
-    }
-    val each = c.optString("each")
-    val wide = 33
-    val rows = (each.length + wide - 1) / wide
-    if (rows > 0) Canvas(Modifier.padding(top = 13.dp).fillMaxWidth().aspectRatio(wide.toFloat() / rows)) {
-        val s = size.width / wide
-        val g = 1.dp.toPx()
-        each.forEachIndexed { i, q ->
-            drawRoundRect(p.ac.copy(alpha = if (q == '1') .28f else if (q == '2') .62f else 1f), Offset(i % wide * s + g, i / wide * s + g), Size(s - 2 * g, s - 2 * g), CornerRadius(2.dp.toPx()))
-        }
-    }
-    Hint(
-        tr(if (each.length < 512) "Jedes Kästchen ist ein Video. Je kräftiger, desto mehr LBRY Oxide haben es." else "Jedes Kästchen ist ein Video aus einer Stichprobe von 512. Je kräftiger, desto mehr LBRY Oxide haben es.") +
-            if (sure) "" else " " + tr("Nodes vor Version 0.8.1 fehlen hier, sie nennen keine Stichprobe."),
-        Modifier.padding(top = 10.dp), raw = true,
-    )
 }

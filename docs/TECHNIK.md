@@ -50,6 +50,7 @@ flowchart LR
 | Software | Projektseiten, Releases, Quellcode mit `git clone` | `src/content/` |
 | Handel | Bedienung des Komodo DeFi Framework, eines eigenen Programms | `src/trade/` |
 | Apps | Windows und macOS (Tauri), Android (Kotlin), der Node läuft jeweils in der App | `app/`, `android/` |
+| Docker | ein Image für x86-64 und ARM64, gebaut aus den fertigen Programmen des Releases | `docker/`, `compose.yaml` |
 
 **Regeln**
 
@@ -380,8 +381,8 @@ geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prü
 - **Direkte Suche:** Der Node führt eine Liste aller erreichbaren DHT-Nodes (`dht_nodes.txt`), erneuert alle 6 Stunden, auf dem Handy höchstens
   einmal am Tag. Damit fragt er die nächsten Nodes zu einem Video gleichzeitig. Fehlt die Liste, sucht er auf dem gewöhnlichen Weg.
 - **Eigene Treffpunkte** im selben DHT, jeweils ein fester Schlüssel: `SHA-384("lbry-node-bridge-v1")` für Brücken,
-  `SHA-384("lbry-node-reflector-v1")` für Reflectoren, `SHA-384("lbry-feed-nodes-v1")` für den Feed und einer je halbem Tag für den Zensus,
-  dazu einer je Video für Seeder ohne offenen Port (2.7, Punkt 4).
+  `SHA-384("lbry-node-reflector-v1")` für Reflectoren, `SHA-384("lbry-feed-nodes-v1")` für den Feed, je halbem Tag und je Stunde einer für den
+  Zensus (9.3), dazu einer je Video für Seeder ohne offenen Port (2.7, Punkt 4).
   Andere LBRY-Programme sehen darin nur Ankündigungen für Hashes, die sie nicht kennen.
 - **iroh-Adresse** (`iroh_dht`): ein Eintrag je Node, alle 6 Stunden. Er ist nicht signiert, iroh prüft die ID beim Verbinden.
 - **Router** (`src/net/portmap.rs`): Der Node bittet ihn über UPnP oder NAT-PMP um TCP 5555 (Videos) und UDP 5557 (DHT), je nach Rolle auch um die
@@ -497,12 +498,10 @@ prüft die Unterschrift.
 
 ## 9. Zensus
 
-**[im Test]** Ein kleines, freiwilliges Protokoll: Nodes melden, wie viel sie halten, und jeder kann das ganze Netz auswerten. Jeder Node oder Client im LBRY-DHT
-kann es einbauen, zum Beispiel in Go. Quelle: `src/stats/census.rs`.
+**[im Test]** Ein kleines, freiwilliges Protokoll: Nodes melden, dass es sie gibt und wie viel sie halten, und jeder kann das ganze Netz auswerten.
+Jeder Node oder Client im LBRY-DHT kann es einbauen, zum Beispiel in Go. Quelle: `src/stats/census.rs` und `src/stats/census_days.rs`.
 
-Ohne Zensus weiß niemand, wie viel wo gespeichert ist. Streams verteilen sich gleichmäßig auf 4096 Bereiche, jeder Node
-meldet, wie viele vollständige Streams er je Bereich hält, und die Summe zeigt, welche Bereiche wenige oder keine Halter
-haben. Das ist die Grundlage, um zu entscheiden, was als Nächstes geholt wird. Es ersetzt keine Prüfung: Die Zahlen sind
+Ohne Zensus weiß niemand, wie viele Nodes es gibt, was sie zusammen halten und wovon es nur eine Kopie gibt. Es ersetzt keine Prüfung: Die Zahlen sind
 selbst gemeldet.
 
 ### 9.1 Bereiche
@@ -527,6 +526,9 @@ blobs=9000
 bytes=190000000000
 limit_gb=400
 cover=<8192 Hex-Zeichen>
+node=0011223344556677
+sample=<280 mal 12 Hex-Zeichen>
+days=20789:12:9,20790:13:10
 ```
 
 | Schlüssel | Bedeutung |
@@ -534,20 +536,26 @@ cover=<8192 Hex-Zeichen>
 | `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.8.1`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
 | `at` | Zeitpunkt der Messung, Sekunden seit 1970 |
 | `up` | Laufzeit in Sekunden |
-| `streams` | Bekannte Streams (vollständig oder nicht) |
-| `complete` | Vollständig gehaltene Streams, also `complete <= streams` |
+| `streams` | Bekannte Streams (vollständig oder nicht), die der Node anbietet |
+| `complete` | Davon vollständig, also `complete <= streams` |
 | `blobs` | Gespeicherte Blobs |
 | `bytes` | Gespeicherte Bytes |
 | `limit_gb` | Speichergrenze in GB (0 = keine) |
 | `cover` | 4096 Bytes als 8192 Hex-Zeichen in Kleinbuchstaben. Byte *i* ist die Zahl der **vollständigen** Streams, deren SD-Hash mit den drei Hex-Zeichen von *i* beginnt, gedeckelt bei 255 |
+| `node` | Seit 0.8.1: die ersten 16 Hex-Zeichen der DHT-Kennung. Daran erkennt der Fragende, ob unter der Adresse wirklich der Node steht, den er meint |
+| `sample` | Seit 0.8.1: Stichprobe der vollständigen Streams, siehe 9.6. Ohne Trennzeichen, aufsteigend, je Stream 12 Hex-Zeichen, höchstens 512 Streams |
+| `days` | Seit 0.8.1: eigene Zählungen der letzten 60 Tage, durch Kommas getrennt: `Tag:gesehen:an`, der Tag als Zahl der Tage seit 1970 |
 
-Unbekannte Schlüssel müssen ignoriert werden. Ein Bericht ohne gültiges `cover` aus genau 8192 Zeichen wird abgelehnt.
+Unbekannte Schlüssel müssen ignoriert werden. Ein Bericht ohne gültiges `cover` aus genau 8192 Zeichen wird abgelehnt, ebenso einer mit mehr als 20 PB
+oder 100 Millionen Streams.
 
-**Der Bericht enthält keine Hashes, Titel, Namen oder Dateien.** Aus der Karte lässt sich kein einzelner Stream ablesen.
+**Titel, Namen und Dateien stehen nicht im Bericht.** Die Stichprobe nennt aber einzelne Videos: Wer den SD-Hash eines Videos kennt, kann ausrechnen, ob es
+in der Stichprobe eines Nodes steht. Deshalb gehört nur hinein, was der Node ohnehin allen anbietet. Was nur angesehen wurde oder auf „nicht anbieten“
+steht, fehlt im ganzen Bericht bis auf `blobs` und `bytes`.
 
 ### 9.3 Ankündigen im DHT
 
-Zweimal am Tag gibt es einen neuen Treffpunkt-Schlüssel. Der halbe Tag ist das UTC-Datum und der Stundenblock, `T00` von
+**Halbtag.** Zweimal am Tag gibt es einen neuen Treffpunkt-Schlüssel. Der halbe Tag ist das UTC-Datum und der Stundenblock, `T00` von
 00:00 bis 11:59 und `T12` von 12:00 bis 23:59:
 
 ```
@@ -555,12 +563,28 @@ slot = "2026-12-04T12"
 key  = SHA-384( "lbry-node-census-v1:" + slot )        (48 Bytes, wie ein Blob-Hash)
 ```
 
-Ein Node kündigt diesen Schlüssel an wie jeden Blob-Hash (Eintrag mit seinem TCP-Blob-Port). Ankündigungen verfallen,
-also etwa stündlich wiederholen. Andere Clients sehen eine Ankündigung für einen Hash, den sie nicht kennen, und ignorieren
-sie.
+Ein Node kündigt diesen Schlüssel an wie jeden Blob-Hash (Eintrag mit seinem TCP-Blob-Port) und wiederholt das stündlich. Andere Clients sehen eine
+Ankündigung für einen Hash, den sie nicht kennen, und ignorieren sie.
 
 Testwert: `SHA-384("lbry-node-census-v1:2026-12-04T12")` =
 `243f3c9adcb6f060acec91877c568bfd89aaf02295d51ec6540e8fdfec03a437f335cd6c022f3f825641e7cb74f1f66e`
+
+**Lebenszeichen (seit 0.8.1).** Einträge im DHT bleiben 24 Stunden stehen, auch wenn der Node längst aus ist. Für „gerade an“ gibt es deshalb je Stunde
+einen eigenen Schlüssel:
+
+```
+hour = "2026-12-28T09"
+key  = SHA-384( "lbry-oxide-alive-v1:" + hour )
+```
+
+Fällig ist das Lebenszeichen in jeder Stunde zu einer festen Minute: die ersten zwei Bytes der DHT-Kennung als Zahl (großes Ende zuerst), modulo 60. Nach
+dem Start und nach einer Pause meldet sich der Node sofort. Ein Node trägt bis zu zwei Einträge ein:
+
+1. einen gewöhnlichen mit seiner DHT-Kennung und dem TCP-Blob-Port,
+2. ist er direkt erreichbar (2.7), einen zweiten für den Weg über iroh. Als Kennung steht dort die iroh-ID (32 Bytes), gefolgt von den ersten 16 Bytes der
+   DHT-Kennung, als Port der UDP-Port von iroh.
+
+Dieselben 16 Bytes in beiden Einträgen zeigen dem Fragenden, dass es ein und derselbe Node ist.
 
 ### 9.4 Einen Bericht abholen
 
@@ -576,36 +600,66 @@ Der Node antwortet im Rahmen einer Blob-Antwort: eine JSON-Zeile mit `incoming_b
 der nicht teilnimmt oder ablehnt, antwortet wie bei einem unbekannten Blob (`"error": "blob not found"`). Der Pseudo-Hash
 ist kein echter Blob und zählt in der Statistik nie als ausgelieferter Blob. Die genauen Rahmen stehen in `blobex.rs`.
 
+Kommt von außen niemand herein, geht dieselbe Frage auf dem direkten Weg (2.7): Der Pseudo-Hash wird dort wie ein Blob angefordert.
+
 Grenzen, die der Referenz-Node anwendet: höchstens 12 Anfragen je IP und Stunde (weitere werden als unbekannt
-beantwortet), Bericht 60 Sekunden zwischengespeichert.
+beantwortet), Bericht 5 Minuten zwischengespeichert.
 
 ### 9.5 Auswerten
 
-1. Die Schlüssel des aktuellen und des vorigen halben Tages berechnen.
-2. Für beide Schlüssel Peers im DHT suchen (iterieren, alle Seiten lesen), private und Loopback-Adressen verwerfen.
-3. Jeden Peer nach seinem Bericht fragen (einige parallele Verbindungen, höchstens 60 Sekunden je Peer), lesen, ungültige
-   verwerfen.
-4. Summieren: je Bereich die Zahl der Nodes mit `cover[i] > 0` und die Summe der Zählwerte; je Node die Kennzahlen.
+1. **Gesehen in 24 Stunden:** die Schlüssel des laufenden und der beiden vorigen halben Tage suchen (iterieren, alle Seiten lesen), private und
+   Loopback-Adressen verwerfen. Einträge verfallen nach 24 Stunden, die drei zusammen decken also diese Zeit ab.
+2. **Wer wann da war:** die Schlüssel der letzten 24 Stunden suchen. Jeder Eintrag gehört zu einer Stunde, in der der Node an war. **Gerade an** ist er mit
+   einem Eintrag der laufenden Stunde, und mit einem der vorigen, solange das nächste Lebenszeichen noch nicht überfällig ist: fällige Minute + 5 ist
+   größer als die jetzige Minute.
+3. Einträge mit denselben ersten 16 Bytes der Kennung sind ein Node. Höchstens 8 Nodes je IP-Adresse und 600 insgesamt.
+4. Jeden Node nach seinem Bericht fragen, erst über TCP, dann auf dem direkten Weg (16 zugleich, höchstens 150 Sekunden für alle). Steht im Bericht eine
+   andere Kennung als im DHT, zählt die Antwort nicht für ihn.
+5. Summieren. Wer geantwortet hat, ist an, auch ohne Lebenszeichen, und war es seit `at - up`. So zählen auch Nodes vor 0.8.1 mit, und Lücken in den
+   Stunden schließen sich.
 
-Das Referenzwerkzeug: `lbry-oxide --census census.json` schreibt die Zusammenfassung und `census.json.shards.tsv`; aus
-einem leeren Ordner starten (sonst wird die Node-ID-Datei eines laufenden Nodes mitbenutzt). Es nutzt UDP-Port 5599 und
-kündigt nicht an.
+Wer inzwischen aus ist, kann fehlen: Der LBRY-Daemon zeigt Einträge nicht mehr her, sobald der Eingetragene nicht mehr antwortet. Die Zahlen für 24 Stunden
+sind deshalb eher zu klein als zu groß.
 
-### 9.6 Datenschutz und der Schalter
+Der Referenz-Node zählt alle 6 Stunden von selbst, zum ersten Mal 12 Minuten nach dem Start, wenn er selbst am Zensus teilnimmt. Handys zählen nur auf
+Wunsch. `census.json` enthält die letzte Zählung ohne Adressen, `census_days.tsv` den Verlauf: acht Tage lang jede Zählung, davor ein Wert je Tag. Für Tage,
+an denen der Node aus war, nimmt er den mittleren Wert aus den `days` der anderen. In welchen Stunden er selbst da war, merkt er sich in `census_on.txt`, denn
+seine eigenen Einträge zeigt das DHT ihm nicht.
 
-- Wer auswertet, sieht je Node: IP und Port (im DHT ohnehin öffentlich), Zahl der Streams und Blobs, Bytes, Grenze,
-  Laufzeit, Version und die Karte der Zählwerte je Bereich.
+Das Werkzeug für die Kommandozeile: `lbry-oxide --census census.json` schreibt die Zusammenfassung und `census.json.shards.tsv` mit den Zahlen je Bereich;
+aus einem leeren Ordner starten (sonst wird die Node-ID-Datei eines laufenden Nodes mitbenutzt). Es nutzt UDP-Port 5599 und kündigt nicht an.
+
+### 9.6 Wie viele Kopien es gibt
+
+Jeder Node nennt in `sample` bis zu 512 seiner vollständigen Streams, und zwar für alle nach derselben Rechnung:
+
+```
+place = erste 6 Bytes von SHA-384( "lbry-oxide census sample v1" ‖ SD-Hash (48 Bytes) )
+```
+
+Hinein kommen die 512 kleinsten Werte. Haben zwei Nodes dasselbe Video, steht es also in beiden Stichproben, solange dort Platz ist. Verglichen wird nur bis
+zum kleinsten „letzten“ Wert aller vollen Stichproben, denn bis dahin sind alle vollständig. In diesem Ausschnitt zählt der Fragende je Video die Kopien und
+rechnet das Verhältnis auf alle Videos und Bytes hoch. Bei wenigen Nodes mit kleinen Beständen ist das genau, bei großen eine Schätzung. Hat ein Node Videos,
+aber keine Stichprobe (vor 0.8.1), gibt es keine Aussage über Kopien.
+
+Der Vorsatz `lbry-oxide census sample v1` darf sich nie ändern, sonst passen die Stichproben verschiedener Versionen nicht zusammen.
+
+### 9.7 Datenschutz und der Schalter
+
+- Wer auswertet, sieht je Node: IP und Port (im DHT ohnehin öffentlich), ob er an ist, Zahl der Streams und Blobs, Bytes, Grenze, Laufzeit, Version, die
+  Karte der Zählwerte je Bereich und die Stichprobe (siehe 9.2). Die Oberfläche zeigt keine Adressen.
 - Die Teilnahme muss **abschaltbar** sein. Der Referenz-Node hat die Einstellung `census_public` (Standard an). Aus heißt:
-  keine Ankündigung, und jede Anfrage wird als unbekannt beantwortet.
+  keine Ankündigung, und jede Anfrage wird als unbekannt beantwortet. Im Zuschauer-Modus, mit Tor und wenn der Node im LBRY-Netz unsichtbar ist, nimmt er
+  auch nicht teil. Handys sind von sich aus unsichtbar.
 - Die Zahlen werden nicht geprüft. Jeder kann falsche Werte melden. Stichproben (einen Node nach einem zufälligen Hash aus
   einem von ihm gemeldeten Bereich fragen) sind geplant, nicht gebaut.
 
-### 9.7 Minimale Checkliste für Clients
+### 9.8 Minimale Checkliste für Clients
 
-- [ ] Vollständige Streams je Bereich zählen, den Berichtstext bauen.
+- [ ] Vollständige Streams je Bereich zählen, den Berichtstext bauen. Nur, was der Node ohnehin anbietet.
 - [ ] Jeden halben Tag den Schlüssel berechnen, mit dem Blob-Port ankündigen, stündlich wiederholen.
 - [ ] Im Blob-Server: Anfrage nach dem Pseudo-Hash liefert den Bericht (mit Ratenbegrenzung, abschaltbar).
-- [ ] Optional: die Auswertung aus Abschnitt 5.
+- [ ] Optional: das stündliche Lebenszeichen (9.3), die Stichprobe (9.6) und die Auswertung (9.5).
 - [ ] Gegen die beiden Testwerte oben prüfen.
 
 ## 10. Einstellungen, Variablen und Dateien
@@ -731,6 +785,11 @@ Wichtige Umgebungsvariablen:
 | Variable | Wirkung |
 |---|---|
 | `LBRY_UI_PORT` | Port der Oberfläche (Standard 5580, nur lokal erreichbar) |
+| `LBRY_UI_PASSWORD` | Schaltet die Oberfläche im Heimnetz ein und legt ihr Passwort fest (mindestens 8 Zeichen). Leer, aber gesetzt: Der Node denkt sich eines aus und schreibt es ins Protokoll. Ein später in der Oberfläche geändertes Passwort gilt, bis sich die Variable ändert |
+| `LBRY_HOME_PORT` | Port der Oberfläche im Heimnetz (Standard 5582) |
+| `LBRY_TCP_PORT`, `LBRY_DHT_PORT` | Blob-Port (Standard 5555) und DHT-Port (Standard 5557) |
+| `LBRY_DATA_DIR` | Datenordner, wie `--data-dir` |
+| `LBRY_DOCKER` | `1` im Docker-Image: Beim Neustart aus der Oberfläche ersetzt sich der Prozess selbst, statt einen neuen zu starten |
 | `LBRY_API_TOKEN` | Zugangsschlüssel: Oberfläche und API antworten nur noch mit `Authorization: Bearer <Schlüssel>`. KI-Schlüssel gelten weiter, `/git/` bleibt offen (nur lesen). Die Android-App setzt ihn bei jedem Start neu, weil dort jede App `127.0.0.1` ansprechen kann |
 | `LBRY_SPV=0` | Block-Header weder laden noch prüfen |
 | `LBRY_REFLECTOR_PORT` | Port des Reflectors (Standard 5566) |
@@ -750,6 +809,22 @@ Wichtige Umgebungsvariablen:
 Weitere Variablen (`LBRY_DHT_*`, `LBRY_IP_DAILY_MB`, `LBRY_UPLOAD_MAX_GB` u. a.) steuern Feinheiten des DHT und der
 Grenzen; sie stehen im Quelltext neben dem jeweiligen Code.
 
+### Oberfläche im Heimnetz [im Test]
+
+Quelle: `src/net/homeui.rs`. Ein eigener Port (5582) neben dem gewöhnlichen, der unverändert nur auf dem Gerät selbst antwortet. Ab Werk aus.
+
+- **Wer hineinkommt:** nur Adressen aus privaten Netzen (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, dazu 100.64.0.0/10 für Tailscale).
+  Alle anderen Verbindungen werden ohne Antwort geschlossen. Deshalb braucht Docker `network_mode: host`, sonst sieht der Node statt der echten Adresse
+  womöglich die eines Docker-Netzes.
+- **Anmeldung:** Gespeichert ist nur ein Prüfwert (PBKDF2-HMAC-SHA512, 210.000 Runden). Nach fünf falschen Versuchen wächst die Pause von 30 Sekunden auf
+  15 Minuten. Das Cookie ist für Skripte unsichtbar und gilt nur auf derselben Seite, eine Anmeldung verfällt 90 Tage nach der letzten Benutzung. Höchstens
+  20 Geräte. Ein neues Passwort meldet alle ab.
+- **Gesperrt,** weil die Übertragung unverschlüsselt ist: alles, was ein Passwort, die 12 Wörter oder eine Wallet-Datei enthält, Geld bewegt oder
+  KI-Schlüssel vergibt. Die Seite schickt es gar nicht erst ab, der Node lehnt es ebenfalls ab. **Wallet auch im Heimnetz** hebt das auf.
+- **Fremde Webseiten** im selben Browser können nichts auslösen: Anfragen, die etwas ändern, brauchen die passende Herkunft (`Origin`).
+- **`git clone`** über diesen Port fragt nach dem Passwort, der Name ist beliebig.
+- Endpunkte: `GET /api/home` (Zustand), `POST /api/home` (ändern), `POST /login`, `POST /logout`.
+
 ### Dateien
 
 Im Arbeitsordner des Nodes liegen unter anderem:
@@ -758,6 +833,8 @@ Im Arbeitsordner des Nodes liegen unter anderem:
 |---|---|
 | `blobs/` | Die Daten selbst, eine Datei je Blob; bei sehr vielen Blobs zusätzlich in den Unterordnern `00` bis `ff` |
 | `node_settings.tsv` | Einstellungen |
+| `home_ui.txt`, `home_ui_login.tsv` | Oberfläche im Heimnetz: Schalter, Prüfwert des Passworts, Prüfsummen der angemeldeten Geräte |
+| `census.json`, `census_days.tsv`, `census_on.txt` | Letzte Zählung, Verlauf und die eigenen Stunden (Abschnitt 9) |
 | `node_config.json` | Konfiguration des Nodes, z. B. Reflector-Größe und ob er sichtbar ist |
 | `dht_seeds.txt` | Startadressen für das DHT (`IP:Port`, eine pro Zeile) |
 | `dht_nodes.txt` | Liste aller erreichbaren DHT-Nodes für die direkte Suche (legt der Node selbst an) |
