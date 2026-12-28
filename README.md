@@ -12,40 +12,131 @@
   <a href="README.de.md">Deutsch</a>
 </p>
 
-<p align="center"><img src="assets/screenshots/en/start.webp" alt="Home page with new videos" width="900"></p>
+<p align="center"><img src="assets/screenshots/en/titel.webp" alt="LBRY Oxide on a PC and on a phone" width="900"></p>
 
 Written in Rust, used in the browser or as an app. LBRY Oxide speaks the protocols of the LBRY network. Existing wallets, channels and videos keep
 working, and LBRY apps can download from you.
 
-> **Early version (0.8.0).** The node runs every day on the maintainer's server, PC and phone. What is marked **in test** below has not been tried by
+> **Early version (0.8.0).** The node runs every day on the maintainer's server, PC and phone. What is marked `in test` here has not been tried by
 > many people yet. Keep wallet amounts small and keep your 12 words.
 
-## What is new
+**New in 0.8.0:** [Share what you watch](#share-what-you-watch) · [Seeding without an open port and without a bridge](#from-home-without-an-open-port) · much faster pages and lists<br>
+**Shortly before:** [Preserve long-term](#preserve-long-term) · [Your node at a glance](#your-node-at-a-glance) · [App for the Mac](#download)
 
-**Carrying the network**
+## Preserve and share
 
-- **Share what you watch** *(in test)*: whoever watches a video has downloaded it anyway. With your Yes, other LBRY Oxide nodes fetch it straight from you, without a big server in between. Without a Yes nothing happens.
-- **No open port needed:** a phone, laptop or NAS behind any router helps out. Other LBRY Oxide nodes download straight from it **[in test]**, a bridge makes it reachable for the other LBRY apps.
-- **Home seeding** *(in test)*: offer many terabytes from home, through your own small server.
-- **Preserving videos** *(in test)*: one tap on the shield and the node keeps a video or a whole channel for good, checks it and shows how many others still have it. If you like, it looks for rare videos by itself.
+### Preserve long-term
 
-**Publishing**
+`in test`
 
-- **Studio** *(in test)*: cut, filters, text, subtitles, screen recording, then publish straight away.
-- **YouTube import** *(in test)*: bring your own channel along from the Google export, with a fixed maximum cost.
-- **Software and source code** *(in test)*: project pages with versions, README and discussion, `git clone` straight from the node.
-
-**From person to person, without a server**
-
-- **Feed and live streams** *(in test)*: posts, replies and live video from node to node.
-- **Trading LBC** *(prototype)*: atomic swaps directly with another person, without an exchange.
-- **AI agents** *(in test)*: their own keys with four rights, from reading to running a node.
+A video only stays in the network as long as someone offers it. Tap the shield under a video and your node keeps it for good: it downloads all of it,
+never deletes it by itself, checks it every 30 days and shows how many other nodes still have it.
 
 <p align="center">
-  <img src="assets/screenshots/en/m-feed.webp" alt="Feed" width="24%">
-  <img src="assets/screenshots/en/m-netz.webp" alt="Your own devices behind your own bridge" width="24%">
-  <img src="assets/screenshots/en/m-handel.webp" alt="Trading" width="24%">
-  <img src="assets/screenshots/en/m-ki.webp" alt="Access for AI agents" width="24%">
+  <img src="assets/screenshots/en/sichern.webp" alt="Library with preserved videos and channels, each video shows how many other nodes have it" width="900"><br>
+  <sub>Everything you preserve in one place, the rarest first</sub>
+</p>
+
+- **One video:** tap the shield, done.
+- **A whole channel,** for example your own one from Odysee: everything in it, including what is published later. You see beforehand how much space it
+  takes. Nothing is deleted for it.
+- **Rare videos, automatically:** if you like, a fixed share of your storage fills up with videos that hardly anyone else offers.
+
+<p align="center">
+  <img src="assets/screenshots/en/m-sichern.webp" alt="A preserved video" width="31%">
+  <img src="assets/screenshots/en/m-kanal-sichern.webp" alt="Preserving a whole channel" width="31%">
+  <img src="assets/screenshots/en/m-selten.webp" alt="Preserving rare videos" width="31%"><br>
+  <sub>One video · a whole channel · rare videos, automatically</sub>
+</p>
+
+A phone downloads for this on Wi-Fi only and does not check again by itself.
+
+### Share what you watch
+
+`new in 0.8.0` `in test`
+
+Whoever watches a video has downloaded it anyway. With your Yes, other LBRY Oxide nodes fetch it straight from you, even if your port is closed. That is
+how the network gets by without big servers. The node asks once, at the first start, and you can change it at any time under **Take part**.
+
+<p align="center">
+  <img src="assets/screenshots/en/m-frage.webp" alt="The question at the first start" width="31%">
+  <img src="assets/screenshots/en/m-teilen.webp" alt="Others download straight from the phone" width="31%">
+  <img src="assets/screenshots/en/m-mitmachen.webp" alt="Choices under Take part" width="31%"><br>
+  <sub>The question at the first start · others download straight from you · change it later</sub>
+</p>
+
+- **Good to know first:** everything complete on your node is offered then, and your IP address is public next to it.
+- **Without a Yes** the node offers nothing that you only watched.
+- **A phone** shares on Wi-Fi only, at most 2 GB a day.
+
+### From home, without an open port
+
+`new in 0.8.0` `in test`
+
+PC, laptop, NAS or Raspberry Pi: tap **Seeder** under **Network**, the node finds the way itself.
+
+<p align="center">
+  <img src="assets/screenshots/en/netz.webp" alt="Network: your own devices behind your own bridge" width="900"><br>
+  <sub>Your own devices at home, connected to your own bridge</sub>
+</p>
+
+- **Other LBRY Oxide nodes** download straight from you, even if both routers are closed and several devices share one router. If a connection does not
+  allow it, as in some mobile networks, the other side downloads elsewhere.
+- **The other LBRY apps** reach you through a bridge. The node looks for one itself.
+- **Home seeding:** use your own small server as the bridge. It only passes data on, the videos stay at home. This is built for many terabytes, but not
+  yet tried with drives that large.
+
+## Publish
+
+Pick a file: the node recognises what it is and shows the next steps. Before anything is sent you see the deposit and the fee, and every payment needs
+your password.
+
+<p align="center">
+  <img src="assets/screenshots/en/m-hochladen.webp" alt="Upload: video recognised, the next steps" width="31%">
+  <img src="assets/screenshots/en/m-youtube.webp" alt="YouTube videos with costs and spending limit" width="31%">
+  <img src="assets/screenshots/en/m-code.webp" alt="Source code on the project page" width="31%"><br>
+  <sub>Upload · bring your YouTube channel · source code</sub>
+</p>
+
+- **Bring your YouTube channel** `in test`: you pick your own export from Google and see beforehand what it costs. The node never spends more than your
+  limit. Not yet tried with a real export.
+- **Software and source code** `in test`: project pages with versions, README and discussion. Others get the code with `git clone` straight from your
+  node.
+- **And more** `in test`: prices in LBC, reposts, playlists, a calendar and whole folders at once.
+
+### Studio
+
+`in test`
+
+Cutting, filters, frames, text and subtitles, plus screen and camera recording. The work is done on your own node, the original stays unchanged.
+
+<p align="center">
+  <img src="assets/screenshots/en/studio.webp" alt="Studio with filters, frames and text" width="900"><br>
+  <sub>Filters, frames and text with a preview</sub>
+</p>
+
+## Feed, trading and AI agents
+
+<p align="center">
+  <img src="assets/screenshots/en/m-feed.webp" alt="Feed with posts and a live stream" width="31%">
+  <img src="assets/screenshots/en/m-handel.webp" alt="Trading with price and chart" width="31%">
+  <img src="assets/screenshots/en/m-ki.webp" alt="Access for AI agents" width="31%"><br>
+  <sub>Feed · trading · AI agents</sub>
+</p>
+
+- **Feed and live streams** `in test`: posts, replies and live video go from node to node, without a server. Your identity is your LBRY channel.
+- **Trading LBC** `prototype`: atomic swaps directly with another person. No exchange, nobody holds your coins.
+- **AI agents** `in test`: their own keys with four rights, from reading to running a node, with a daily budget if you like. None of them gets to your 12
+  words.
+
+## Your node at a glance
+
+One sentence at the top says whether everything is fine and, if not, why. Below it there is one line per topic, the details unfold in place. When there is
+a new version, the node tells you. It never installs anything by itself.
+
+<p align="center">
+  <img src="assets/screenshots/en/node.webp" alt="Node page: everything is fine, below it one line per topic" width="900"><br>
+  <sub>All pictures come from a test node with invented channels, videos and amounts</sub>
 </p>
 
 ## Download
@@ -74,28 +165,6 @@ To publish and comment, create an account under **Wallet** or bring your old one
 
 From source: `cargo build --release`, then `./target/release/lbry-oxide`.
 
-## Pictures
-
-<table>
-<tr>
-<td width="50%"><img src="assets/screenshots/en/video.webp" alt="Plays while loading"><br><sub>Plays while the video is still loading</sub></td>
-<td width="50%"><img src="assets/screenshots/en/studio.webp" alt="Studio"><br><sub>Studio: filters, frames and text</sub></td>
-</tr>
-<tr>
-<td width="50%"><img src="assets/screenshots/en/handel.webp" alt="Trading"><br><sub>Trading: price, history and order book</sub></td>
-<td width="50%"><img src="assets/screenshots/en/netz.webp" alt="Network"><br><sub>Network: your own devices behind your own bridge</sub></td>
-</tr>
-</table>
-
-<p align="center">
-  <img src="assets/screenshots/en/m-start.webp" alt="Home page" width="24%">
-  <img src="assets/screenshots/en/m-video.webp" alt="Video" width="24%">
-  <img src="assets/screenshots/en/m-studio.webp" alt="Studio" width="24%">
-  <img src="assets/screenshots/en/m-projekt.webp" alt="Project page" width="24%">
-</p>
-
-<sub>All pictures come from a test node with invented channels, videos and amounts.</sub>
-
 ## Compared
 
 | | LBRY Desktop (SDK) | LBRY Oxide |
@@ -110,6 +179,7 @@ Wallet, channels and videos stay the same. Measured in a test environment, not o
 ## Good to know
 
 - **Your IP address is visible** to everyone your node talks to directly. An anonymous mode over Tor is in test and can do less.
+- **Whoever shares is a provider.** With protected films or music that can become expensive.
 - **A bridge passes on other people's data under your IP address.** It is voluntary. You do not need it for your own videos.
 - **Search and balance** come from wallet servers. If the preset one fails, the node looks for a spare. A search index of its own is planned.
 - **Trading is real money and your own risk.** So far only two small swaps between LBC and LTC have been tried.

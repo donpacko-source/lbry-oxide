@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- Node page: the heading above the list of remote ends was still German in the English interface
+
 ## 0.8.0
 
 - Share what you watch: the node asks once, at the first start. With a Yes, watched videos stay until the space is needed, and other LBRY Oxide nodes download them straight from you, even with a closed port. Phones share on Wi-Fi only, at most 2 GB a day. Without a Yes, what you only watched is never offered. With it, everything complete on your node is, and your IP address is public next to it
