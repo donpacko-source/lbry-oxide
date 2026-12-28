@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// Volle Daten-Blobs sind genau so groß. Ein SD-Blob hat nie diese Größe, diese Dateien müssen also nicht geöffnet werden.
-const FULL_BLOB: u64 = 2 * 1024 * 1024;
+pub const FULL_BLOB: u64 = 2 * 1024 * 1024;
 const REBUILD_EVERY: Duration = Duration::from_secs(6 * 3600);
 const MERGE_AT: usize = 4096;
 const PENDING_MAX: usize = 2_000_000;
@@ -273,8 +273,10 @@ fn save_snapshot() {
     }
 }
 
-/// Gespeicherten Index laden (einmal pro Start, nur wenn er zur Schwelle passt).
-fn try_load() {
+/// Gespeicherten Index laden (einmal pro Start, nur wenn er zur Schwelle passt). Gehört an den Anfang des Programms: Wer vorher nach den
+/// Videos fragt, liest den ganzen Ordner und öffnet jede Datei. Bei 180 000 Blobs stand die Liste so nach 7 statt 0,3 s, auf einer Festplatte
+/// dauerte es weit länger.
+pub fn try_load() {
     if LOAD_TRIED.swap(true, Ordering::SeqCst) {
         return;
     }

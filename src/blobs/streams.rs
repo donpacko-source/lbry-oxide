@@ -324,6 +324,10 @@ fn name_key(name: &str) -> u64 {
 /// `Some(false)`, wenn die Datei nicht mit `{` beginnt.
 fn starts_with_brace(name: &str) -> Option<bool> {
     let mut f = crate::shelf::open(name).ok()?;
+    // Volle Daten-Blobs verrät schon die Größe. Den Inhalt anzusehen hieße, auf einer Festplatte zu jeder Datei zu fahren
+    if f.metadata().ok()?.len() == crate::blobindex::FULL_BLOB {
+        return Some(false);
+    }
     let mut b = [0u8; 1];
     if f.read(&mut b).ok()? != 1 {
         return None;

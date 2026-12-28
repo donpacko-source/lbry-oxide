@@ -508,6 +508,7 @@ fn run_with_args(mut args: Vec<String>) {
         std::process::exit(3);
     }
 
+    blobindex::try_load();
     kdf::cleanup_orphan();
     kdf::adopt_bundle();
     lbcd::autostart();

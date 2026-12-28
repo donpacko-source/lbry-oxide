@@ -15,6 +15,7 @@
 - The library asked the wallet server about every single video each time the page opened. Now it asks only about those on screen, and dates it looked up once are kept
 - Titles, pictures and channels no longer disappear from a library of more than 500 videos after browsing
 - Videos over about 11 GB were missing from your own library
+- After a start with a large library your videos are listed right away. The node used to open every single file in its folder first, although it had saved an index
 
 ## 0.8.0
 
