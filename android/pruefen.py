@@ -1115,9 +1115,27 @@ def klassisch():
     time.sleep(2)
     print("  Menü offen:", bool(find("All sections")), flush=True)
     shot("kl_menue")
-    press("Trading", 7)
-    shot("kl_handel")
-    print("  Handel offen:", bool(find("Trade|Markets|Market|Portfolio|Set up.*")), texts(12), flush=True)
+    # Wallet und Handel mit erdachten Daten, wie im Teil handel
+    erdacht = ("/api/kdf/", "/api/price", "/api/market/", "/api/wallet/", "/api/spv", "/api/supports")
+
+    def handeln(n):
+        press("Trading", 12)
+        print("  Handel offen:", bool(find("Market")), texts(14), flush=True)
+        pages(n, 2)
+        for vor, t in (("Market", "Trade"), ("Trade", "Portfolio")):
+            oben()
+            press(vor, 2, up=False)
+            if t == "Trade":
+                shot(n + "_liste")
+            direkt(t, 5)
+            pages(n + "_" + t.lower(), 2 if t == "Trade" else 1)
+        oben()
+
+    falsch(erdacht)
+    handeln("kl_handel")
+    area("wallet", 8)
+    pages("kl_wallet_voll", 2)
+    falsch(())
     for k in ("videos", "medien", "feed", "wallet", "node", "netz", "upload"):
         area(k, 5)
         front("Klassisch " + k)
@@ -1126,6 +1144,14 @@ def klassisch():
     shot("kl_shorts")
     setze(look="klassisch", theme="light")
     shot("kl_hell_start")
+    falsch(erdacht)
+    adb("shell", "input", "tap", "1010", "208")
+    time.sleep(2)
+    shot("kl_hell_menue")
+    handeln("kl_hell_handel")
+    area("wallet", 8)
+    shot("kl_hell_wallet")
+    falsch(())
     for k in ("node", "settings"):
         area(k, 5)
         shot("kl_hell_" + k)

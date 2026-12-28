@@ -43,7 +43,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private val INNER = Color(0xff12171d)
+private val INNER: Color @Composable get() = if (pal.kl) pal.card else Color(0xff12171d)
 
 /** Text als Datei in „Downloads“ */
 private fun saveText(c: android.content.Context, name: String, s: String) = work {

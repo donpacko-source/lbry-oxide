@@ -208,8 +208,10 @@ private fun Power() {
 @Composable
 private fun Main() {
     val p = pal
+    val l = listOf("markt" to "Markt", "handeln" to "Handeln", "portfolio" to "Portfolio", "konto" to "Konto", "feed" to "Ankündigen")
+    if (p.kl) return KChoice(l, Kd.tab, Modifier.padding(top = 12.dp).fillMaxWidth(), wide = true) { Kd.show(it) }
     Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.card).padding(3.dp)) {
-        listOf("markt" to "Markt", "handeln" to "Handeln", "portfolio" to "Portfolio", "konto" to "Konto", "feed" to "Ankündigen").forEach { (k, n) ->
+        l.forEach { (k, n) ->
             val on = k == Kd.tab
             T(
                 n, if (german) 12.5f else 14f, if (on) 700 else 400, if (on) Color.White else p.fg.copy(alpha = .75f),
@@ -302,7 +304,7 @@ private fun alarm() {
 private fun RowScope.Fig(h: String, v: String) {
     val p = pal
     val r = RoundedCornerShape(10.dp)
-    Column(Modifier.weight(1f).fillMaxHeight().clip(r).background(p.card).border(1.dp, Color(0xff1f262e), r).padding(9.dp, 6.dp)) {
+    Column(Modifier.weight(1f).fillMaxHeight().clip(r).background(p.card).border(1.dp, if (p.kl) p.bd else Color(0xff1f262e), r).padding(9.dp, 6.dp)) {
         T(h, 11f, 400, p.mut, max = 2, lh = 14f)
         T(v, 13f, 600, modifier = Modifier.padding(top = 3.dp), raw = true, max = 2, lh = 17f)
     }
@@ -570,7 +572,7 @@ fun ColumnScope.Book() {
     val b = Kd.bids
     val sa = a.sumOf { it.v }
     val sb = b.sumOf { it.v }
-    if (sa + sb > 0) Column(Modifier.padding(top = 9.dp).fillMaxWidth().clip(r).background(p.card).border(1.dp, Color(0xff1f262e), r).padding(11.dp, 9.dp)) {
+    if (sa + sb > 0) Column(Modifier.padding(top = 9.dp).fillMaxWidth().clip(r).background(p.card).border(1.dp, if (p.kl) p.bd else Color(0xff1f262e), r).padding(11.dp, 9.dp)) {
         val f = { v: Double -> (if (v >= 1000) num(v / 1000, 1) + "k" else num(v, 0)) + " LBC" + if (Kd.rate > 0) " (≈$" + num(v * Kd.rate, 0) + ")" else "" }
         T(tr("Zu verkaufen") + ": " + f(sa) + " · " + tr("Gesucht") + ": " + f(sb) + " (${Kd.rel})", 12.5f, 400, raw = true, lh = 18f)
         Row(Modifier.padding(top = 6.dp).fillMaxWidth().height(8.dp).clip(CircleShape)) {
