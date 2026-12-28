@@ -292,7 +292,9 @@ pub fn summarize(rows: &[Row], at: u64) -> String {
     let sure = told.iter().all(|r| r.complete == 0 || r.sample.is_some());
     let part = |n: u64| (n as f64 * c.distinct()).round() as u64;
     let how = |k: char| rows.iter().filter(|r| r.how == k).count();
-    let mut order: Vec<&Row> = rows.iter().collect();
+    // Wer nicht antwortet und keine Stunden nennt (vor 0.8.1), wird nur gezählt: Eine Zeile ohne einen einzigen Strich sagt nichts
+    let mute = |r: &Row| r.report.is_none() && r.hours == 0;
+    let mut order: Vec<&Row> = rows.iter().filter(|r| !mute(r)).collect();
     order.sort_by_key(|r| (!r.me, r.report.is_none(), std::cmp::Reverse(r.report.as_ref().map_or(0, |x| x.bytes)), !r.on, std::cmp::Reverse(r.hours.count_ones())));
     // Die älteste Stunde steht vorn
     let strip = |h: u32| (0..HOURS).rev().map(|i| if h >> i & 1 == 1 { '1' } else { '0' }).collect::<String>();
@@ -306,13 +308,14 @@ pub fn summarize(rows: &[Row], at: u64) -> String {
         .collect();
     let hours: Vec<String> = (0..HOURS).rev().map(|i| rows.iter().filter(|r| r.hours >> i & 1 == 1).count().to_string()).collect();
     format!(
-        "{{\"ok\":true,\"v\":2,\"at\":{at},\"seen\":{},\"on\":{},\"open\":{},\"direct\":{},\"silent\":{},\"videos\":{},\"copies_all\":{complete},\"bytes\":{bytes},\"bytes_once\":{},\"sure\":{sure},\"about\":{},\
+        "{{\"ok\":true,\"v\":2,\"at\":{at},\"seen\":{},\"on\":{},\"open\":{},\"direct\":{},\"silent\":{},\"mute\":{},\"videos\":{},\"copies_all\":{complete},\"bytes\":{bytes},\"bytes_once\":{},\"sure\":{sure},\"about\":{},\
 \"copies\":{{\"nodes\":{},\"one\":{},\"two\":{},\"three\":{},\"more\":{}}},\"hours\":[{}],\"list\":[{}]}}",
         rows.len(),
         rows.iter().filter(|r| r.on).count(),
         how('o'),
         how('d'),
         how('s'),
+        rows.iter().filter(|r| mute(r)).count(),
         if sure { part(complete) } else { complete },
         if sure { part(bytes) } else { bytes },
         // Hat einer mehr Videos, als in die Stichprobe passen, sind die Zahlen zu den Kopien hochgerechnet
@@ -646,12 +649,12 @@ fn ask(t: &Target, taken: &Mutex<HashSet<(Ipv4Addr, u16)>>) -> (char, Option<Rep
     ('s', None)
 }
 
-/// Schlägt alle Schlüssel nach, sechs zugleich. `None`: Darauf hat auch beim zweiten Versuch niemand geantwortet.
+/// Schlägt alle Schlüssel nach, sechs zugleich, am Handy drei: Manche Mobilfunknetze sperren nach vielen Anfragen auf einmal. `None`: Darauf hat auch beim zweiten Versuch niemand geantwortet.
 fn find_keys(keys: &[[u8; 48]]) -> Vec<Option<Vec<CompactPeer>>> {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let out: Mutex<Vec<Option<Vec<CompactPeer>>>> = Mutex::new(vec![None; keys.len()]);
     std::thread::scope(|sc| {
-        for _ in 0..6.min(keys.len()) {
+        for _ in 0..if crate::limits::phone() { 3 } else { 6 } {
             sc.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some(k) = keys.get(i) else { break };
@@ -1019,7 +1022,7 @@ mod tests {
         let j = summarize(&rows, 100);
         let has = |j: &str, l: &[&str]| l.iter().for_each(|x| assert!(j.contains(x), "{x} in {j}"));
         // 21 Kopien von 15 verschiedenen Videos: 10 einmal, 4 zweimal, 1 dreimal
-        has(&j, &["\"v\":2,", "\"seen\":5,\"on\":4,\"open\":2,\"direct\":1,\"silent\":2,", "\"videos\":15,\"copies_all\":21,\"bytes\":880,\"bytes_once\":629,\"sure\":true", "\"about\":false,\"copies\":{\"nodes\":3,\"one\":10,\"two\":4,\"three\":1,\"more\":0}", ",5,5,4],\"list\""]);
+        has(&j, &["\"v\":2,", "\"seen\":5,\"on\":4,\"open\":2,\"direct\":1,\"silent\":2,\"mute\":0,", "\"videos\":15,\"copies_all\":21,\"bytes\":880,\"bytes_once\":629,\"sure\":true", "\"about\":false,\"copies\":{\"nodes\":3,\"one\":10,\"two\":4,\"three\":1,\"more\":0}", ",5,5,4],\"list\""]);
         has(&j, &["\"list\":[{\"how\":\"o\",\"on\":true,\"me\":true,\"h\":\"000000000000000000000111\",\"up\":10,\"videos\":1,\"bytes\":80},{\"how\":\"d\","]);
         has(&j, &["{\"how\":\"s\",\"on\":true,\"me\":false,\"h\":\"000000000000000000000111\"},{\"how\":\"s\",\"on\":false,\"me\":false,\"h\":\"000000000000000000000110\"}]"]);
         assert!(crate::hub::parse_json(&j).is_ok());
@@ -1029,6 +1032,11 @@ mod tests {
         rows.push(row('o', true, false, Some(old)));
         has(&summarize(&rows, 100), &["\"videos\":24,\"copies_all\":24,\"bytes\":900,\"bytes_once\":900,\"sure\":false", "\"copies\":{\"nodes\":3,"]);
         has(&summarize(&[], 5), &["\"seen\":0,", "\"videos\":0,", "0,0],\"list\":[]"]);
+        // Ohne Antwort und ohne Stunden: nur in der Zahl
+        rows.push(Row { how: 's', on: false, me: false, hours: 0, report: None });
+        let j = summarize(&rows, 100);
+        has(&j, &["\"seen\":7,", "\"silent\":3,\"mute\":1,"]);
+        assert_eq!(j.matches("\"how\":").count(), 6);
         // Mehr Videos als Platz in der Stichprobe: hochgerechnet
         has(&summarize(&[row('o', true, false, mk(0..600, "x", 5))], 5), &["\"videos\":600,", "\"about\":true"]);
         let t = shard_table(&rows);

@@ -98,6 +98,7 @@ private fun head(j: JSONObject?, days: List<Count>): Pair<String, String> {
     val old = near ?: days.firstOrNull { back(it) >= 2 * DAY && back(it) < 6 * DAY }
     if (old == null) return two("${nf(n)} LBRY Oxide im Netz", "${nf(n)} LBRY Oxide in the network") to
         if (on == n) two("Alle sind gerade an", "All of them are on right now")
+        else if (on == 0) two("Davon ist gerade keiner an", "None of them is on right now")
         else two("${nf(on)} davon ${if (on == 1) "ist" else "sind"} gerade an", "${nf(on)} of them ${if (on == 1) "is" else "are"} on right now")
     val m = old.seen
     val d = Math.round(back(old) / DAY.toDouble())
@@ -181,7 +182,8 @@ fun ColumnScope.Census() {
     val n = part.sumOf { it.second }
     val est = x.optBoolean("about")
     val sure = x.optBoolean("sure")
-    if (n > 0) {
+    // Mit nur einem Node gibt es nichts zu vergleichen
+    if (n > 0 && c.optInt("nodes") > 1) {
         Title("Kopien", tr("wie viele Nodes ein Video haben"))
         part.forEach { (k, v) ->
             val m = if (est) Math.round(x.optLong("videos").toDouble() * v / n) else v.toLong()
@@ -224,6 +226,14 @@ private fun Figure(k: String, what: String, v: String, part: Float = 0f) {
     }
 }
 
+/** Wer sich nur gemeldet hat, steht nicht einzeln da. */
+@Composable
+private fun Quiet(n: Int, more: Boolean) = Hint(
+    if (n == 1) two("1 ${if (more) "weiterer" else "Node"} hat sich gemeldet, antwortet aber nicht.", "1 ${if (more) "more" else "node"} has announced itself but does not answer.") + " " + tr("Ältere Versionen nennen ihre Stunden nicht.")
+    else two("${nf(n)} ${if (more) "weitere" else "Nodes"} haben sich gemeldet, antworten aber nicht.", "${nf(n)} ${if (more) "more" else "nodes"} have announced themselves but do not answer.") + " " + tr("Ältere Versionen nennen ihre Stunden nicht."),
+    Modifier.padding(top = 9.dp), raw = true,
+)
+
 /** Wer war wann da: je Node ein Strich für jede der letzten 24 Stunden. */
 @Composable
 private fun ColumnScope.Present(x: JSONObject) {
@@ -236,6 +246,7 @@ private fun ColumnScope.Present(x: JSONObject) {
     val fresh = System.currentTimeMillis() / 1000 - x.optLong("at") < 3600
     val now = tr("jetzt")
     Title("Nodes", tr("die letzten 24 Stunden"))
+    if (list.isEmpty()) return Quiet(x.optInt("mute"), false)
     // Alle zusammen, darunter die Uhrzeiten
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         T("Alle", 13f, 400, p.mut, Modifier.width(56.dp))
@@ -280,7 +291,8 @@ private fun ColumnScope.Present(x: JSONObject) {
             T(if (n.has("up")) szs(n.optLong("bytes")) else "–", 13f, 500, modifier = Modifier.width(74.dp), max = 1, align = TextAlign.End, raw = true)
         }
     }
-    val seen = x.optInt("seen")
+    val mute = x.optInt("mute")
+    val seen = x.optInt("seen") - mute
     if (list.size > l.size) {
         T(
             if (seen > list.size) two("Die ${nf(list.size)} größten zeigen", "Show the ${nf(list.size)} largest") else two("Alle ${nf(list.size)} zeigen", "Show all ${nf(list.size)}"),
@@ -289,6 +301,7 @@ private fun ColumnScope.Present(x: JSONObject) {
     } else if (seen > list.size) {
         Hint(two("Gezeigt sind die ${nf(list.size)} größten von ${nf(seen)}.", "These are the ${nf(list.size)} largest of ${nf(seen)}."), Modifier.padding(top = 9.dp), raw = true)
     }
+    if (mute > 0) Quiet(mute, true)
     val lo = a.min()
     val av = Math.round(a.average()).toInt()
     val sum = if (lo == a.max()) two("Es ${if (lo == 1) "war" else "waren"} durchgehend ${nf(lo)} an.", "${nf(lo)} ${if (lo == 1) "was" else "were"} on all the time.")
