@@ -1121,15 +1121,18 @@ def klassisch():
 
     def handeln(n):
         press("Trading", 12)
-        print("  Handel offen:", bool(find("Market")), texts(14), flush=True)
-        pages(n, 2)
-        for vor, t in (("Market", "Trade"), ("Trade", "Portfolio")):
+        # Die App merkt sich den zuletzt offenen Teil, deshalb jeden über das Auswahlfeld wählen, das gerade irgendeinen nennt
+        for t in ("Market", "Trade", "Portfolio"):
             oben()
-            press(vor, 2, up=False)
+            press("Account|Market|Trade|Portfolio|Announce", 2, up=False)
             if t == "Trade":
                 shot(n + "_liste")
-            direkt(t, 5)
-            pages(n + "_" + t.lower(), 2 if t == "Trade" else 1)
+            direkt(t, 6)
+            print("  Handel", t, texts(16), flush=True)
+            pages(n + "_" + t.lower(), 1 if t == "Portfolio" else 2)
+            if t == "Trade" and press("Buy", 3):
+                shot(n + "_kaufen")
+                press("✕", 1, up=False)
         oben()
 
     falsch(erdacht)
