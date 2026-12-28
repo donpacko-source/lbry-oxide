@@ -381,7 +381,7 @@ fn look(id: &str) -> Result<(), ()> {
             let n = (WINDOW - off).min(20) as usize;
             let page = (0..3u64).find_map(|k| {
                 std::thread::sleep(Duration::from_secs(3 * k));
-                crate::hub::channel_page(id, off, n, "release_time", before).ok()
+                crate::hub::passing(|| crate::hub::channel_page(id, off, n, "release_time", before)).ok()
             });
             let a = page.ok_or(())?;
             if a.items.is_empty() {

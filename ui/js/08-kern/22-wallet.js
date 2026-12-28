@@ -288,10 +288,11 @@ async function load(){try{const j=await (await fetch('/api/status')).json();load
  /* ein einzelner Aussetzer (Tunnel, Mobilfunk) ist kein Ausfall: erst nach zwei Fehlern in Folge rot, vorher kurz nochmal versuchen */
  if(++loadFail<2){setTimeout(load,2500);return}
  light(1,'bad','Node nicht erreichbar','keine Antwort, Verbindung oder Node prüfen (läuft der Tunnel noch?)')}}
-let srvMeta=null,metaSent={};
+let srvMeta=null,metaSent={},metaRun=0;/*Abgleich der ganzen Liste läuft schon*/
 async function metaPull(){try{const j=await (await fetch('/api/meta')).json();if(!j.ok)return;srvMeta=j.meta||{};let ch=false;for(const sd in srvMeta){const m=srvMeta[sd];if(m.ch)m.ch=cleanName(m.ch)}/*überall ohne @, wie auf den Karten*/
- for(const sd in srvMeta){if(!metaMap[sd]){metaMap[sd]=srvMeta[sd];ch=true}else{const o=metaMap[sd],n=srvMeta[sd];for(const k in n){if(!o[k]&&n[k]){o[k]=n[k];ch=true}}}}
- if(ch){try{localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}libSig='';showStreams()}}catch(e){}}
+ /* Eigene Kopie: Sonst änderte ein nachgetragenes Datum auch srvMeta, und der Node erführe nie davon */
+ for(const sd in srvMeta){if(!metaMap[sd]){metaMap[sd]=Object.assign({},srvMeta[sd]);ch=true}else{const o=metaMap[sd],n=srvMeta[sd];for(const k in n){if(!o[k]&&n[k]){o[k]=n[k];ch=true}}}}
+ if(ch){metaSave();libSig='';showStreams()}}catch(e){}}
 /* Verglichen und geschickt werden nur die Felder, die der Server speichert (der Browser hat zusätzlich z. B. "am"; sonst gälte jeder Eintrag bei jedem Laden als geändert) */
 const META_KEYS=['t','th','ch','cid','rt','id'];
 const metaSig=m=>META_KEYS.map(k=>m[k]==null?'':String(m[k])).join('\u0001');
@@ -301,16 +302,21 @@ async function metaPush(list){
   const sm=srvMeta&&srvMeta[sd];if(sm&&metaSig(sm)===s){metaSent[sd]=s;continue}out.push([sd,s,m])}
  for(let i=0;i<out.length;i+=12){const part=out.slice(i,i+12);const o={};part.forEach(p=>{const e={};META_KEYS.forEach(k=>{if(p[2][k]!=null)e[k]=p[2][k]});o[p[0]]=e});
   try{const j=await (await fetch('/api/meta',{method:'POST',body:JSON.stringify(o)})).json();if(j.ok)part.forEach(p=>metaSent[p[0]]=p[1])}catch(e){break}}}
-let clTried=new Set();
-async function fillClaims(list){if(GUEST)return;const need=[],by={};
- for(const x of list){const m=metaMap[x.sd];if(!m||!m.id||clTried.has(m.id))continue;if(m.am!==undefined&&m.rt)continue;need.push(m.id);(by[m.id]=by[m.id]||[]).push(x.sd)}
- for(let i=0;i<need.length;i+=30){const part=need.slice(i,i+30);part.forEach(id=>clTried.add(id));
-  try{const j=await (await fetch('/api/claims?ids='+part.join(','))).json();if(!j.ok)continue;
-   part.forEach(id=>(by[id]||[]).forEach(sd=>{if(metaMap[sd]&&metaMap[sd].am===undefined)metaMap[sd].am=0}));
-   (j.items||[]).forEach(it=>(by[it.claim_id]||[]).forEach(sd=>{const m=metaMap[sd];if(!m)return;m.am=it.amount||0;m.ea=it.effective_amount||0;if(!m.rt&&it.release_time)m.rt=it.release_time;if(!m.nm)m.nm=it.name||''}));
-   try{localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}libSig='';showStreams()}catch(e){}}}
-async function loadStreams(){try{const l=await (await fetch('/api/streams')).json();if(!Array.isArray(l))return;showStreams(l);fillClaims(l);
- if(srvMeta===null)await metaPull();metaPush(l.map(x=>x.sd))}catch(e){}}
+/* Einsatz und Datum aus der Chain nachtragen. Der Einsatz steht nur auf den Karten, deshalb fragt die Seite ihn nur für die ab, die zu sehen sind (seen).
+   Das Datum braucht die Sortierung für alle, danach kennt es der Node. Wer keines hat, wird erst nach 30 Tagen wieder gefragt. */
+let clTried=new Set(),clNone={};try{clNone=JSON.parse(localStorage.getItem('smeta0')||'{}')||{}}catch(e){}
+async function fillClaims(list,seen){if(GUEST)return;const need=[],by={},day=Math.floor(Date.now()/864e5);
+ for(const x of list){const m=metaMap[x.sd];if(!m||!m.id||clTried.has(m.id))continue;
+  if((m.rt||day-(clNone[m.id]||0)<30)&&(!seen||m.am!==undefined))continue;
+  if(!by[m.id])need.push(m.id);(by[m.id]=by[m.id]||[]).push(x.sd)}
+ for(let i=0;i<need.length;i+=30){const part=need.slice(i,i+30).filter(id=>!clTried.has(id));if(!part.length)continue;part.forEach(id=>clTried.add(id));
+  try{const j=await (await fetch('/api/claims?ids='+part.join(','))).json();if(!j.ok)continue;const of=id=>(by[id]||[]).map(sd=>metaMap[sd]).filter(Boolean);
+   (j.items||[]).forEach(it=>of(it.claim_id).forEach(m=>{m.am=it.amount||0;m.ea=it.effective_amount||0;if(!m.rt&&it.release_time)m.rt=it.release_time;if(!m.nm)m.nm=it.name||''}));
+   part.forEach(id=>of(id).forEach(m=>{if(m.am===undefined)m.am=0;if(!m.rt)clNone[id]=day}));
+   try{localStorage.setItem('smeta0',JSON.stringify(clNone))}catch(e){}metaSave();libSig='';showStreams()}catch(e){}}}
+function libFill(){if($('streams').offsetParent)fillClaims(libNow,1)}
+async function loadStreams(){try{const l=await (await fetch('/api/streams')).json();if(!Array.isArray(l))return;showStreams(l);fillClaims(l);libFill();
+ if(srvMeta===null)await metaPull();if(!metaRun){metaRun=1;metaPush(l.map(x=>x.sd)).finally(()=>{metaRun=0})}}catch(e){}}
 $('set_vis').onchange=async()=>{const r=await fetch('/api/visible/'+(cur.visible?0:1),{method:'POST'});show(await r.json());$('msg').textContent='Gespeichert, gilt sofort.'};
 
 

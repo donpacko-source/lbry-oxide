@@ -195,7 +195,7 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
   d.appendChild(el('span',null,j.hash.slice(0,12)+'… '+j.state));jb.appendChild(d)});
 }
 /* ---- Bibliothek ---- */
-let allStreams=[],libSig='',libFilter='all',selMode=false;const LIB_PAGE=60;let libShow=LIB_PAGE,libFk='';/* Bibliothek: nur die ersten 60 Karten im DOM, den Rest auf Knopfdruck (spart Speicher bei großen Bibliotheken) */const sel=new Set();
+let allStreams=[],libSig='',libFilter='all',selMode=false;const LIB_PAGE=60;let libNow=[];/*die Karten, die gerade dastehen*/let libShow=LIB_PAGE,libFk='';/* Bibliothek: nur die ersten 60 Karten im DOM, den Rest auf Knopfdruck (spart Speicher bei großen Bibliotheken) */const sel=new Set();
 let seenMap={};try{seenMap=JSON.parse(localStorage.getItem('lib:seen')||'{}')||{}}catch(e){}
 let libStat='all',libChan='',libSort='new';try{libSort=localStorage.getItem('lib:sort')||'new'}catch(e){}
 function seenSave(){try{const k=Object.keys(seenMap);if(k.length>400)k.sort((a,b)=>seenMap[a].t-seenMap[b].t).slice(0,k.length-400).forEach(z=>delete seenMap[z]);localStorage.setItem('lib:seen',JSON.stringify(seenMap))}catch(e){}}
@@ -220,12 +220,13 @@ function fext(name){const m=/\.([a-z0-9]{2,5}|appimage|flatpak)$/i.exec(name||''
 /* gemerkte Angaben zu Streams (Titel, Bild, Kanal), sobald sie irgendwo angezeigt wurden */
 let metaMap={};try{metaMap=JSON.parse(localStorage.getItem('smeta')||'{}')||{}}catch(e){}
 let metaTimer=null;
+/* Der Browser hebt nur die letzten 500 auf, die übrigen kennt der Node. Aus `metaMap` selbst fällt nichts heraus: Die Bibliothek braucht alle. */
+function metaSave(){try{const k=Object.keys(metaMap);localStorage.setItem('smeta',JSON.stringify(k.length>500?Object.fromEntries(k.slice(-500).map(z=>[z,metaMap[z]])):metaMap))}catch(e){}}
 function metaPut(x){
  if(!x||!x.sd_hash)return;
  const m={t:x.title||x.name||'',th:x.thumbnail||'',ch:chanOfUrl(x.url)||cleanName(x._chan),cid:x.channel_id||x._chanId||'',rt:x.release_time||0,id:x.claim_id||'',am:x.amount||0,ea:x.effective_amount||0,nm:x.name||''};
  const o=metaMap[x.sd_hash];if(o&&JSON.stringify(o)===JSON.stringify(m))return;
- metaMap[x.sd_hash]=m;clearTimeout(metaTimer);
- metaTimer=setTimeout(()=>{try{const k=Object.keys(metaMap);if(k.length>500)k.slice(0,k.length-500).forEach(z=>delete metaMap[z]);localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}},1500)}
+ delete metaMap[x.sd_hash];metaMap[x.sd_hash]=m;/*ans Ende, zu den zuletzt gesehenen*/clearTimeout(metaTimer);metaTimer=setTimeout(metaSave,1500)}
 /* Standbilder aus dem Video selbst (nur lokal, nichts verlässt den Node) */
 const posterMem={},posterFail=new Set();let posterQ=[],posterBusy=0;
 function posterGet(sd){if(posterMem[sd])return posterMem[sd];try{const v=localStorage.getItem('poster:'+sd);if(v){posterMem[sd]=v;return v}}catch(e){}return null}
@@ -372,13 +373,13 @@ function showStreams(list){
  if(!allStreams.length){box.classList.add('mut');box.textContent='Noch nichts in der Bibliothek. Lade ein Video über die Suche oder per Hash.';selInfo();return}
  if(!shown.length){box.classList.add('mut');box.textContent='Nichts gefunden.';selInfo();return}
  {const fk=JSON.stringify([q,libFilter,libStat,libChan,libSort]);if(fk!==libFk){libFk=fk;libShow=LIB_PAGE}
-  shown.slice(0,libShow).forEach(x=>box.appendChild(libTile(x)));
+  libNow=shown.slice(0,libShow);libNow.forEach(x=>box.appendChild(libTile(x)));libFill();
   if(shown.length>libShow){const mb=el('button','alt','Mehr anzeigen ('+(shown.length-libShow)+' weitere)');mb.style.cssText='grid-column:1/-1;margin:8px 0';mb.onclick=()=>{libShow+=LIB_PAGE;libSig='';showStreams()};box.appendChild(mb)}}
  selInfo()}
 
 /* ---- Bibliothek: Kopf, Reiter, Übersicht, Kanäle, Lädt ---- */
 let libTab='ov';try{libTab=localStorage.getItem('lib:tab')||'ov'}catch(e){}
-function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra();if(t==='pn')pnList()}
+function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra();if(t==='pn')pnList();if(t==='all')libFill()}
 let libExSig='';
 function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t||x.title||('Stream '+x.sd.slice(0,8));
  const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):[...title.trim()][0]||'?').toUpperCase()));
@@ -1857,10 +1858,11 @@ async function load(){try{const j=await (await fetch('/api/status')).json();load
  /* ein einzelner Aussetzer (Tunnel, Mobilfunk) ist kein Ausfall: erst nach zwei Fehlern in Folge rot, vorher kurz nochmal versuchen */
  if(++loadFail<2){setTimeout(load,2500);return}
  light(1,'bad','Node nicht erreichbar','keine Antwort, Verbindung oder Node prüfen (läuft der Tunnel noch?)')}}
-let srvMeta=null,metaSent={};
+let srvMeta=null,metaSent={},metaRun=0;/*Abgleich der ganzen Liste läuft schon*/
 async function metaPull(){try{const j=await (await fetch('/api/meta')).json();if(!j.ok)return;srvMeta=j.meta||{};let ch=false;for(const sd in srvMeta){const m=srvMeta[sd];if(m.ch)m.ch=cleanName(m.ch)}/*überall ohne @, wie auf den Karten*/
- for(const sd in srvMeta){if(!metaMap[sd]){metaMap[sd]=srvMeta[sd];ch=true}else{const o=metaMap[sd],n=srvMeta[sd];for(const k in n){if(!o[k]&&n[k]){o[k]=n[k];ch=true}}}}
- if(ch){try{localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}libSig='';showStreams()}}catch(e){}}
+ /* Eigene Kopie: Sonst änderte ein nachgetragenes Datum auch srvMeta, und der Node erführe nie davon */
+ for(const sd in srvMeta){if(!metaMap[sd]){metaMap[sd]=Object.assign({},srvMeta[sd]);ch=true}else{const o=metaMap[sd],n=srvMeta[sd];for(const k in n){if(!o[k]&&n[k]){o[k]=n[k];ch=true}}}}
+ if(ch){metaSave();libSig='';showStreams()}}catch(e){}}
 /* Verglichen und geschickt werden nur die Felder, die der Server speichert (der Browser hat zusätzlich z. B. "am"; sonst gälte jeder Eintrag bei jedem Laden als geändert) */
 const META_KEYS=['t','th','ch','cid','rt','id'];
 const metaSig=m=>META_KEYS.map(k=>m[k]==null?'':String(m[k])).join('\u0001');
@@ -1870,16 +1872,21 @@ async function metaPush(list){
   const sm=srvMeta&&srvMeta[sd];if(sm&&metaSig(sm)===s){metaSent[sd]=s;continue}out.push([sd,s,m])}
  for(let i=0;i<out.length;i+=12){const part=out.slice(i,i+12);const o={};part.forEach(p=>{const e={};META_KEYS.forEach(k=>{if(p[2][k]!=null)e[k]=p[2][k]});o[p[0]]=e});
   try{const j=await (await fetch('/api/meta',{method:'POST',body:JSON.stringify(o)})).json();if(j.ok)part.forEach(p=>metaSent[p[0]]=p[1])}catch(e){break}}}
-let clTried=new Set();
-async function fillClaims(list){if(GUEST)return;const need=[],by={};
- for(const x of list){const m=metaMap[x.sd];if(!m||!m.id||clTried.has(m.id))continue;if(m.am!==undefined&&m.rt)continue;need.push(m.id);(by[m.id]=by[m.id]||[]).push(x.sd)}
- for(let i=0;i<need.length;i+=30){const part=need.slice(i,i+30);part.forEach(id=>clTried.add(id));
-  try{const j=await (await fetch('/api/claims?ids='+part.join(','))).json();if(!j.ok)continue;
-   part.forEach(id=>(by[id]||[]).forEach(sd=>{if(metaMap[sd]&&metaMap[sd].am===undefined)metaMap[sd].am=0}));
-   (j.items||[]).forEach(it=>(by[it.claim_id]||[]).forEach(sd=>{const m=metaMap[sd];if(!m)return;m.am=it.amount||0;m.ea=it.effective_amount||0;if(!m.rt&&it.release_time)m.rt=it.release_time;if(!m.nm)m.nm=it.name||''}));
-   try{localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}libSig='';showStreams()}catch(e){}}}
-async function loadStreams(){try{const l=await (await fetch('/api/streams')).json();if(!Array.isArray(l))return;showStreams(l);fillClaims(l);
- if(srvMeta===null)await metaPull();metaPush(l.map(x=>x.sd))}catch(e){}}
+/* Einsatz und Datum aus der Chain nachtragen. Der Einsatz steht nur auf den Karten, deshalb fragt die Seite ihn nur für die ab, die zu sehen sind (seen).
+   Das Datum braucht die Sortierung für alle, danach kennt es der Node. Wer keines hat, wird erst nach 30 Tagen wieder gefragt. */
+let clTried=new Set(),clNone={};try{clNone=JSON.parse(localStorage.getItem('smeta0')||'{}')||{}}catch(e){}
+async function fillClaims(list,seen){if(GUEST)return;const need=[],by={},day=Math.floor(Date.now()/864e5);
+ for(const x of list){const m=metaMap[x.sd];if(!m||!m.id||clTried.has(m.id))continue;
+  if((m.rt||day-(clNone[m.id]||0)<30)&&(!seen||m.am!==undefined))continue;
+  if(!by[m.id])need.push(m.id);(by[m.id]=by[m.id]||[]).push(x.sd)}
+ for(let i=0;i<need.length;i+=30){const part=need.slice(i,i+30).filter(id=>!clTried.has(id));if(!part.length)continue;part.forEach(id=>clTried.add(id));
+  try{const j=await (await fetch('/api/claims?ids='+part.join(','))).json();if(!j.ok)continue;const of=id=>(by[id]||[]).map(sd=>metaMap[sd]).filter(Boolean);
+   (j.items||[]).forEach(it=>of(it.claim_id).forEach(m=>{m.am=it.amount||0;m.ea=it.effective_amount||0;if(!m.rt&&it.release_time)m.rt=it.release_time;if(!m.nm)m.nm=it.name||''}));
+   part.forEach(id=>of(id).forEach(m=>{if(m.am===undefined)m.am=0;if(!m.rt)clNone[id]=day}));
+   try{localStorage.setItem('smeta0',JSON.stringify(clNone))}catch(e){}metaSave();libSig='';showStreams()}catch(e){}}}
+function libFill(){if($('streams').offsetParent)fillClaims(libNow,1)}
+async function loadStreams(){try{const l=await (await fetch('/api/streams')).json();if(!Array.isArray(l))return;showStreams(l);fillClaims(l);libFill();
+ if(srvMeta===null)await metaPull();if(!metaRun){metaRun=1;metaPush(l.map(x=>x.sd)).finally(()=>{metaRun=0})}}catch(e){}}
 $('set_vis').onchange=async()=>{const r=await fetch('/api/visible/'+(cur.visible?0:1),{method:'POST'});show(await r.json());$('msg').textContent='Gespeichert, gilt sofort.'};
 
 
@@ -2145,7 +2152,7 @@ async function mychPaint(){
   const isPost=x=>/^text\//.test(x.media_type||'');
   const vids0=items.filter(x=>!isPost(x)),posts=items.filter(isPost);
   if(!vids0.length)vs.appendChild(el('div','sm mut','Noch keine Videos auf diesem Kanal.'));
-  vids0.slice(0,4).forEach(x=>vbox.appendChild(vTile(x)));fillClaims(vids0.slice(0,4));
+  vids0.slice(0,4).forEach(x=>vbox.appendChild(vTile(x)));fillClaims(vids0.slice(0,4),1);
   if(!posts.length){pbox.appendChild(el('div','sm mut','Noch keine Beiträge.'));noPosts.v=true;mtPaint()}
   posts.slice(0,3).forEach(x=>pbox.appendChild(postCard(x)))}
  catch(e){if(tok!==myTok)return;vbox.textContent='';vs.appendChild(el('div','sm mut','Videos gerade nicht abrufbar.'))}
@@ -4565,7 +4572,7 @@ function pnChan(id,name,done){const box=pnSheet(),nm=cleanName(name)||name;box.a
    w.hidden=!cur||need<=free;w.textContent=T0('Alles passt gerade nicht. Der Node beginnt mit dem Neuesten, lädt, solange Platz ist, und löscht dafür nichts anderes.')}
   if(!s||!s.cnt)setTimeout(ask,3000)})()}
 
-{const st=window.showTab;window.showTab=function(n){const r=st.apply(this,arguments);if(tabNow==='videos')pnList();return r}}
+{const st=window.showTab;window.showTab=function(n){const r=st.apply(this,arguments);if(tabNow==='videos'){pnList();libFill()}return r}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pnList();pnLoad()}});
 /* ---- App-Installation (PWA): Service Worker und Installieren-Knopf ---- */
 (function(){

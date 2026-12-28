@@ -400,19 +400,33 @@ fn local_blob_hashes() -> Vec<[u8; 48]> {
             }
         }
     }
-    out.sort();
+    out.shrink_to_fit();
+    out.sort_unstable();
     out
 }
 
 type LocalCache = Option<(Option<std::time::SystemTime>, Instant, u64, std::sync::Arc<Vec<[u8; 48]>>)>;
 
+static LOCAL: std::sync::Mutex<LocalCache> = std::sync::Mutex::new(None);
+
+/// Für die Diagnose: Einträge anderer Nodes, die wir für das Netz aufheben, und ihr Arbeitsspeicher.
+pub fn foreign() -> (usize, usize) {
+    NODE.get().map_or((0, 0), |n| n.stored())
+}
+
+/// Alle zwei Minuten: Sobald der Blob-Index steht, braucht die Liste niemand mehr.
+pub fn tidy() {
+    if crate::blobindex::active() {
+        *LOCAL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
 /// Hashes aller lokalen Blobs, gemerkt, solange sich die Änderungszeit des Blob-Ordners nicht ändert (höchstens 10 Minuten).
 /// Ohne das las die Ankündigungsschleife alle 30 s den ganzen Ordner (bei 150 000 Blobs rund 1 s CPU je Durchlauf).
 /// Die Zahl ändert sich mit jeder neuen Liste; wer die Liste weiterverarbeitet, kann damit Unverändertes überspringen.
 fn local_blob_hashes_cached() -> (std::sync::Arc<Vec<[u8; 48]>>, u64) {
-    static C: std::sync::Mutex<LocalCache> = std::sync::Mutex::new(None);
     let mt = crate::shelf::changed();
-    let mut g = C.lock().unwrap_or_else(|e| e.into_inner());
+    let mut g = LOCAL.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((m0, t, gen, v)) = g.as_ref() {
         if mt.is_some() && *m0 == mt && t.elapsed() < Duration::from_secs(600) {
             return (v.clone(), *gen);

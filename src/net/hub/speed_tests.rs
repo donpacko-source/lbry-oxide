@@ -67,11 +67,16 @@ fn antworten_duerfen_warten_bis_sie_jemand_abholt() {
 
 #[test]
 fn tx_zwischenspeicher_begrenzt() {
-    txc_put("t-a", &[1, 2, 3]);
-    assert_eq!(txc_get("t-a"), Some(vec![1, 2, 3]));
-    assert_eq!(txc_get("t-fehlt"), None);
-    txc_put("t-riesig", &vec![0u8; (1 << 20) + 1]);
-    assert_eq!(txc_get("t-riesig"), None);
+    // Eigener Speicher: Andere Prüfungen leeren den gemeinsamen
+    let id = |c: &str| txid_bytes(&c.repeat(32));
+    let mut c = TxCache::default();
+    c.put(id("a1").unwrap(), &[1, 2, 3]);
+    assert_eq!((c.map.len(), c.bytes, id("zz"), txid_bytes("a1")), (1, 3, None, None));
+    // Durchgänge über Tausende Einträge heben nichts auf. Das gilt nur für diesen Aufruf, auch wenn darin etwas schiefgeht
+    let inner = passing(|| (PASSING.get(), passing(|| PASSING.get()), PASSING.get()));
+    assert_eq!((inner, PASSING.get()), ((true, true, true), false));
+    let _ = std::panic::catch_unwind(|| passing(|| panic!("Absicht")));
+    assert!(!PASSING.get());
 }
 
 /// Hub, der nach `per` Antworten auflegt. Zählt Verbindungen und merkt sich die Fragen in der Reihenfolge, in der sie kamen.
@@ -166,4 +171,51 @@ fn langsame_antwort_auf_offener_verbindung_wird_abgewartet() {
     assert!(t.elapsed() < OLD_WAIT + Duration::from_millis(1500), "nur einmal gefragt: {:?}", t.elapsed());
     let l: Vec<_> = log.lock().unwrap().iter().map(|x| (x.0, x.1.clone())).collect();
     assert_eq!(l, [(0, "server.version"), (0, "kurz"), (0, "server.ping"), (0, "lang")].map(|(n, m)| (n, m.to_string())));
+}
+
+#[test]
+fn transaktionen_verfallen() {
+    let id = |n: u32| -> [u8; 32] { std::array::from_fn(|i| (n >> (8 * (i % 4))) as u8) };
+    let mut c = TxCache::default();
+    for n in 0..100u32 {
+        c.put(id(n), &vec![0u8; 1000]);
+    }
+    c.put(id(7), &[1, 2]); // ersetzt: zählt nicht doppelt
+    assert_eq!((c.map.len(), c.bytes), (100, 99_002));
+    std::thread::sleep(Duration::from_millis(20));
+    let t = std::time::Instant::now();
+    std::thread::sleep(Duration::from_millis(5));
+    c.map.get_mut(&id(3)).unwrap().0 = std::time::Instant::now();
+    c.keep_after(t);
+    assert_eq!((c.map.len(), c.bytes, c.map.contains_key(&id(3))), (1, 1000, true));
+    // An der Grenze geht das am längsten unbenutzte Viertel, das Neueste bleibt
+    let mut c = TxCache::default();
+    let start = std::time::Instant::now();
+    for n in 0..100_000u32 {
+        c.put(id(n), &[0u8; 500]);
+        c.map.get_mut(&id(n)).unwrap().0 = start + Duration::from_micros(n as u64);
+        assert!(c.bytes <= TXC_MAX_BYTES && c.map.len() <= TXC_MAX_N);
+    }
+    assert!(c.map.len() > TXC_MAX_N / 2 && c.map.contains_key(&id(99_999)) && !c.map.contains_key(&id(0)));
+    assert_eq!(c.bytes, c.map.len() * 500);
+}
+
+#[test]
+fn geprueft_merkt_sich_die_fassung() {
+    let r = |claim: &str, tx: &str| Resolved {
+        txid: tx.repeat(32),
+        nout: 0,
+        height: 1,
+        claim_id: claim.repeat(20),
+        name: String::new(),
+        amount: 0,
+        meta: Default::default(),
+        info: Default::default(),
+        pay_script: Vec::new(),
+        sig: None,
+    };
+    let (a, neu) = (r("a1", "b1"), r("a1", "b2"));
+    assert_eq!((sig_key(&a), sig_key(&r("zz", "b1"))), (Some([0xa1a1_a1a1_a1a1_a1a1, 0xb1b1_b1b1_b1b1_b1b1]), None));
+    SIG_DONE.lock().unwrap().get_or_insert_with(Default::default).insert(sig_key(&a).unwrap(), true);
+    assert!(signed(&a) && !signed(&neu), "eine geänderte Fassung wird neu geprüft");
 }

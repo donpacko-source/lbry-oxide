@@ -11,6 +11,10 @@
 - Links of the form odysee.com/@channel:a/video:b work in the search field, too
 - Phone app: the Node page has one sentence at the top and one line per topic, like on the PC. The census is there as well, and articles show lines of text instead of a play symbol
 - Node page: the heading above the list of remote ends was still German in the English interface
+- Far less memory. What the node had once looked up on the wallet servers stayed in memory for good, now it expires. The lists of your videos and of the entries kept for other nodes take a fraction of the space
+- The library asked the wallet server about every single video each time the page opened. Now it asks only about those on screen, and dates it looked up once are kept
+- Titles, pictures and channels no longer disappear from a library of more than 500 videos after browsing
+- Videos over about 11 GB were missing from your own library
 
 ## 0.8.0
 

@@ -313,11 +313,24 @@ pub fn memory_setup() {
     }
 }
 
-/// Alle 2 Minuten freien Speicher an das System zurückgeben, alle 10 Minuten eine Zeile in rss.log schreiben
+/// Zwischenspeicher leeren, deren Inhalt abgelaufen ist. Von selbst geschähe das erst, wenn wieder jemand danach fragt.
+fn tidy() {
+    crate::streams::tidy();
+    crate::dht::tidy();
+    crate::bridge_iroh::tidy();
+    crate::hub::tidy();
+    crate::hublists::tidy();
+    crate::feed_cards::tidy();
+    crate::meta_store::tidy();
+    crate::ui::tidy();
+}
+
+/// Alle 2 Minuten aufräumen und freien Speicher an das System zurückgeben, alle 10 Minuten eine Zeile in rss.log schreiben
 /// (Zeit, RAM gesamt, davon eigener Speicher, Threads). So lässt sich Wachstum später ablesen.
 pub fn start_housekeeping() {
     let _ = std::thread::Builder::new().name("housekeeping".into()).spawn(|| { let mut round = 0u32; loop {
         std::thread::sleep(Duration::from_secs(std::env::var("LBRY_HK_SECS").ok().and_then(|v| v.parse().ok()).filter(|n: &u64| *n >= 1).unwrap_or(120)));
+        tidy();
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
         unsafe {
             malloc_trim(0);

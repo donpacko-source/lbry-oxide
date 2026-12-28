@@ -841,19 +841,69 @@ fn with_hub<T>(f: impl Fn(&mut Conn, &str) -> Result<T, String>) -> Result<T, St
     with_hub_mut(true, f)
 }
 
-/// Zwischenspeicher für Transaktionen (ändern sich nie). Die Prüfung gegen den Hub-Treffer läuft trotzdem bei jedem Zugriff.
+/// Transaktionen zu dem, was zuletzt gezeigt wurde (sie ändern sich nie). Die Prüfung gegen den Hub-Treffer läuft trotzdem bei jedem
+/// Zugriff. Was 20 Minuten niemand brauchte, fällt heraus: Ein Node im Leerlauf muss keine Megabytes davon festhalten.
+#[derive(Default)]
 struct TxCache {
-    map: std::collections::HashMap<String, Vec<u8>>,
-    order: std::collections::VecDeque<String>,
+    map: std::collections::HashMap<[u8; 32], (std::time::Instant, Box<[u8]>)>,
     bytes: usize,
 }
 static TXC: std::sync::Mutex<Option<TxCache>> = std::sync::Mutex::new(None);
-const TXC_MAX_BYTES: usize = 16 << 20;
+const TXC_MAX_BYTES: usize = 8 << 20;
 const TXC_MAX_N: usize = 6000;
+const TXC_IDLE: Duration = Duration::from_secs(1200);
+
+impl TxCache {
+    /// Behält, was nach diesem Zeitpunkt noch gebraucht wurde.
+    fn keep_after(&mut self, t: std::time::Instant) {
+        self.map.retain(|_, x| x.0 > t);
+        self.map.shrink_to(self.map.len() * 2);
+        self.bytes = self.map.values().map(|x| x.1.len()).sum();
+    }
+
+    fn put(&mut self, id: [u8; 32], raw: &[u8]) {
+        let old = self.map.insert(id, (std::time::Instant::now(), raw.into()));
+        self.bytes = self.bytes + raw.len() - old.map_or(0, |x| x.1.len());
+        if self.bytes > TXC_MAX_BYTES || self.map.len() > TXC_MAX_N {
+            // Das am längsten unbenutzte Viertel auf einmal
+            let mut t: Vec<_> = self.map.values().map(|x| x.0).collect();
+            let n = t.len() / 4;
+            let cut = *t.select_nth_unstable(n).1;
+            self.keep_after(cut);
+        }
+    }
+}
+
+fn txid_bytes(txid: &str) -> Option<[u8; 32]> {
+    claim::from_hex(txid).ok()?.try_into().ok()
+}
+
+/// Für die Diagnose: gemerkte Transaktionen und ihr Arbeitsspeicher.
+pub fn held() -> (usize, usize) {
+    TXC.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or((0, 0), |c| (c.map.len(), c.bytes + c.map.len() * 110))
+}
+
+thread_local!(static PASSING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// Für Durchgänge über Tausende Einträge (Kanal zählen, sichern, ganz laden): Deren Transaktionen sieht sich niemand ein zweites Mal
+/// an, sie kommen nicht in den Zwischenspeicher.
+pub fn passing<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            PASSING.set(self.0);
+        }
+    }
+    let _back = Back(PASSING.replace(true));
+    f()
+}
 
 fn txc_get(txid: &str) -> Option<Vec<u8>> {
-    let g = TXC.lock().unwrap_or_else(|e| e.into_inner());
-    g.as_ref().and_then(|c| c.map.get(txid).cloned())
+    let id = txid_bytes(txid)?;
+    let mut g = TXC.lock().unwrap_or_else(|e| e.into_inner());
+    let x = g.as_mut()?.map.get_mut(&id)?;
+    x.0 = std::time::Instant::now();
+    Some(x.1.to_vec())
 }
 
 #[cfg(test)]
@@ -862,27 +912,11 @@ pub fn clear_txc_for_tests() {
 }
 
 fn txc_put(txid: &str, raw: &[u8]) {
-    if raw.len() > (1 << 20) {
+    if raw.len() > (1 << 20) || PASSING.get() {
         return;
     }
-    let mut g = TXC.lock().unwrap_or_else(|e| e.into_inner());
-    let c = g.get_or_insert_with(|| TxCache { map: Default::default(), order: Default::default(), bytes: 0 });
-    if c.map.contains_key(txid) {
-        return;
-    }
-    c.map.insert(txid.to_string(), raw.to_vec());
-    c.order.push_back(txid.to_string());
-    c.bytes += raw.len();
-    while c.bytes > TXC_MAX_BYTES || c.order.len() > TXC_MAX_N {
-        match c.order.pop_front() {
-            Some(old) => {
-                if let Some(v) = c.map.remove(&old) {
-                    c.bytes -= v.len();
-                }
-            }
-            None => break,
-        }
-    }
+    let Some(id) = txid_bytes(txid) else { return };
+    TXC.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).put(id, raw);
 }
 
 // --- Prüfung der Kanal-Signatur ---------------------------------------------------------------
@@ -962,7 +996,18 @@ static SIG_FORMS: [std::sync::atomic::AtomicU64; 6] = [
     std::sync::atomic::AtomicU64::new(0),
 ];
 static SIG_LOGGED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static SIG_DONE: std::sync::Mutex<Option<std::collections::HashMap<String, bool>>> = std::sync::Mutex::new(None);
+static SIG_DONE: std::sync::Mutex<Option<std::collections::HashMap<[u64; 2], bool>>> = std::sync::Mutex::new(None);
+
+/// Merkmal eines Eintrags in genau dieser Fassung: der Anfang seiner Claim-ID und seiner Transaktion.
+fn sig_key(r: &Resolved) -> Option<[u64; 2]> {
+    let head = |s: &str| u64::from_str_radix(s.get(..16)?, 16).ok();
+    Some([head(&r.claim_id)?, head(&r.txid)?])
+}
+
+/// Was die Prüfung ergab, soweit es noch bekannt ist.
+fn sig_done(r: &Resolved) -> Option<bool> {
+    SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()?.get(&sig_key(r)?).copied()
+}
 
 /// Welche Form der Prüfsumme wie oft gepasst hat (Formen 1 bis 6, siehe `claim::signature_form`).
 pub fn sig_forms() -> [u64; 6] {
@@ -972,16 +1017,15 @@ pub fn sig_forms() -> [u64; 6] {
 
 /// Hat der Kanal diesen Eintrag nachweislich unterschrieben? Gilt nur, was der Node beim Lesen selbst nachgerechnet hat.
 pub fn signed(r: &Resolved) -> bool {
-    SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&format!("{}:{}", r.claim_id, r.txid))) == Some(&true)
+    sig_done(r) == Some(true)
 }
 
 /// Ergebnis: Some(true) gültig, Some(false) ungültig, None nicht prüfbar (unsigniert oder Schlüssel fehlt).
 fn check_sig(r: &Resolved) -> Option<bool> {
     let sd = r.sig.as_ref()?;
     let cid = r.info.channel_id.as_deref()?;
-    let ck = format!("{}:{}", r.claim_id, r.txid);
-    if let Some(v) = SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&ck)) {
-        return Some(*v);
+    if let Some(v) = sig_done(r) {
+        return Some(v);
     }
     let Some(pk) = chan(cid).and_then(|c| c.key) else {
         SIG_UNKNOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -1024,12 +1068,14 @@ fn check_sig(r: &Resolved) -> Option<bool> {
             );
         }
     }
-    let mut g = SIG_DONE.lock().unwrap_or_else(|e| e.into_inner());
-    let m = g.get_or_insert_with(Default::default);
-    if m.len() > 20000 {
-        m.clear();
+    if let Some(k) = sig_key(r) {
+        let mut g = SIG_DONE.lock().unwrap_or_else(|e| e.into_inner());
+        let m = g.get_or_insert_with(Default::default);
+        if m.len() > 20000 {
+            m.clear();
+        }
+        m.insert(k, ok);
     }
-    m.insert(ck, ok);
     Some(ok)
 }
 
@@ -1094,6 +1140,9 @@ fn build(c: &mut Conn, txos: &[claim::Txo], extra: &[claim::Txo]) -> Result<(Vec
     let n = items.len();
     items.retain(|r| check_sig(r) != Some(false) || !sig_enforce());
     let bad = n - items.len();
+    // Geprüft ist geprüft: Die Angaben zur Unterschrift sind so lang wie der ganze Eintrag und lägen sonst in jeder gemerkten Antwort
+    items.iter_mut().for_each(|r| r.sig = None);
+    items.shrink_to_fit();
     Ok((items, rejected + bad))
 }
 
@@ -1210,6 +1259,23 @@ pub fn by_ids_cached(ids: &[String], f: impl Fn(&Answer) -> String) -> Result<St
     g.push((key, std::time::Instant::now(), a.clone()));
     drop(g);
     Ok(f(&a))
+}
+
+/// Alle zwei Minuten: abgelaufene Antworten hergeben. Sonst lägen sie hier, bis wieder jemand etwas sucht (hundert Antworten sind
+/// schnell zehn Megabyte).
+pub fn tidy() {
+    fn keep<T>(m: &std::sync::Mutex<Vec<T>>, at: fn(&T) -> std::time::Instant, ttl: Duration) {
+        let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+        g.retain(|x| at(x).elapsed() < ttl);
+        g.shrink_to_fit();
+    }
+    keep(&CLAIMS, |c| c.1, CLAIMS_TTL);
+    keep(&DOCS, |c| c.1, Duration::from_secs(600));
+    keep(&PARTS, |c| c.1, Duration::from_secs(600));
+    if let (Some(c), Some(t)) = (TXC.lock().unwrap_or_else(|e| e.into_inner()).as_mut(), std::time::Instant::now().checked_sub(TXC_IDLE)) {
+        c.keep_after(t);
+    }
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|c| c.0.elapsed() < CLAIMS_TTL);
 }
 
 /// Nach eigenen Änderungen auf der Kette: nichts Altes zeigen.
@@ -2473,7 +2539,7 @@ pub fn item_json(r: &Resolved, local: bool) -> String {
         jstr(&r.info.file_hash),
         jstr(&short(&r.info.license, 80)),
         // Kanal-Signatur, vom Node selbst nachgerechnet: 1 gültig, 0 ungültig, -1 nicht prüfbar
-        match SIG_DONE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&format!("{}:{}", r.claim_id, r.txid))) {
+        match sig_done(r) {
             Some(true) => 1,
             Some(false) => 0,
             None => -1,

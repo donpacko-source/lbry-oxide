@@ -1,5 +1,5 @@
 /* ---- Bibliothek ---- */
-let allStreams=[],libSig='',libFilter='all',selMode=false;const LIB_PAGE=60;let libShow=LIB_PAGE,libFk='';/* Bibliothek: nur die ersten 60 Karten im DOM, den Rest auf Knopfdruck (spart Speicher bei großen Bibliotheken) */const sel=new Set();
+let allStreams=[],libSig='',libFilter='all',selMode=false;const LIB_PAGE=60;let libNow=[];/*die Karten, die gerade dastehen*/let libShow=LIB_PAGE,libFk='';/* Bibliothek: nur die ersten 60 Karten im DOM, den Rest auf Knopfdruck (spart Speicher bei großen Bibliotheken) */const sel=new Set();
 let seenMap={};try{seenMap=JSON.parse(localStorage.getItem('lib:seen')||'{}')||{}}catch(e){}
 let libStat='all',libChan='',libSort='new';try{libSort=localStorage.getItem('lib:sort')||'new'}catch(e){}
 function seenSave(){try{const k=Object.keys(seenMap);if(k.length>400)k.sort((a,b)=>seenMap[a].t-seenMap[b].t).slice(0,k.length-400).forEach(z=>delete seenMap[z]);localStorage.setItem('lib:seen',JSON.stringify(seenMap))}catch(e){}}
@@ -24,12 +24,13 @@ function fext(name){const m=/\.([a-z0-9]{2,5}|appimage|flatpak)$/i.exec(name||''
 /* gemerkte Angaben zu Streams (Titel, Bild, Kanal), sobald sie irgendwo angezeigt wurden */
 let metaMap={};try{metaMap=JSON.parse(localStorage.getItem('smeta')||'{}')||{}}catch(e){}
 let metaTimer=null;
+/* Der Browser hebt nur die letzten 500 auf, die übrigen kennt der Node. Aus `metaMap` selbst fällt nichts heraus: Die Bibliothek braucht alle. */
+function metaSave(){try{const k=Object.keys(metaMap);localStorage.setItem('smeta',JSON.stringify(k.length>500?Object.fromEntries(k.slice(-500).map(z=>[z,metaMap[z]])):metaMap))}catch(e){}}
 function metaPut(x){
  if(!x||!x.sd_hash)return;
  const m={t:x.title||x.name||'',th:x.thumbnail||'',ch:chanOfUrl(x.url)||cleanName(x._chan),cid:x.channel_id||x._chanId||'',rt:x.release_time||0,id:x.claim_id||'',am:x.amount||0,ea:x.effective_amount||0,nm:x.name||''};
  const o=metaMap[x.sd_hash];if(o&&JSON.stringify(o)===JSON.stringify(m))return;
- metaMap[x.sd_hash]=m;clearTimeout(metaTimer);
- metaTimer=setTimeout(()=>{try{const k=Object.keys(metaMap);if(k.length>500)k.slice(0,k.length-500).forEach(z=>delete metaMap[z]);localStorage.setItem('smeta',JSON.stringify(metaMap))}catch(e){}},1500)}
+ delete metaMap[x.sd_hash];metaMap[x.sd_hash]=m;/*ans Ende, zu den zuletzt gesehenen*/clearTimeout(metaTimer);metaTimer=setTimeout(metaSave,1500)}
 /* Standbilder aus dem Video selbst (nur lokal, nichts verlässt den Node) */
 const posterMem={},posterFail=new Set();let posterQ=[],posterBusy=0;
 function posterGet(sd){if(posterMem[sd])return posterMem[sd];try{const v=localStorage.getItem('poster:'+sd);if(v){posterMem[sd]=v;return v}}catch(e){}return null}
@@ -176,7 +177,7 @@ function showStreams(list){
  if(!allStreams.length){box.classList.add('mut');box.textContent='Noch nichts in der Bibliothek. Lade ein Video über die Suche oder per Hash.';selInfo();return}
  if(!shown.length){box.classList.add('mut');box.textContent='Nichts gefunden.';selInfo();return}
  {const fk=JSON.stringify([q,libFilter,libStat,libChan,libSort]);if(fk!==libFk){libFk=fk;libShow=LIB_PAGE}
-  shown.slice(0,libShow).forEach(x=>box.appendChild(libTile(x)));
+  libNow=shown.slice(0,libShow);libNow.forEach(x=>box.appendChild(libTile(x)));libFill();
   if(shown.length>libShow){const mb=el('button','alt','Mehr anzeigen ('+(shown.length-libShow)+' weitere)');mb.style.cssText='grid-column:1/-1;margin:8px 0';mb.onclick=()=>{libShow+=LIB_PAGE;libSig='';showStreams()};box.appendChild(mb)}}
  selInfo()}
 

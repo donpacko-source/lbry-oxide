@@ -8,7 +8,9 @@
 use crate::hub::{parse_json, Json};
 use crate::stats::json_str;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
 
 const FILE: &str = "stream_meta.tsv";
 const MAX: usize = 50_000;
@@ -164,12 +166,25 @@ impl Store {
     }
 }
 
-static STORE: Mutex<Option<Store>> = Mutex::new(None);
+/// Zuletzt gebraucht, Angaben
+static STORE: Mutex<Option<(Instant, Store)>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     let mut g = STORE.lock().unwrap_or_else(|e| e.into_inner());
-    let st = g.get_or_insert_with(|| Store::from_tsv(&std::fs::read_to_string(FILE).unwrap_or_default()));
-    f(st)
+    let st = g.get_or_insert_with(|| (Instant::now(), Store::from_tsv(&std::fs::read_to_string(FILE).unwrap_or_default())));
+    st.0 = Instant::now();
+    f(&mut st.1)
+}
+
+/// Die letzte Änderung steht nur im Speicher, das Schreiben schlug fehl (Platte voll).
+static UNSAVED: AtomicBool = AtomicBool::new(false);
+
+/// Alle zwei Minuten: Nach zehn Minuten ohne Frage reicht die Datei, darin steht jede Änderung sofort.
+pub fn tidy() {
+    let mut g = STORE.lock().unwrap_or_else(|e| e.into_inner());
+    if !UNSAVED.load(Ordering::Relaxed) && g.as_ref().is_some_and(|x| x.0.elapsed().as_secs() >= 600) {
+        *g = None;
+    }
 }
 
 /// Veröffentlichungszeit (Unix-Sekunden) eines Streams laut gemerkten Angaben, 0 wenn unbekannt.
@@ -188,9 +203,8 @@ pub fn release_time(sd: &str) -> u64 {
 
 fn save(text: &str) {
     let tmp = format!("{FILE}.tmp");
-    if std::fs::write(&tmp, text).is_ok() {
-        let _ = std::fs::rename(&tmp, FILE);
-    }
+    let done = std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, FILE)).is_ok();
+    UNSAVED.store(!done, Ordering::Relaxed);
 }
 
 /// Anfrage der Oberfläche verarbeiten. Gibt die Zahl geänderter Einträge zurück.

@@ -31,11 +31,11 @@ fn dir_files(dir: &str) -> (u64, u64) {
 }
 
 /// Ordnet eine Blob-Datei ein. Reihenfolge der Vorrangs: SD-Blob, fertiger Stream, unvollständiger Stream, sonst lose.
-/// Mengen aus rohen 48-Byte-Hashes: bei hunderttausenden Blobs ein Drittel des Speichers gegenüber Text.
-pub type HSet = HashSet<[u8; 48]>;
+/// Mengen aus Kurzformen (`streams::k64`): Eine Verwechslung ließe einen losen Blob als zugehörig gelten, nie umgekehrt.
+pub type HSet = HashSet<u64>;
 
 pub fn classify<'a>(name: &str, sd: &HSet, done: &HSet, part: &HSet) -> &'a str {
-    let Some(h) = crate::streams::h48(name) else { return "loose" };
+    let Some(h) = crate::streams::h48(name).map(|h| crate::streams::k64(&h)) else { return "loose" };
     if sd.contains(&h) {
         "sd"
     } else if done.contains(&h) {
@@ -52,18 +52,10 @@ fn sets() -> (HSet, HSet, HSet) {
     let mut done = HashSet::new();
     let mut part = HashSet::new();
     for i in crate::streams::all() {
-        if let Some(h) = crate::streams::h48(&i.sd_hash) {
-            sd.insert(h);
-        }
+        sd.extend(crate::streams::h48(&i.sd_hash).map(|h| crate::streams::k64(&h)));
         if let Some(m) = crate::streams::meta(&i.sd_hash) {
-            let complete = i.complete();
-            for (h, _) in m.blobs.iter() {
-                if complete {
-                    done.insert(*h);
-                } else {
-                    part.insert(*h);
-                }
-            }
+            let to = if i.complete() { &mut done } else { &mut part };
+            to.extend(m.keys.iter().copied());
         }
     }
     (sd, done, part)
@@ -97,27 +89,27 @@ fn from_folder() -> Kinds {
 
 /// Dasselbe aus dem Blob-Index, ohne eine Datei anzusehen. `None`, solange er nicht aktiv ist.
 fn from_index() -> Option<Kinds> {
-    use crate::blobindex::{active, each, k128};
+    use crate::blobindex::{active, each};
     if !active() {
         return None;
     }
     // Sortierte Kürzel statt Mengen aus ganzen Hashes: ein Bruchteil des Speichers
     let (mut sd, mut done, mut part) = (Vec::new(), Vec::new(), Vec::new());
     for i in crate::streams::all() {
-        sd.extend(crate::streams::h48(&i.sd_hash).map(|h| k128(&h)));
+        sd.extend(crate::streams::h48(&i.sd_hash).map(|h| crate::streams::k64(&h)));
         if let Some(m) = crate::streams::meta(&i.sd_hash) {
             let to = if i.complete() { &mut done } else { &mut part };
-            to.extend(m.blobs.iter().map(|(h, _)| k128(h)));
+            to.extend(m.keys.iter().copied());
         }
     }
     [&mut sd, &mut done, &mut part].into_iter().for_each(|v| v.sort_unstable());
     let mut s = KINDS;
-    each(|k, size| put(&mut s, kind_of(k, &sd, &done, &part), size as u64)).then_some(s)
+    each(|k, size| put(&mut s, kind_of((k >> 64) as u64, &sd, &done, &part), size as u64)).then_some(s)
 }
 
 /// Wie `classify`, mit Kürzeln in sortierten Listen.
-fn kind_of(k: u128, sd: &[u128], done: &[u128], part: &[u128]) -> &'static str {
-    let has = |v: &[u128]| v.binary_search(&k).is_ok();
+fn kind_of(k: u64, sd: &[u64], done: &[u64], part: &[u64]) -> &'static str {
+    let has = |v: &[u64]| v.binary_search(&k).is_ok();
     if has(sd) {
         "sd"
     } else if has(done) {
@@ -259,7 +251,7 @@ mod tests {
     }
 
     fn set(v: &[char]) -> HSet {
-        v.iter().map(|c| crate::streams::h48(&name(*c)).unwrap()).collect()
+        v.iter().map(|c| crate::streams::k64(&crate::streams::h48(&name(*c)).unwrap())).collect()
     }
 
     #[test]
@@ -279,13 +271,13 @@ mod tests {
     fn index_und_ordner_ordnen_gleich_ein() {
         let (a, b, c) = (['1', '2'], ['a', '1', 'd'], ['b', 'a', 'e']);
         let short = |v: &[char]| {
-            let mut l: Vec<u128> = v.iter().map(|x| crate::blobindex::k128(&crate::streams::h48(&name(*x)).unwrap())).collect();
+            let mut l: Vec<u64> = v.iter().map(|x| crate::streams::k64(&crate::streams::h48(&name(*x)).unwrap())).collect();
             l.sort_unstable();
             l
         };
         let (sd, done, part) = (short(&a), short(&b), short(&c));
         for x in "0123456789abcdef".chars() {
-            let k = crate::blobindex::k128(&crate::streams::h48(&name(x)).unwrap());
+            let k = crate::streams::k64(&crate::streams::h48(&name(x)).unwrap());
             assert_eq!(kind_of(k, &sd, &done, &part), classify(&name(x), &set(&a), &set(&b), &set(&c)), "{x}");
         }
     }

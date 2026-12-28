@@ -324,6 +324,10 @@ These came from bugs in the LBRY SDK's issue tracker and are covered by tests or
 **Blob index** (`blob_index_min`, from 50,000 blobs). It remembers what lies in the folder: about 20 bytes per blob, also stored on disk. The folder stays
 authoritative; every 6 hours the node rebuilds the index from it.
 
+**Memory.** Every two minutes the node lets go of what has expired: answers of the wallet servers after 3 to 30 minutes, their transactions 20 minutes after they
+were last used, the titles of the library after 10 and packed pages after 30 minutes without a request. What stays is 8 bytes per blob of a video, plus the 20
+bytes in the blob index, and about 60 bytes on average per entry the node keeps for others. The diagnosis lists the large items under "Memory per set".
+
 **Serving.** On Linux, checked blobs go from disk to the network with `sendfile`, without a detour through memory (`src/net/deliver.rs`). The node checks the content
 the first time and then once a week. It skips that if it has just downloaded the blob itself or if the integrity check has already read it. If the content is
 damaged, the connection is cut before the last piece and the blob counts as missing. For sending it uses BBR for TCP and
@@ -869,6 +873,7 @@ In a test environment with 2 cores and simulated lines. The counterpart was the 
 | 48 downloaders at once | 29 to 30 ms | 5.3 to 6.2 ms |
 | CPU time per GB served, from the second time on | 115 to 129 ms | 109 to 117 ms |
 | Memory with 300 slow downloaders | 75 MB (its blob server only) | 23 to 26 MB (node without content) |
+| Memory at rest with 3,400 videos (180,000 blobs) and 50,000 entries of other nodes (28 December) | not measured | 39 MB (up to 0.8.0: 72 MB) |
 
 The check at the first delivery costs about 1.7 s of CPU time per GB. It is skipped for everything the node has just downloaded or the integrity check has already
 read. A pass takes 90 days by itself, with “Check now” (Node → Storage) it runs quickly. Visitors notice neither: on a line with 300 Mbit/s and 30 ms an

@@ -330,6 +330,11 @@ Das stammt aus Fehlern im Issue-Tracker des LBRY-SDK und ist durch Tests oder Co
 **Blob-Index** (`blob_index_min`, ab 50.000 Blobs). Er merkt sich, was im Ordner liegt: etwa 20 Byte je Blob, gespeichert auch auf der Platte. Der
 Ordner bleibt maßgeblich, alle 6 Stunden baut der Node den Index daraus neu auf.
 
+**Arbeitsspeicher.** Alle zwei Minuten gibt der Node her, was abgelaufen ist: Antworten der Wallet-Server nach 3 bis 30 Minuten, ihre Transaktionen
+20 Minuten nach dem letzten Zugriff, die Titel der Bibliothek nach 10 und gepackte Seiten nach 30 Minuten ohne Abruf. Dauerhaft bleiben je Blob
+eines Videos 8 Byte, dazu die 20 Byte im Blob-Index, und im Mittel rund 60 Byte je Eintrag, den der Node für andere aufhebt. Die großen Posten nennt die
+Diagnose unter „Speicher je Menge“.
+
 **Ausliefern.** Geprüfte Blobs gehen unter Linux mit `sendfile` von der Platte ins Netz, ohne Umweg über den Arbeitsspeicher
 (`src/net/deliver.rs`). Den Inhalt prüft der Node beim ersten Mal und dann einmal in der Woche. Das entfällt, wenn er den Blob gerade selbst geladen
 oder die Bestandsprüfung ihn schon gelesen hat. Ist er beschädigt, bricht die Verbindung vor dem letzten Stück ab, und der Blob gilt als nicht vorhanden. Als Sendeverfahren nutzt er unter Linux BBR für TCP und BBR3 für iroh. Zurück auf das
@@ -882,6 +887,7 @@ In einer Testumgebung mit 2 Kernen und nachgebildeten Leitungen. Gegenüber stan
 | 48 Lader gleichzeitig | 29 bis 30 ms | 5,3 bis 6,2 ms |
 | Rechenzeit je ausgeliefertem GB, ab der zweiten Abgabe | 115 bis 129 ms | 109 bis 117 ms |
 | Arbeitsspeicher bei 300 langsamen Ladern | 75 MB (nur sein Blob-Server) | 23 bis 26 MB (Node ohne Inhalte) |
+| Arbeitsspeicher in Ruhe mit 3.400 Videos (180.000 Blobs) und 50.000 Einträgen anderer Nodes (28. Dezember) | nicht gemessen | 39 MB (bis 0.8.0: 72 MB) |
 
 Die Prüfung bei der ersten Abgabe kostet rund 1,7 s Rechenzeit je GB. Sie entfällt für alles, was der Node eben geladen oder die Bestandsprüfung schon
 gelesen hat. Deren Durchgang dauert von allein 90 Tage, mit „Jetzt prüfen“ (Node → Speicher) läuft er zügig. Der Besucher merkt von beidem nichts: Auf einer

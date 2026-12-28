@@ -96,6 +96,14 @@ fn local_hashes() -> Arc<HashSet<H48>> {
     h
 }
 
+/// Alle zwei Minuten: hergeben, wenn keine Verbindung mehr danach fragt.
+pub fn tidy() {
+    let mut g = HASH_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if g.as_ref().is_some_and(|x| x.0.elapsed() >= Duration::from_secs(120)) {
+        *g = None;
+    }
+}
+
 /// Für die Diagnose: Anzahl und grob geschätzte Bytes der zwischengespeicherten Hash-Menge.
 pub fn mem_stat() -> Option<(usize, usize)> {
     let g = HASH_CACHE.try_lock().ok()?;
@@ -113,11 +121,7 @@ fn scope_filter(mut s: HashSet<H48>) -> HashSet<H48> {
         "uploads" => {
             let mut keep: HashSet<H48> = HashSet::new();
             for sd in crate::wallet_run::published_sd_hashes() {
-                if let Some(m) = crate::streams::meta(&sd) {
-                    for (h, _) in &m.blobs {
-                        keep.insert(*h);
-                    }
-                }
+                keep.extend(crate::streams::blobs_of(&sd).unwrap_or_default());
                 if let Some(h) = crate::streams::h48(&sd) {
                     keep.insert(h);
                 }
@@ -127,10 +131,8 @@ fn scope_filter(mut s: HashSet<H48>) -> HashSet<H48> {
         }
         _ => {
             for sd in crate::subs_run::not_offered() {
-                if let Some(m) = crate::streams::meta(&sd) {
-                    for (h, _) in &m.blobs {
-                        s.remove(h);
-                    }
+                for h in crate::streams::blobs_of(&sd).unwrap_or_default() {
+                    s.remove(&h);
                 }
                 if let Some(h) = crate::streams::h48(&sd) {
                     s.remove(&h);

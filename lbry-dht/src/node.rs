@@ -3,6 +3,7 @@
 
 use crate::id::{cmp_distance, random_bytes, NodeId};
 use crate::routing::{Contact, RoutingTable};
+use crate::store::{Store, Who};
 use crate::token::TokenManager;
 use crate::wire::{
     contact_value, decode_message, encode_message, CompactPeer, ContactInfo, ErrorMsg, FindValue, KeyStyle,
@@ -32,12 +33,6 @@ const FIND_VALUE_CONTACTS: usize = 8;
 // Härtung. Großzügig gewählt, damit ehrliche Hosts nie anstoßen.
 /// Anfragen pro Quell-IP und Sekunde; mehr wird stumm verworfen.
 const MAX_REQ_PER_SEC: u32 = 80;
-/// Höchstens so viele Hosts pro Blob-Hash im Store.
-const MAX_PEERS_PER_KEY: usize = 500;
-/// Höchstens so viele Einträge, die eine einzelne IP im Store halten darf.
-const MAX_ENTRIES_PER_IP: usize = 20_000;
-/// Gesamtgrenze des Stores (grob 40 MB Arbeitsspeicher).
-const MAX_STORE_TOTAL: usize = 400_000;
 /// Wartende, noch ungeprüfte Kontakte.
 const MAX_CANDIDATES: usize = 64;
 const PURGE_EVERY: Duration = Duration::from_secs(60);
@@ -116,90 +111,6 @@ impl std::fmt::Display for RpcError {
 
 impl std::error::Error for RpcError {}
 
-#[derive(Default)]
-struct StoreState {
-    map: HashMap<NodeId, Vec<StoredPeer>>,
-    per_ip: HashMap<Ipv4Addr, usize>,
-    total: usize,
-}
-
-impl StoreState {
-    fn dec(&mut self, ip: Ipv4Addr, n: usize) {
-        if n == 0 {
-            return;
-        }
-        self.total = self.total.saturating_sub(n);
-        if let Some(c) = self.per_ip.get_mut(&ip) {
-            *c = c.saturating_sub(n);
-            if *c == 0 {
-                self.per_ip.remove(&ip);
-            }
-        }
-    }
-
-    /// Entfernt abgelaufene Einträge; leere Hashes verschwinden ganz.
-    fn purge(&mut self, ttl: Duration) {
-        let mut gone: Vec<Ipv4Addr> = Vec::new();
-        self.map.retain(|_, list| {
-            list.retain(|p| {
-                let keep = p.stored_at.elapsed() < ttl;
-                if !keep {
-                    gone.push(p.ip);
-                }
-                keep
-            });
-            !list.is_empty()
-        });
-        for ip in gone {
-            self.dec(ip, 1);
-        }
-    }
-
-    /// `false`, wenn die Grenzen den Eintrag verbieten.
-    fn insert(&mut self, key: NodeId, peer: StoredPeer) -> bool {
-        // Gleiche Node-ID: ersetzen statt verdoppeln.
-        let mut removed: Vec<Ipv4Addr> = Vec::new();
-        {
-            let list = self.map.entry(key).or_default();
-            list.retain(|p| {
-                let same = p.node_id == peer.node_id;
-                if same {
-                    removed.push(p.ip);
-                }
-                !same
-            });
-        }
-        for ip in removed {
-            self.dec(ip, 1);
-        }
-        if self.per_ip.get(&peer.ip).copied().unwrap_or(0) >= MAX_ENTRIES_PER_IP
-            || self.total >= MAX_STORE_TOTAL
-        {
-            if self.map.get(&key).map_or(false, |l| l.is_empty()) {
-                self.map.remove(&key);
-            }
-            return false;
-        }
-        let ip = peer.ip;
-        let list = self.map.entry(key).or_default();
-        let evicted = if list.len() >= MAX_PEERS_PER_KEY { Some(list.remove(0).ip) } else { None };
-        list.push(peer);
-        if let Some(old) = evicted {
-            self.dec(old, 1);
-        }
-        self.total += 1;
-        *self.per_ip.entry(ip).or_insert(0) += 1;
-        true
-    }
-}
-
-struct StoredPeer {
-    ip: Ipv4Addr,
-    tcp_port: u16,
-    node_id: NodeId,
-    stored_at: Instant,
-}
-
 /// Was ein Blick auf die nächsten Nodes eines Schlüssels ergeben hat.
 #[derive(Default)]
 pub struct Probe {
@@ -263,7 +174,7 @@ struct Inner {
     senders: Mutex<Vec<Arc<Sender>>>,
     routing: Mutex<RoutingTable>,
     tokens: TokenManager,
-    store: Mutex<StoreState>,
+    store: Mutex<Store>,
     /// Absender pro IP: (Beginn des Sekundenfensters, Anzahl).
     limits: Mutex<HashMap<Ipv4Addr, (Instant, u32)>>,
     /// Neue Kontakte, die erst nach einem Ping in die Routing-Tabelle kommen.
@@ -316,7 +227,7 @@ impl Node {
             senders: Mutex::new(Vec::new()),
             routing: Mutex::new(RoutingTable::new(cfg.node_id, cfg.bucket_size)),
             tokens: TokenManager::new(),
-            store: Mutex::new(StoreState::default()),
+            store: Mutex::new(Store::default()),
             limits: Mutex::new(HashMap::new()),
             candidates: Mutex::new(VecDeque::new()),
             candidate_ready: Condvar::new(),
@@ -387,6 +298,11 @@ impl Node {
 
     pub fn stored_peer_count(&self, key: &NodeId) -> usize {
         self.inner.peers_for(key, None).len()
+    }
+
+    /// Einträge anderer, die wir für das Netz aufheben, und wie viel Arbeitsspeicher sie grob belegen.
+    pub fn stored(&self) -> (usize, usize) {
+        self.inner.store.lock().unwrap().size()
     }
 
     pub fn ping(&self, addr: SocketAddrV4) -> Result<NodeId, RpcError> {
@@ -653,27 +569,12 @@ impl Inner {
 
     /// Alle nicht abgelaufenen Peers zu `key`, deterministisch nach Node-ID sortiert. `asker`: nur, was man ihm nennen darf.
     fn peers_for(&self, key: &NodeId, asker: Option<Ipv4Addr>) -> Vec<CompactPeer> {
-        let ttl = self.cfg.data_expiration;
-        let mut st = self.store.lock().unwrap();
-        let mut gone: Vec<Ipv4Addr> = Vec::new();
-        let Some(list) = st.map.get_mut(key) else {
-            return Vec::new();
-        };
-        list.retain(|p| {
-            let keep = p.stored_at.elapsed() < ttl;
-            if !keep {
-                gone.push(p.ip);
-            }
-            keep
-        });
+        let list = self.store.lock().unwrap().get(key, self.cfg.data_expiration);
         let mut out: Vec<CompactPeer> = list
             .iter()
             .filter(|p| asker.map_or(true, |a| presentable(p.ip, p.tcp_port, a)))
             .map(|p| CompactPeer { ip: p.ip, tcp_port: p.tcp_port, node_id: p.node_id })
             .collect();
-        for ip in gone {
-            st.dec(ip, 1);
-        }
         out.sort_by(|a, b| a.node_id.cmp(&b.node_id));
         out
     }
@@ -778,15 +679,7 @@ impl Inner {
                 if !self.tokens.verify(*src.ip(), token) {
                     self.error(&req, "ValueError", "Invalid token")
                 } else {
-                    let ok = self.store.lock().unwrap().insert(
-                        *key,
-                        StoredPeer {
-                            ip: *src.ip(),
-                            tcp_port: *port,
-                            node_id: req.node_id,
-                            stored_at: Instant::now(),
-                        },
-                    );
+                    let ok = self.store.lock().unwrap().insert(key, Who { node_id: req.node_id, ip: *src.ip(), tcp_port: *port });
                     if ok {
                         self.reply(&req, Value::bytes("OK"))
                     } else {
@@ -1161,67 +1054,5 @@ mod store_tests {
         assert!(!presentable(ip("8.8.8.8"), 80, ip("9.9.9.9")), "das Original verwirft Ports unter 1024");
         assert!(!presentable(ip("192.168.1.5"), 4444, ip("9.9.9.9")), "das Heimnetz geht Fremde nichts an");
         assert!(presentable(ip("192.168.1.5"), 4444, ip("192.168.1.9")));
-    }
-
-    fn peer(ip: [u8; 4], id: u8) -> StoredPeer {
-        StoredPeer { ip: Ipv4Addr::from(ip), tcp_port: 4444, node_id: [id; 48], stored_at: Instant::now() }
-    }
-
-    #[test]
-    fn pro_hash_wird_der_aelteste_verdraengt() {
-        let mut st = StoreState::default();
-        let key = [9u8; 48];
-        for i in 0..(MAX_PEERS_PER_KEY + 10) {
-            let mut id = [0u8; 48];
-            id[..4].copy_from_slice(&(i as u32).to_be_bytes());
-            let p = StoredPeer {
-                ip: Ipv4Addr::new(10, 0, (i / 250) as u8, (i % 250) as u8),
-                tcp_port: 4444,
-                node_id: id,
-                stored_at: Instant::now(),
-            };
-            assert!(st.insert(key, p));
-        }
-        assert_eq!(st.map[&key].len(), MAX_PEERS_PER_KEY);
-        assert_eq!(st.total, MAX_PEERS_PER_KEY);
-        assert_eq!(st.per_ip.values().sum::<usize>(), MAX_PEERS_PER_KEY);
-    }
-
-    #[test]
-    fn gleiche_node_id_ersetzt_statt_zu_verdoppeln() {
-        let mut st = StoreState::default();
-        let key = [1u8; 48];
-        assert!(st.insert(key, peer([1, 2, 3, 4], 7)));
-        assert!(st.insert(key, peer([1, 2, 3, 4], 7)));
-        assert_eq!(st.total, 1);
-        assert_eq!(st.map[&key].len(), 1);
-    }
-
-    #[test]
-    fn eine_ip_darf_den_store_nicht_fuellen() {
-        let mut st = StoreState::default();
-        let mut accepted = 0usize;
-        for i in 0..(MAX_ENTRIES_PER_IP + 50) {
-            let mut key = [0u8; 48];
-            key[..4].copy_from_slice(&(i as u32).to_be_bytes());
-            if st.insert(key, peer([6, 6, 6, 6], 1)) {
-                accepted += 1;
-            }
-        }
-        assert_eq!(accepted, MAX_ENTRIES_PER_IP);
-        // eine andere IP ist davon nicht betroffen
-        assert!(st.insert([255u8; 48], peer([7, 7, 7, 7], 1)));
-    }
-
-    #[test]
-    fn abgelaufene_eintraege_werden_ohne_abfrage_entfernt() {
-        let mut st = StoreState::default();
-        assert!(st.insert([1u8; 48], peer([1, 1, 1, 1], 1)));
-        assert!(st.insert([2u8; 48], peer([2, 2, 2, 2], 2)));
-        std::thread::sleep(Duration::from_millis(30));
-        st.purge(Duration::from_millis(10));
-        assert_eq!(st.total, 0);
-        assert!(st.map.is_empty());
-        assert!(st.per_ip.is_empty());
     }
 }

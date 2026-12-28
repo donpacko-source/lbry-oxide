@@ -176,11 +176,26 @@ impl Lists {
     fn wake(&'static self, fetch: Fetch) {
         let g = self.lock();
         let last = g.iter().filter(|l| l.ask.offset == 0).max_by_key(|l| l.used);
-        let old = last.filter(|l| !l.busy && l.got.as_ref().is_some_and(|x| x.0.elapsed() >= FRESH));
+        let old = last.filter(|l| !l.busy && l.got.as_ref().is_none_or(|x| x.0.elapsed() >= FRESH));
         if let Some(ask) = old.map(|l| l.ask.clone()) {
             self.go(g, &ask, PAGES, fetch);
         }
     }
+}
+
+impl Lists {
+    /// Was der Node ohnehin nicht mehr zeigen würde, hergeben. Die Frage bleibt stehen: `wake` stellt sie beim nächsten Öffnen wieder.
+    fn tidy(&self) {
+        for l in self.lock().iter_mut().filter(|l| !l.busy) {
+            if l.got.as_ref().is_some_and(|x| x.0.elapsed() >= keep(&l.ask.order)) {
+                l.got = None;
+            }
+        }
+    }
+}
+
+pub fn tidy() {
+    LISTS.tidy();
 }
 
 fn fetch(a: &Ask, pages: usize, out: &mut dyn FnMut(Answer)) -> Result<(), String> {
@@ -253,6 +268,24 @@ mod tests {
         altern(l, &a, 1900);
         assert_eq!(l.one(&a, 1, f).unwrap().server, "2", "zu alt: auf die neue warten");
         assert!(keep("new") < keep("trend"));
+    }
+
+    #[test]
+    fn aufraeumen_behaelt_die_frage() {
+        static N: AtomicUsize = AtomicUsize::new(0);
+        let f: Fetch = |_, _, out| Ok(out(antwort(N.fetch_add(1, SeqCst))));
+        let (l, a, b) = (neu(), frage("a"), frage("b"));
+        let da = |x: &Ask| slot(&mut l.lock(), x).got.is_some();
+        l.one(&b, 1, f).unwrap();
+        l.one(&a, 1, f).unwrap();
+        altern(l, &a, 1900);
+        altern(l, &b, 1700);
+        l.tidy();
+        assert!(!da(&a) && da(&b), "nur was der Node ohnehin nicht mehr zeigte");
+        // Beim nächsten Öffnen kommt die zuletzt gezeigte Liste trotzdem sofort in Gang
+        l.wake(f);
+        bis(|| da(&a));
+        assert_eq!(N.load(SeqCst), 3);
     }
 
     #[test]

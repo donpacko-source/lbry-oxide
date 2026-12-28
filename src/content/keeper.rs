@@ -182,8 +182,8 @@ fn page(s: &Source, off: usize) -> Result<(Vec<Cand>, Option<Place>), String> {
             let next = (!v.is_empty()).then(|| (s.clone(), off + PAGE));
             return Ok((v, next));
         }
-        Source::Channel(id, before, _) => crate::hub::channel_page(id, off as u64, PAGE, "release_time", *before)?,
-        Source::Top(a, b) if off < 400 => crate::hub::top_by_amount(*a, *b, off as u64, PAGE)?,
+        Source::Channel(id, before, _) => crate::hub::passing(|| crate::hub::channel_page(id, off as u64, PAGE, "release_time", *before))?,
+        Source::Top(a, b) if off < 400 => crate::hub::passing(|| crate::hub::top_by_amount(*a, *b, off as u64, PAGE))?,
         Source::Top(..) => return Ok((Vec::new(), None)),
     };
     let (empty, to) = (a.items.is_empty(), off + PAGE);

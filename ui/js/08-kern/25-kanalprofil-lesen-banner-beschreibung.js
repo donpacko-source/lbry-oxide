@@ -166,7 +166,7 @@ async function mychPaint(){
   const isPost=x=>/^text\//.test(x.media_type||'');
   const vids0=items.filter(x=>!isPost(x)),posts=items.filter(isPost);
   if(!vids0.length)vs.appendChild(el('div','sm mut','Noch keine Videos auf diesem Kanal.'));
-  vids0.slice(0,4).forEach(x=>vbox.appendChild(vTile(x)));fillClaims(vids0.slice(0,4));
+  vids0.slice(0,4).forEach(x=>vbox.appendChild(vTile(x)));fillClaims(vids0.slice(0,4),1);
   if(!posts.length){pbox.appendChild(el('div','sm mut','Noch keine Beiträge.'));noPosts.v=true;mtPaint()}
   posts.slice(0,3).forEach(x=>pbox.appendChild(postCard(x)))}
  catch(e){if(tok!==myTok)return;vbox.textContent='';vs.appendChild(el('div','sm mut','Videos gerade nicht abrufbar.'))}

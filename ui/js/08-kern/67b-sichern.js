@@ -90,5 +90,5 @@ function pnChan(id,name,done){const box=pnSheet(),nm=cleanName(name)||name;box.a
    w.hidden=!cur||need<=free;w.textContent=T0('Alles passt gerade nicht. Der Node beginnt mit dem Neuesten, lädt, solange Platz ist, und löscht dafür nichts anderes.')}
   if(!s||!s.cnt)setTimeout(ask,3000)})()}
 
-{const st=window.showTab;window.showTab=function(n){const r=st.apply(this,arguments);if(tabNow==='videos')pnList();return r}}
+{const st=window.showTab;window.showTab=function(n){const r=st.apply(this,arguments);if(tabNow==='videos'){pnList();libFill()}return r}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){pnList();pnLoad()}});

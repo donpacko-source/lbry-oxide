@@ -1,11 +1,11 @@
 //! Streams aus den lokalen SD-Blobs: Titel, Größe, Fortschritt. Nur lesend.
 
-use crate::blobex::{decode_sd, SdBlob};
+use crate::blobex::{decode_sd, SdBlob, SdBlobEntry};
 use crate::stats::json_str;
 use std::io::Read;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::Ordering;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -77,7 +77,7 @@ pub fn read_sd(hash: &str) -> Option<SdBlob> {
         return None;
     }
     let mut rest = Vec::new();
-    f.take(1024 * 1024).read_to_end(&mut rest).ok()?;
+    f.take(crate::mkstream::SD_MAX as u64).read_to_end(&mut rest).ok()?;
     let mut raw = vec![b'{'];
     raw.extend_from_slice(&rest);
     let sd = decode_sd(&raw).ok()?;
@@ -87,15 +87,60 @@ pub fn read_sd(hash: &str) -> Option<SdBlob> {
     Some(sd)
 }
 
-/// Unveränderliche Angaben eines Streams (Titel, Daten-Blobs mit Länge). SD-Blobs ändern sich nie (Name = Hash),
-/// deshalb wird jede Datei nur einmal gelesen und entschlüsselt; danach kostet eine Abfrage nur noch das Zählen der Blob-Dateien.
+type H48 = [u8; 48];
+
+/// Kurzform eines Blob-Hashes: seine ersten 8 Byte.
+pub fn k64(h: &H48) -> u64 {
+    u64::from_be_bytes([h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]])
+}
+
+/// Was der Node sich zu jedem Video merkt. SD-Blobs ändern sich nie (Name = Hash), deshalb liest er jede Datei dafür nur einmal.
+/// Von den Daten-Blobs stehen hier nur die Kurzformen: Mit ganzen Hashes und Längen waren es 56 statt 8 Byte je Blob, bei 180 000
+/// Blobs 10 MB. Wer die ganzen Hashes braucht, fragt `blobs_of`.
 pub struct Meta {
     pub title: String,
-    /// Daten-Blobs als rohe 48 Byte (SHA-384) mit Länge. Als Text wären es etwa dreimal so viele Bytes im Speicher.
-    pub blobs: Vec<([u8; 48], u64)>,
-    /// Einträge, deren Hash kein gültiger SHA-384-Hex ist: nur gezählt (es kann dazu keine Datei geben).
-    pub bad: usize,
-    pub bad_size: u64,
+    pub size: u64,
+    pub total: usize,
+    pub keys: Box<[u64]>,
+    /// Zuletzt vollständig gesehen: oben die Nummer der Liste (`GENERATION`), unten die Sekunde (0 = nie).
+    whole: AtomicU64,
+}
+
+impl Meta {
+    fn of(sd: &SdBlob) -> Meta {
+        let (mut size, mut total, mut keys) = (0, 0, Vec::new());
+        for e in data_blobs(sd) {
+            size += e.length;
+            total += 1; // auch Einträge ohne gültigen Hash zählen mit, zu ihnen kann es nie eine Datei geben
+            keys.extend(h48(e.blob_hash.trim()).map(|h| k64(&h)));
+        }
+        Meta { title: title(sd), size, total, keys: keys.into(), whole: AtomicU64::new(0) }
+    }
+
+    fn still_whole(&self, gen: u64) -> bool {
+        let w = self.whole.load(Ordering::Relaxed);
+        w as u32 != 0 && (w >> 32) as u32 == gen as u32 && seconds().saturating_sub(w as u32) < COMPLETE_TTL.as_secs() as u32
+    }
+
+    fn note(&self, gen: u64, whole: bool) {
+        self.whole.store(if whole { gen << 32 | seconds() as u64 } else { 0 }, Ordering::Relaxed);
+    }
+}
+
+/// Sekunden seit dem ersten Aufruf, von 1 an.
+fn seconds() -> u32 {
+    static T: OnceLock<Instant> = OnceLock::new();
+    T.get_or_init(Instant::now).elapsed().as_secs() as u32 + 1
+}
+
+/// Die Daten-Blobs einer Beschreibung, ohne die Endmarke.
+fn data_blobs(sd: &SdBlob) -> impl Iterator<Item = &SdBlobEntry> {
+    sd.blobs.iter().filter(|e| e.length != 0 && !e.blob_hash.trim().is_empty())
+}
+
+/// Die ganzen Hashes der Daten-Blobs, frisch aus der Beschreibung.
+pub fn blobs_of(hash: &str) -> Option<Vec<H48>> {
+    Some(data_blobs(&read_sd(hash)?).filter_map(|e| h48(e.blob_hash.trim())).collect())
 }
 
 /// 96 Hex-Zeichen (klein) -> 48 Byte.
@@ -123,66 +168,63 @@ pub fn hex48(h: &[u8; 48]) -> String {
     s
 }
 
-static METAS: Mutex<Option<HashMap<String, std::sync::Arc<Meta>>>> = Mutex::new(None);
-static META_ENTRIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-const META_MAX_ENTRIES: usize = 1_000_000;
-const META_MAX_STREAMS: usize = 30_000;
+#[derive(Default)]
+struct Metas {
+    map: HashMap<H48, Arc<Meta>>,
+    /// Summe der Kurzformen
+    blobs: usize,
+}
 
-pub fn meta(hash: &str) -> Option<std::sync::Arc<Meta>> {
-    if let Ok(g) = METAS.lock() {
-        if let Some(m) = g.as_ref().and_then(|m| m.get(hash)) {
-            return Some(m.clone());
-        }
+static METAS: Mutex<Option<Metas>> = Mutex::new(None);
+/// Grenzen, zusammen höchstens rund 50 MB. Ist eine erreicht, fliegt die Hälfte raus, nicht alles auf einmal: Sonst läse jeder Durchlauf bei sehr
+/// vielen Streams wieder jede SD-Datei neu.
+const META_MAX_ENTRIES: usize = 4_000_000;
+const META_MAX_STREAMS: usize = 60_000;
+
+pub fn meta(hash: &str) -> Option<Arc<Meta>> {
+    let key = h48(hash)?;
+    if let Some(m) = METAS.lock().ok()?.as_ref().and_then(|c| c.map.get(&key)) {
+        return Some(m.clone());
     }
-    let sd = read_sd(hash)?;
-    let mut blobs = Vec::new();
-    let (mut bad, mut bad_size) = (0usize, 0u64);
-    for e in sd.blobs.iter().filter(|e| e.length != 0 && !e.blob_hash.trim().is_empty()) {
-        match h48(e.blob_hash.trim()) {
-            Some(h) => blobs.push((h, e.length)),
-            None => {
-                bad += 1;
-                bad_size += e.length;
-            }
-        }
-    }
-    blobs.shrink_to_fit();
-    let m = std::sync::Arc::new(Meta { title: title(&sd), blobs, bad, bad_size });
+    let m = Arc::new(Meta::of(&read_sd(hash)?));
     if let Ok(mut g) = METAS.lock() {
         let c = g.get_or_insert_with(Default::default);
-        // Grenze nach Blob-Einträgen (rund 56 Byte je Eintrag, also etwa 56 MB) und Streams. Ist sie erreicht, fliegt die Hälfte raus,
-        // nicht alles auf einmal: sonst liest jeder Durchlauf bei sehr vielen Streams wieder jede SD-Datei neu.
-        let add = m.blobs.len();
-        if META_ENTRIES.load(Ordering::Relaxed) + add > META_MAX_ENTRIES || c.len() >= META_MAX_STREAMS {
-            let drop: Vec<String> = c.keys().take(c.len() / 2 + 1).cloned().collect();
-            let mut freed = 0usize;
-            for k in drop {
-                if let Some(x) = c.remove(&k) {
-                    freed += x.blobs.len();
-                }
-            }
-            META_ENTRIES.fetch_sub(freed.min(META_ENTRIES.load(Ordering::Relaxed)), Ordering::Relaxed);
+        if c.blobs + m.keys.len() > META_MAX_ENTRIES || c.map.len() >= META_MAX_STREAMS {
+            let mut half = false;
+            c.map.retain(|_, _| {
+                half = !half;
+                half
+            });
+            c.blobs = c.map.values().map(|x| x.keys.len()).sum();
         }
-        if c.insert(hash.to_string(), m.clone()).is_none() {
-            META_ENTRIES.fetch_add(add, Ordering::Relaxed);
+        c.blobs += m.keys.len();
+        if let Some(old) = c.map.insert(key, m.clone()) {
+            c.blobs -= old.keys.len();
         }
     }
     Some(m)
 }
 
-pub fn info(hash: &str) -> Option<Info> {
-    let m = meta(hash)?;
-    let mut total = m.bad;
-    let mut have = 0;
-    let mut size = m.bad_size;
-    for (h, len) in &m.blobs {
-        total += 1;
-        size += *len;
-        if crate::shelf::exists(&hex48(h)) {
-            have += 1;
+/// Gelöscht: nichts mehr merken.
+fn meta_forget(hash: &str) {
+    if let (Some(key), Ok(mut g)) = (h48(hash), METAS.lock()) {
+        if let Some(c) = g.as_mut() {
+            c.blobs -= c.map.remove(&key).map_or(0, |m| m.keys.len());
         }
     }
-    Some(Info { sd_hash: hash.to_string(), title: m.title.clone(), size, have, total })
+}
+
+/// Genau nachgesehen: liest die Beschreibung und prüft jede Datei.
+pub fn info(hash: &str) -> Option<Info> {
+    let sd = read_sd(hash)?;
+    let mut i = Info { sd_hash: hash.to_string(), title: title(&sd), size: 0, have: 0, total: 0 };
+    for e in data_blobs(&sd) {
+        let h = e.blob_hash.trim();
+        i.total += 1;
+        i.size += e.length;
+        i.have += (is_hash(h) && crate::shelf::exists(h)) as usize;
+    }
+    Some(i)
 }
 
 /// Zustand jedes Daten-Blobs eines Streams in Reihenfolge: `1` da, `p` lädt gerade, `f` fehlgeschlagen, `0` fehlt.
@@ -269,10 +311,10 @@ const ALL_TTL_UNCHANGED: Duration = Duration::from_secs(300);
 /// Änderungszeit des Blob-Ordners und Zeitpunkt des letzten echten Durchlaufs.
 static ALL_MTIME: Mutex<Option<(std::time::SystemTime, Instant)>> = Mutex::new(None);
 
-/// Fertige Streams werden bei einem Durchlauf nicht Blob für Blob neu geprüft (das waren über 150 000 Dateiabfragen,
-/// rund 1,6 s CPU je Abruf), sondern höchstens alle 10 Minuten oder wenn `invalidate()` die Liste für ungültig erklärt.
+/// Fertige Streams werden bei einem Durchlauf nicht Blob für Blob neu geprüft, sondern höchstens alle 10 Minuten oder wenn
+/// `invalidate()` die Liste für ungültig erklärt. Ab 50 000 Blobs reicht dafür ein Blick in den Blob-Index, sonst sind es
+/// Dateiabfragen (bei 150 000 Blobs waren das 1,6 s CPU).
 const COMPLETE_TTL: Duration = Duration::from_secs(600);
-static COMPLETE_CACHE: Mutex<Option<HashMap<String, (Instant, u64, Info)>>> = Mutex::new(None);
 const MAP_TTL: Duration = Duration::from_secs(3);
 
 fn name_key(name: &str) -> u64 {
@@ -308,24 +350,18 @@ pub fn invalidate() {
 }
 
 fn info_cached(name: &str, gen: u64) -> Option<Info> {
-    if let Ok(g) = COMPLETE_CACHE.lock() {
-        if let Some((t, gn, i)) = g.as_ref().and_then(|m| m.get(name)) {
-            if *gn == gen && t.elapsed() < COMPLETE_TTL {
-                return Some(i.clone());
-            }
-        }
-    }
-    let i = info(name)?;
-    if i.complete() {
-        if let Ok(mut g) = COMPLETE_CACHE.lock() {
-            g.get_or_insert_with(HashMap::new).insert(name.to_string(), (Instant::now(), gen, i.clone()));
-        }
-    } else if let Ok(mut g) = COMPLETE_CACHE.lock() {
-        if let Some(m) = g.as_mut() {
-            m.remove(name);
-        }
-    }
-    Some(i)
+    let m = meta(name)?;
+    let have = if m.still_whole(gen) {
+        m.total
+    } else {
+        let n = match crate::blobindex::count(&m.keys) {
+            Some(n) => n,
+            None => info(name)?.have,
+        };
+        m.note(gen, m.total > 0 && n == m.total);
+        n
+    };
+    Some(Info { sd_hash: name.to_string(), title: m.title.clone(), size: m.size, have, total: m.total })
 }
 
 /// Liegt das ganze Video hier? Ein angefangenes gilt nicht, sonst böte die Oberfläche es nicht mehr zum Laden an.
@@ -343,7 +379,7 @@ fn scan() -> Vec<Info> {
     // Bei aktivem Blob-Index: SD-Blobs kommen aus dem Index, der Blob-Ordner wird nicht aufgezählt.
     if let Some(sds) = crate::blobindex::sd_list() {
         let mut v: Vec<Info> = sds.iter().filter_map(|(h, _)| info_cached(&hex48(h), gen)).collect();
-        v.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+        v.sort_by_cached_key(|i| i.title.to_lowercase());
         return v;
     }
     // Menge herausnehmen statt kopieren (bei hunderttausenden Blobs wäre jede Kopie spürbar); am Ende wieder hineinlegen.
@@ -372,8 +408,25 @@ fn scan() -> Vec<Info> {
     if let Ok(mut g) = NOT_SD.lock() {
         *g = Some(skip);
     }
-    v.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+    v.sort_by_cached_key(|i| i.title.to_lowercase());
     v
+}
+
+/// Alle zwei Minuten: hergeben, wonach gerade niemand mehr fragt. Es entsteht beim nächsten Mal von selbst neu.
+pub fn tidy() {
+    fn old<T>(m: &Mutex<Option<(Instant, T)>>, secs: u64) {
+        let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+        if g.as_ref().is_some_and(|x| x.0.elapsed().as_secs() >= secs) {
+            *g = None;
+        }
+    }
+    old(&JC, 60);
+    old(&ALL_CACHE, 120);
+    if crate::blobindex::active() {
+        // Mit Index wird der Ordner nicht mehr durchgesehen
+        *NOT_SD.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *SD_OK.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 /// Für die Diagnose: große Mengen im Speicher als `[[Name, Anzahl, geschätzte Bytes], ...]`. Bytes grob (Tabellen-Aufschlag eingerechnet).
@@ -382,8 +435,7 @@ pub fn mem_json() -> String {
     let mut rows: Vec<String> = Vec::new();
     if let Ok(g) = METAS.lock() {
         if let Some(m) = g.as_ref() {
-            let blobs: usize = m.values().map(|x| x.blobs.len()).sum();
-            rows.push(format!("[\"streams.meta\",{},{}]", m.len(), blobs * 56 + m.len() * 250));
+            rows.push(format!("[\"streams.meta\",{},{}]", m.map.len(), m.blobs * 8 + m.map.len() * 260));
         }
     }
     if let Ok(g) = NOT_SD.lock() {
@@ -398,6 +450,11 @@ pub fn mem_json() -> String {
     }
     if let Some((n, b)) = crate::bridge_iroh::mem_stat() {
         rows.push(format!("[\"brücke.hashes\",{n},{b}]"));
+    }
+    for (name, (n, b)) in [("netz.fremde_eintraege", crate::dht::foreign()), ("suche.transaktionen", crate::hub::held())] {
+        if n > 0 {
+            rows.push(format!("[\"{name}\",{n},{b}]"));
+        }
     }
     format!("[{}]", rows.join(","))
 }
@@ -545,17 +602,17 @@ pub fn pulse_json() -> String {
     }
     let mut items: Vec<String> = Vec::new();
     // Umgekehrt gerechnet: erst die wenigen ausgelieferten Blobs (höchstens 6000), dann je Stream nur Vergleiche ohne Textbau und ohne Dateizugriff.
-    let rec: HashMap<[u8; 48], (u32, u64)> = crate::stats::deliveries_recent().into_iter().filter_map(|(h, c, a)| h48(h.trim()).map(|k| (k, (c, a)))).collect();
+    let rec: HashMap<u64, (u32, u64)> = crate::stats::deliveries_recent().into_iter().filter_map(|(h, c, a)| h48(h.trim()).map(|k| (k64(&k), (c, a)))).collect();
     if !rec.is_empty() {
         for i in all().iter() {
             let (mut n, mut ago) = (0u32, u64::MAX);
-            if let Some((c, a)) = h48(&i.sd_hash.to_ascii_lowercase()).and_then(|k| rec.get(&k)) {
+            if let Some((c, a)) = h48(&i.sd_hash.to_ascii_lowercase()).and_then(|k| rec.get(&k64(&k))) {
                 n += c;
                 ago = ago.min(*a);
             }
             if let Some(m) = meta(&i.sd_hash) {
-                for (h, _) in &m.blobs {
-                    if let Some((c, a)) = rec.get(h) {
+                for k in m.keys.iter() {
+                    if let Some((c, a)) = rec.get(k) {
                         n += c;
                         ago = ago.min(*a);
                     }
@@ -587,6 +644,7 @@ pub fn delete_as(sd_hash: &str, why: &str) -> Result<(usize, u64), String> {
     crate::network::cancel_stream(&sd_hash); // laufenden Download dieses Streams stoppen
     crate::seen::forget(&sd_hash);
     crate::stats::job_drop(&sd_hash);
+    meta_forget(&sd_hash);
     let mut n = 0usize;
     let mut bytes = 0u64;
     let mut remove = |hash: &str| {
@@ -630,6 +688,86 @@ mod tests {
         assert!(h48(&h.to_uppercase()).is_none());
         assert!(h48("abc").is_none());
         assert_eq!(h48(&"f".repeat(96)).unwrap(), [255u8; 48]);
+    }
+
+    /// Die Liste (Kurzformen, ab der Schwelle aus dem Blob-Index) sagt zu jedem Video dasselbe wie ein genauer Blick in den Ordner,
+    /// auch wenn Blobs verschwinden, wiederkommen und Videos gelöscht werden. Wechselt das Arbeitsverzeichnis, siehe unten.
+    #[test]
+    #[ignore]
+    fn liste_wie_genau_nachgesehen() {
+        let dir = std::env::temp_dir().join(format!("lbry-listetest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("blobs")).unwrap();
+        std::env::set_current_dir(&dir).unwrap();
+        let hex = |n: u64| format!("{:016x}{:080x}", n.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15), n);
+        // Video 5 ist so lang, dass seine Beschreibung über ein Megabyte groß ist (rund 13 GB)
+        let count = |v: u64| if v == 5 { 6_500 } else { v % 7 };
+        for v in 0..60u64 {
+            let mut b: Vec<String> = (0..count(v)).map(|i| format!("{{\"blob_hash\":\"{}\",\"length\":{},\"blob_num\":{i},\"iv\":\"{:032x}\"}}", hex(v * 10_000 + 1_000 + i), 10 + i, i)).collect();
+            if v % 11 == 3 {
+                b.push(format!("{{\"blob_hash\":\"kaputt\",\"length\":5,\"blob_num\":{}}}", count(v)));
+            }
+            b.push(format!("{{\"length\":0,\"blob_num\":{}}}", b.len()));
+            let j = format!("{{\"stream_name\":\"Video {v}\",\"stream_type\":\"lbryfile\",\"stream_hash\":\"{}\",\"blobs\":[{}]}}", hex(v), b.join(","));
+            assert!(v != 5 || j.len() > 1024 * 1024);
+            std::fs::write(format!("blobs/{}", hex(v)), j).unwrap();
+            (0..count(v)).filter(|i| v % 5 != 1 || *i != 1).for_each(|i| std::fs::write(format!("blobs/{}", hex(v * 10_000 + 1_000 + i)), b"daten").unwrap());
+        }
+        let same = |wo: &str, n: usize| {
+            invalidate();
+            let l = all();
+            assert_eq!(l.len(), n, "{wo}");
+            for i in &l {
+                let g = info(&i.sd_hash).unwrap();
+                assert_eq!((&i.title, i.size, i.have, i.total), (&g.title, g.size, g.have, g.total), "{wo}: {}", i.title);
+                assert_eq!(blobs_of(&i.sd_hash).unwrap().iter().map(k64).collect::<Vec<_>>()[..], meta(&i.sd_hash).unwrap().keys[..]);
+            }
+            l.iter().filter(|i| i.complete()).count()
+        };
+        let whole = same("Ordner", 60);
+        assert!(whole > 30 && whole < 60);
+        assert_eq!((crate::blobindex::active(), info(&hex(5)).unwrap().total), (false, 6_500));
+        std::env::set_var("LBRY_BLOB_INDEX_MIN", "1");
+        crate::blobindex::tick();
+        (0..200).take_while(|_| crate::blobindex::count(&[]).is_none()).for_each(|_| std::thread::sleep(Duration::from_millis(50)));
+        assert!(crate::blobindex::active());
+        assert_eq!(same("Index", 60), whole);
+        // Ein Blob von Video 12 geht verloren und kommt wieder, Video 13 wird gelöscht, ein neues kommt dazu
+        let (lost, gone) = (hex(12 * 10_000 + 1_000), hex(13));
+        crate::shelf::remove(&lost).unwrap();
+        crate::blobindex::removed(&lost);
+        assert_eq!(same("ohne einen Blob", 60), whole - 1);
+        std::fs::write(format!("blobs/{lost}"), b"daten").unwrap();
+        crate::blobindex::added(&lost, 5);
+        assert_eq!(same("wieder da", 60), whole);
+        delete(&gone).unwrap();
+        assert!(METAS.lock().unwrap().as_ref().is_some_and(|c| !c.map.contains_key(&h48(&gone).unwrap())));
+        same("eins gelöscht", 59);
+        let (sd, data) = (hex(700), hex(701));
+        std::fs::write(format!("blobs/{data}"), b"daten").unwrap();
+        crate::blobindex::added(&data, 5);
+        let j = format!("{{\"stream_name\":\"neu\",\"stream_type\":\"lbryfile\",\"stream_hash\":\"{}\",\"blobs\":[{{\"blob_hash\":\"{data}\",\"length\":5,\"blob_num\":0}}]}}", hex(702));
+        std::fs::write(format!("blobs/{sd}"), &j).unwrap();
+        crate::blobindex::added(&sd, j.len() as u64);
+        same("eins dazu", 60);
+        assert!(mine(&sd) && whole_now(&sd));
+        // Aufräumen nimmt nichts weg, was sich nicht wieder herstellt
+        tidy();
+        assert!(NOT_SD.lock().unwrap().is_none());
+        same("nach dem Aufräumen", 60);
+        let m = METAS.lock().unwrap();
+        let c = m.as_ref().unwrap();
+        assert_eq!(c.blobs, c.map.values().map(|x| x.keys.len()).sum::<usize>());
+        drop(m);
+        // Für die nächste Prüfung im selben Lauf wieder ohne Index
+        std::env::remove_var("LBRY_BLOB_INDEX_MIN");
+        crate::blobindex::reset();
+        invalidate();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn whole_now(sd: &str) -> bool {
+        info_cached(sd, generation()).is_some_and(|i| i.complete())
     }
 
     /// Prüft, dass `sd_hashes()` genau die SD-Hashes aus `all()` liefert (inklusive kaputter SD-Dateien und Daten-Blobs).

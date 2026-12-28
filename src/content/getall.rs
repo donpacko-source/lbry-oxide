@@ -116,7 +116,7 @@ fn run(id: &str, tcp_port: u16) {
             }
             let mut page = None;
             for k in 0..4u64 {
-                match crate::hub::channel_page_t(id, off, n, "release_time", before, "video") {
+                match crate::hub::passing(|| crate::hub::channel_page_t(id, off, n, "release_time", before, "video")) {
                     Ok(a) => {
                         page = Some(a);
                         break;

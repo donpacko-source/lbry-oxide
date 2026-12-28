@@ -199,14 +199,25 @@ fn respond(s: &mut TcpStream, status: &str, ctype: &str, body: &str) {
 }
 
 /// Gepackte Seiten und Skripte, höchstens acht (Besitzer, Gast mit Link, Wörterbuch, Bereiche): gepackt wird einmal je Inhalt, nicht je Aufruf.
-static GZ_CACHE: std::sync::Mutex<Vec<(u64, std::sync::Arc<Vec<u8>>)>> = std::sync::Mutex::new(Vec::new());
+static GZ_CACHE: std::sync::Mutex<Vec<(u64, std::sync::Arc<Vec<u8>>, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+/// Große JSON-Antworten, gepackt: Name, Kennung, Inhalt, zuletzt gebraucht (siehe `respond_json`).
+static GZ_JSON: std::sync::Mutex<Vec<(&'static str, String, std::sync::Arc<Vec<u8>>, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+
+/// Alle zwei Minuten: Hat eine halbe Stunde niemand die Oberfläche benutzt, die gepackten Fassungen hergeben. Beim nächsten Öffnen
+/// fragt der Browser meist nur nach, ob sich etwas geändert hat. Muss doch neu gepackt werden, dauert das eine Zehntelsekunde.
+pub fn tidy() {
+    let old = Duration::from_secs(1800);
+    GZ_CACHE.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| x.2.elapsed() < old);
+    GZ_JSON.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| x.3.elapsed() < old);
+}
 
 fn gzip_cached(body: &str) -> Option<std::sync::Arc<Vec<u8>>> {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     body.hash(&mut h);
     let key = h.finish();
-    if let Some(v) = GZ_CACHE.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| x.0 == key) {
+    if let Some(v) = GZ_CACHE.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|x| x.0 == key) {
+        v.2 = std::time::Instant::now();
         return Some(v.1.clone());
     }
     let mut enc = flate2::write::GzEncoder::new(Vec::with_capacity(body.len() / 3), flate2::Compression::new(6));
@@ -216,7 +227,7 @@ fn gzip_cached(body: &str) -> Option<std::sync::Arc<Vec<u8>>> {
     if c.len() >= 8 {
         c.remove(0);
     }
-    c.push((key, z.clone()));
+    c.push((key, z.clone(), std::time::Instant::now()));
     Some(z)
 }
 
@@ -236,7 +247,6 @@ fn script_etag(body: &str) -> String {
 /// Größere JSON-Antworten, die oft abgefragt werden: Bei unverändertem Inhalt antwortet der Node nur mit „304“, der Browser nimmt
 /// dann seine Kopie. Sonst gepackt. Je Adresse wird nur die letzte gepackte Fassung gemerkt.
 fn respond_json(s: &mut TcpStream, req: &str, name: &'static str, body: &str) {
-    static Z: std::sync::Mutex<Vec<(&'static str, String, std::sync::Arc<Vec<u8>>)>> = std::sync::Mutex::new(Vec::new());
     const CC: &str = "Cache-Control: private, no-cache\r\nVary: Accept-Encoding, Cookie";
     let tag = script_etag(body);
     if header(req, "if-none-match").map_or(false, |v| v.split(',').any(|x| x.trim() == tag)) {
@@ -245,14 +255,17 @@ fn respond_json(s: &mut TcpStream, req: &str, name: &'static str, body: &str) {
     }
     let gz = body.len() > 2000 && header(req, "accept-encoding").map_or(false, |v| v.to_ascii_lowercase().contains("gzip"));
     let packed = if gz {
-        let hit = Z.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| x.0 == name && x.1 == tag).map(|x| x.2.clone());
+        let hit = GZ_JSON.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|x| x.0 == name && x.1 == tag).map(|x| {
+            x.3 = std::time::Instant::now();
+            x.2.clone()
+        });
         hit.or_else(|| {
             let mut enc = flate2::write::GzEncoder::new(Vec::with_capacity(body.len() / 3), flate2::Compression::new(3));
             enc.write_all(body.as_bytes()).ok()?;
             let z = std::sync::Arc::new(enc.finish().ok()?);
-            let mut g = Z.lock().unwrap_or_else(|e| e.into_inner());
+            let mut g = GZ_JSON.lock().unwrap_or_else(|e| e.into_inner());
             g.retain(|x| x.0 != name);
-            g.push((name, tag.clone(), z.clone()));
+            g.push((name, tag.clone(), z.clone(), std::time::Instant::now()));
             Some(z)
         })
     } else {
@@ -1380,7 +1393,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
                 _ => respond(&mut s, "400 Bad Request", "application/json", "{\"ok\":false,\"error\":\"Wert muss zwischen 0 und dem Speicherlimit liegen\"}"),
             }
         }
-        ("GET", "/api/meta") => respond(&mut s, "200 OK", "application/json", &crate::meta_store::json_local()),
+        ("GET", "/api/meta") => respond_json(&mut s, &req, "meta", &crate::meta_store::json_local()),
         ("POST", "/api/meta") => {
             let out = match crate::meta_store::put_body(&body) {
                 Ok(n) => format!("{{\"ok\":true,\"changed\":{n}}}"),

@@ -6,11 +6,11 @@
 //!  * Die Datei bleibt liegen, bis ein geprüfter Ersatz da ist. Erst der tauscht sie aus (siehe `Network::save_blob`).
 //!  * Viele Schäden kurz hintereinander sprechen für ein sterbendes Laufwerk: dann hält die Prüfung an und schreibt nichts mehr.
 //!
-//! Der Ordner wird in Scheiben nach dem Anfang des Hashes gelesen, im Speicher liegt immer nur die Liste einer Scheibe.
+//! Der Ordner wird in Scheiben nach dem Anfang des Hashes gelesen, im Speicher liegt immer nur eine kurze Liste daraus (`part`).
 
 use crate::stats::json_str;
 use crate::streams::{h48, hex48};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 use std::io::Read;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
 use std::sync::{Mutex, RwLock};
@@ -352,15 +352,24 @@ fn covers(s: &State, h: &H48, since: u64) -> bool {
     !s.halted && (s.started > old && passed || s.prev_done > 0 && s.prev_started > old)
 }
 
-/// Hashes einer Scheibe, sortiert, nur die nach `last`.
-fn list_slice(dir: &str, slices: u32, slice: u32, last: Option<&H48>) -> Option<Vec<H48>> {
-    let mut v: Vec<H48> = crate::shelf::entries_in(std::path::Path::new(dir))
-        .ok()?
-        .filter_map(|e| h48(e.file_name().to_str()?))
-        .filter(|h| slice_of(h[0], slices) == slice && last.map(|l| h > l).unwrap_or(true))
-        .collect();
-    v.sort_unstable();
-    Some(v)
+/// So viele Hashes auf einmal: genug, dass der Ordner in einem Durchgang höchstens 256-mal gelesen wird (oder klein genug ist).
+fn part(total: u64) -> usize {
+    (total as usize / 256).clamp(4_096, 65_536)
+}
+
+/// Die nächsten `n` Hashes einer Scheibe nach `last`, sortiert.
+fn list_part(dir: &str, slices: u32, slice: u32, last: Option<&H48>, n: usize) -> Option<Vec<H48>> {
+    let all = crate::shelf::entries_in(std::path::Path::new(dir)).ok()?.filter_map(|e| h48(e.file_name().to_str()?));
+    let mut heap: BinaryHeap<H48> = BinaryHeap::with_capacity(n + 1); // oben der größte
+    for h in all.filter(|h| slice_of(h[0], slices) == slice && last.is_none_or(|l| h > l)) {
+        if heap.len() < n || heap.peek().is_some_and(|big| h < *big) {
+            heap.push(h);
+        }
+        if heap.len() > n {
+            heap.pop();
+        }
+    }
+    Some(heap.into_sorted_vec())
 }
 
 /// Titel und SD-Hash des Videos, zu dem ein Blob gehört. Leer = lose oder selbst die Beschreibung.
@@ -516,8 +525,19 @@ fn sleep_unless_changed(d: Duration, fast: bool) {
 
 /// Eine Scheibe prüfen. `false` = unterbrochen, beim nächsten Mal geht es an derselben Stelle weiter.
 fn run_slice(buf: &mut [u8], window: &mut (u64, u64)) -> bool {
-    let s = with(|s| s.clone());
-    let Some(list) = list_slice("blobs", s.slices, s.slice, h48(&s.last).as_ref()) else { return false };
+    loop {
+        let s = with(|s| s.clone());
+        let Some(list) = list_part("blobs", s.slices, s.slice, h48(&s.last).as_ref(), part(s.total)) else { return false };
+        if list.is_empty() {
+            return true;
+        }
+        if !run_part(list, &s, buf, window) {
+            return false;
+        }
+    }
+}
+
+fn run_part(list: Vec<H48>, s: &State, buf: &mut [u8], window: &mut (u64, u64)) -> bool {
     let mut saved = Instant::now();
     for h in list {
         if STOP.load(Ordering::Relaxed) || (days() == 0 && !FAST.load(Ordering::Relaxed)) {
@@ -762,6 +782,36 @@ mod tests {
             assert_eq!((v[0], v[255]), (0, n - 1), "{n}");
         }
         assert_eq!((slices_for(0), slices_for(300_000), slices_for(20_000_000)), (1, 8, 256));
+    }
+
+    /// Stück für Stück kommt jeder Blob genau einmal und der Reihe nach dran, egal wie groß die Stücke sind.
+    #[test]
+    fn liste_in_teilen() {
+        let dir = std::env::temp_dir().join(format!("lbry-scrubteil-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut all: Vec<H48> = (0..300u32).map(|i| std::array::from_fn(|k| (i.wrapping_mul(2_654_435_761) >> (8 * (k % 4))) as u8 ^ k as u8)).collect();
+        all.iter().for_each(|h| std::fs::write(dir.join(hex48(h)), b"x").unwrap());
+        std::fs::write(dir.join("notizen.txt"), b"x").unwrap();
+        all.sort_unstable();
+        all.dedup();
+        let d = dir.to_str().unwrap();
+        for (slices, n) in [(1, 7), (1, 300), (5, 1), (5, 64), (256, 10)] {
+            let mut got: Vec<H48> = Vec::new();
+            for slice in 0..slices {
+                let mut last: Option<H48> = None;
+                loop {
+                    let l = list_part(d, slices, slice, last.as_ref(), n).unwrap();
+                    assert!(l.len() <= n);
+                    let Some(x) = l.last() else { break };
+                    last = Some(*x);
+                    got.extend(l);
+                }
+            }
+            assert_eq!(got, all, "{slices} {n}");
+        }
+        assert!(list_part("/gibt/es/nicht", 1, 0, None, 5).is_none());
+        assert_eq!((part(0), part(180_000), part(15_000_000), part(90_000_000)), (4_096, 4_096, 58_593, 65_536));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

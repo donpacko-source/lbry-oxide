@@ -10,7 +10,7 @@
 //!    Aufschlüsselung auf der Seite „Speicher“ (`storage_map`).
 
 use lbry_dht::id::from_hex;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,7 +31,7 @@ struct Index {
     keys: Vec<u128>,
     sizes: Vec<u32>,
     /// seit der letzten Verschmelzung hinzugekommen / entfernt (nur Schlüssel aus `keys`)
-    add: HashMap<u128, u32>,
+    add: BTreeMap<u128, u32>,
     rem: HashSet<u128>,
     /// SD-Blobs mit vollem Hash und ihrem Head-Blob
     sd: HashMap<H48, Option<H48>>,
@@ -54,7 +54,7 @@ impl Index {
         let count = v.len();
         let keys = v.iter().map(|e| e.0).collect();
         let sizes = v.iter().map(|e| e.1).collect();
-        Index { keys, sizes, add: HashMap::new(), rem: HashSet::new(), sd, count, bytes }
+        Index { keys, sizes, add: BTreeMap::new(), rem: HashSet::new(), sd, count, bytes }
     }
 
     fn contains(&self, k: u128) -> bool {
@@ -62,6 +62,13 @@ impl Index {
             return false;
         }
         self.add.contains_key(&k) || self.keys.binary_search(&k).is_ok()
+    }
+
+    /// Wie `contains`, nur mit den ersten 8 Byte (`streams::k64`). Eine Verwechslung ist bei Milliarden Blobs unwahrscheinlich.
+    fn contains64(&self, k: u64) -> bool {
+        let from = (k as u128) << 64;
+        let i = self.keys.partition_point(|x| *x < from);
+        self.keys[i..].iter().take_while(|x| (**x >> 64) as u64 == k).any(|x| !self.rem.contains(x)) || self.add.range(from..=from | u64::MAX as u128).next().is_some()
     }
 
     /// Gibt `true` zurück, wenn der Blob neu war.
@@ -118,8 +125,7 @@ impl Index {
         if self.pending() == 0 {
             return;
         }
-        let mut extra: Vec<(u128, u32)> = self.add.drain().collect();
-        extra.sort_unstable_by_key(|e| e.0);
+        let extra: Vec<(u128, u32)> = std::mem::take(&mut self.add).into_iter().collect();
         let mut keys = Vec::with_capacity(self.keys.len() + extra.len());
         let mut sizes = Vec::with_capacity(self.keys.len() + extra.len());
         let (mut i, mut j) = (0usize, 0usize);
@@ -244,7 +250,7 @@ fn read_index(b: &[u8]) -> Option<Index> {
         return None;
     }
     let bytes = sizes.iter().map(|s| *s as u64).sum();
-    Some(Index { count: keys.len(), bytes, keys, sizes, add: HashMap::new(), rem: HashSet::new(), sd })
+    Some(Index { count: keys.len(), bytes, keys, sizes, add: BTreeMap::new(), rem: HashSet::new(), sd })
 }
 
 /// Speichert den Index (erst in eine Nebendatei, dann umbenennen: nie eine halbe Datei unter dem richtigen Namen).
@@ -346,6 +352,16 @@ pub fn contains_hash(h: &H48) -> Option<bool> {
     }
     let g = IDX.lock().unwrap_or_else(|e| e.into_inner());
     g.as_ref().map(|i| i.contains(k128(h)))
+}
+
+/// Wie viele dieser Blobs (Kurzform `streams::k64`) da sind. `None`, solange der Index nicht aktiv ist oder gerade neu entsteht:
+/// Dann stehen die letzten Änderungen noch nicht darin.
+pub fn count(keys: &[u64]) -> Option<usize> {
+    if !active() || BUILDING.load(Ordering::Relaxed) {
+        return None;
+    }
+    let g = IDX.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref().map(|i| keys.iter().filter(|k| i.contains64(**k)).count())
 }
 
 /// Alle Blobs der Reihe nach mit Kürzel und Größe. Geht stückweise vor, dazwischen ist der Index für andere frei.

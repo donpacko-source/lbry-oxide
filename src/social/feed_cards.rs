@@ -152,6 +152,12 @@ static CACHE: Mutex<Vec<Cached>> = Mutex::new(Vec::new());
 /// Nur eine Abfragerunde zugleich; wer wartet, bekommt danach das frische Ergebnis aus dem Speicher.
 static BUSY: Mutex<()> = Mutex::new(());
 
+/// Abgelaufene Karten hergeben.
+pub fn tidy() {
+    let now = crate::blobtrack::now();
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).retain(|c| now.saturating_sub(c.at) < FRESH);
+}
+
 fn cached(lang: &str, now: u64) -> Option<(Vec<Card>, String)> {
     let g = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let c = g.iter().find(|c| c.lang == lang)?;

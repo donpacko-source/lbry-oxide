@@ -266,7 +266,7 @@ fn next_job(asked: bool) -> Option<(String, bool)> {
 
 fn page(id: &str, off: u64, n: usize, before: u64) -> Option<crate::hub::Answer> {
     for k in 0..4u64 {
-        if let Ok(a) = crate::hub::channel_page(id, off, n, "release_time", before) {
+        if let Ok(a) = crate::hub::passing(|| crate::hub::channel_page(id, off, n, "release_time", before)) {
             return Some(a);
         }
         std::thread::sleep(Duration::from_secs(2 * (k + 1)));

@@ -5,6 +5,7 @@ pub mod bootstrap;
 pub mod id;
 pub mod node;
 pub mod routing;
+mod store;
 pub mod token;
 pub mod wire;
 
