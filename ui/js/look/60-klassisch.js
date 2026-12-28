@@ -84,7 +84,7 @@ function stand(){const t=seite(),ber=bereich(),n=id('klbaum');if(!n||!t||!sek(t)
  const u=(UNTER[ber]?UNTER[ber]():[]);
  qa('button[data-k]',n).forEach(b=>{const on=b.dataset.k===ber;if(b.classList.contains('on')!==on)b.classList.toggle('on',on)});
  const k=ber+'|'+u.map(x=>x.t+':'+x.z+':'+(x.an?1:0)).join('|');
- if(n.klK!==k){n.klK=k;const a=q('.klu',n);if(a)a.remove();const o=q('button.on',n);if(o&&u.length>1){const d=mk('div','klu');u.forEach((x,i)=>{const b=mk('button',x.an?'an':'');b.append(x.t.charAt(0).toUpperCase()+x.t.slice(1));if(x.z){const z=mk('small');z.textContent=x.z;b.append(z)}b.onclick=()=>{const y=(UNTER[bereich()]||(()=>[]))()[i];if(y)y.tun();zu();gleich()};d.append(b)});o.after(d)}}
+ if(n.klK!==k){n.klK=k;const a=q('.klu',n);if(a)a.remove();const o=q('button.on',n);if(o&&u.length>1){const d=mk('div','klu');u.forEach((x,i)=>{const b=mk('button',x.an?'an':'');b.append(x.t.replace(/^blobs$/,'Blobs'));if(x.z){const z=mk('small');z.textContent=x.z;b.append(z)}b.onclick=()=>{const y=(UNTER[bereich()]||(()=>[]))()[i];if(y)y.tun();zu();gleich()};d.append(b)});o.after(d)}}
  kopfzeile(t,u);
  if(t==='feed'){const e=q('.klneu span'),v=(id('whoami').textContent.trim()[0]||'?').toUpperCase();if(e&&e.textContent!==v)e.textContent=v}
  DORT.forEach(s=>qa(s).forEach(l=>{const L=knoepfe(l);if(!L.length)return;const f=feld(l,L);f.classList.add('dort');if(f.nextElementSibling!==l)l.before(f);f.hidden=!sicht(l)||L.length<2}));

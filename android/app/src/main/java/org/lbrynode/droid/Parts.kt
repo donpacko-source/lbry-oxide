@@ -102,7 +102,7 @@ object Pop {
 fun PopLayer() {
     if (Pop.items.isEmpty()) return
     val p = pal
-    val r = RoundedCornerShape(14.dp)
+    val r = RoundedCornerShape(if (p.kl) 10.dp else 14.dp)
     var top by remember { mutableStateOf(Offset.Zero) }
     BackHandler { Pop.close() }
     Box(Modifier.fillMaxSize().onGloballyPositioned { top = it.positionInRoot() }.tap { Pop.close() }) {
@@ -115,11 +115,11 @@ fun PopLayer() {
                     val y = (Pop.at.bottom - top.y).toInt() + 4.dp.roundToPx()
                     b.place(x.coerceIn(e, maxOf(e, c.maxWidth - b.width - e)), y.coerceIn(e, maxOf(e, c.maxHeight - b.height - 64.dp.roundToPx())))
                 }
-            }.widthIn(170.dp, 260.dp).clip(r).background(if (p.dark) Color(0xff0f1a23) else Color.White).border(1.dp, p.bd, r).tap { }.padding(6.dp),
+            }.widthIn(170.dp, 260.dp).clip(r).background(if (p.kl) p.card else if (p.dark) Color(0xff0f1a23) else Color.White).border(1.dp, if (p.kl) p.rim else p.bd, r).tap { }.padding(6.dp),
         ) {
             Pop.items.forEach { i ->
                 Row(Modifier.tap { Pop.close(); i.act() }.padding(12.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(i.name, 14f, 500, if (i.danger) Color(0xffff6b5e) else p.fg, lh = 19f, raw = i.raw)
+                    T(i.name, if (p.kl) 15f else 14f, if (p.kl) 400 else 500, if (i.danger) Color(0xffff6b5e) else p.fg, lh = 19f, raw = i.raw)
                     if (i.on) T("  ✓", 14f, 600, p.ac)
                 }
             }
@@ -140,9 +140,10 @@ fun MenuButton(small: Boolean = false, items: () -> List<Pop.I>) {
 @Composable
 fun Choice(l: List<Pair<String, String>>, on: String, modifier: Modifier = Modifier, raw: Boolean = false, pick: (String) -> Unit) {
     val p = pal
+    val r = RoundedCornerShape(10.dp)
     var at by remember { mutableStateOf(Rect.Zero) }
     Row(
-        modifier.clip(RoundedCornerShape(10.dp)).background(p.soft).onGloballyPositioned { at = it.boundsInRoot() }
+        modifier.clip(r).background(if (p.kl) p.card else p.soft).border(1.dp, if (p.kl) p.rim else Color.Transparent, r).onGloballyPositioned { at = it.boundsInRoot() }
             .tap { Pop.open(at, l.map { (k, n) -> Pop.I(n, raw = raw, on = k == on) { pick(k) } }) }.padding(12.dp, 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

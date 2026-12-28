@@ -1,10 +1,11 @@
 # Changes
 
-## Next
+## 0.8.1
 
-- A second look, Classic: green, close to the old LBRY app, with a bar at the top, a page tree instead of tabs and checkboxes instead of sliders. Settings → Appearance → Look, light and dark. The look so far stays the default
-- Saving a large file (a disk image, an archive, a program) begins at once. The node used to put the whole file together first: in memory, and as a second copy on the disk. An 800 MB file took 816 MB of memory, now it is 31 MB and no extra space.
+- A second look, Classic: green, close to the LBRY desktop app, with a bar at the top, a page tree instead of tabs and checkboxes instead of sliders. Settings → Appearance → Look, light and dark, also in the phone app. The look so far stays the default
+- Saving a large file (a disk image, an archive, a program) begins at once. The node used to put the whole file together first: in memory, and as a second copy on the disk. An 800 MB file took 816 MB of memory, now it is 31 MB and no extra space
 - Wallet: balance and payments are there in about half a second. With 44 used addresses and 100 payments it took 12 and 36 seconds before, because the node asked the server one question at a time. Only reading changed, sending works as before
+- New page in the documentation: what is new compared to the lbry-sdk, area by area and command by command, and what the lbry-sdk can do and LBRY Oxide cannot (docs/COMPARISON.md, in German docs/VERGLEICH.md)
 - Docker: one image for PC, NAS and Raspberry Pi (64-bit) with a compose file and a short guide, docs/DOCKER.md. Checked automatically on both processor types, not yet tried on a real NAS
 - The interface now opens on other devices in the home network, with a password: Settings → Access. Off until you turn it on. Addresses from the internet get no answer. Payments, passwords and the 12 words stay locked there unless you allow them
 - Network → Census (before: Weight) is new: a curve of how many LBRY Oxide nodes there are, 24 bars per node that show when it was on in the last 24 hours, and how many copies of the videos exist. The node counts by itself every 6 hours. Nodes that take part now also report once an hour that they are on, and name up to 512 of the videos they offer by a short code. You can switch this off at the very bottom of the page

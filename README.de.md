@@ -17,11 +17,11 @@
 Geschrieben in Rust, bedient im Browser oder als App. LBRY Oxide spricht die Protokolle des LBRY-Netzes. Vorhandene Wallets, Kanäle und Videos
 bleiben nutzbar, und LBRY-Apps können bei dir laden.
 
-> **Frühe Version (0.8.0).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
+> **Frühe Version (0.8.1).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
 > Menschen ausprobiert. Halte Wallet-Beträge klein und hebe die 12 Wörter auf.
 
-**Neu in 0.8.0:** [Weitergeben, was du schaust](#weitergeben-was-du-schaust) · [Abgeben ohne offenen Port und ohne Brücke](#von-zu-hause-ohne-offenen-port) · deutlich schnellere Seiten und Listen<br>
-**Kurz davor:** [Langfristig sichern](#langfristig-sichern) · [Der Node auf einen Blick](#der-node-auf-einen-blick) · [App für den Mac](#download)
+**Neu in 0.8.1:** [NAS, Raspberry Pi und Docker, bedient vom Handy](#nas-raspberry-pi-und-heimserver) · [Zensus: Wie groß ist das Netz?](#wie-groß-ist-das-netz) · [Klassischer Look](#auch-im-klassischen-look)<br>
+**Kurz davor:** [Weitergeben, was du schaust](#weitergeben-was-du-schaust) · [Abgeben ohne offenen Port](#von-zu-hause-ohne-offenen-port) · [Langfristig sichern](#langfristig-sichern)
 
 ## Sichern und weitergeben
 
@@ -38,7 +38,7 @@ löscht es nie von selbst, prüft es alle 30 Tage und zeigt, wie viele andere No
 </p>
 
 - **Ein Video:** Schild antippen, fertig.
-- **Ein ganzer Kanal,** zum Beispiel dein eigener von Odysee: alles daraus, auch was später dazukommt. Vorher siehst du, wie viel Platz das braucht.
+- **Ein ganzer Kanal,** zum Beispiel dein eigener von Odysee (**Creator → Sichern**): alles daraus, auch was später dazukommt. Vorher siehst du, wie viel Platz das braucht.
   Gelöscht wird dafür nichts.
 - **Seltenes von selbst:** Auf Wunsch füllt sich ein fester Teil deines Speichers mit Videos, die sonst kaum jemand anbietet.
 
@@ -53,7 +53,7 @@ Ein Handy lädt dafür nur im WLAN und prüft nicht von selbst nach.
 
 ### Weitergeben, was du schaust
 
-`neu in 0.8.0` `im Test`
+`im Test`
 
 Wer ein Video schaut, hat es ohnehin geladen. Mit deinem Ja holen es andere LBRY Oxide direkt bei dir, auch wenn dein Port zu ist. So kommt das Netz
 ohne große Server aus. Der Node fragt beim ersten Start einmal, ändern kannst du es jederzeit unter **Mitmachen**.
@@ -71,7 +71,7 @@ ohne große Server aus. Der Node fragt beim ersten Start einmal, ändern kannst 
 
 ### Von zu Hause, ohne offenen Port
 
-`neu in 0.8.0` `im Test`
+`im Test`
 
 PC, Laptop, NAS oder Raspberry Pi: Tippe unter **Netzwerk** auf **Seeder**, den Weg findet der Node selbst.
 
@@ -85,6 +85,23 @@ PC, Laptop, NAS oder Raspberry Pi: Tippe unter **Netzwerk** auf **Seeder**, den 
 - **Die übrigen LBRY-Apps** erreichen dich über eine Brücke. Der Node sucht sie selbst.
 - **Home-Seeding:** Nimm deinen eigenen kleinen Server als Brücke. Er reicht nur durch, die Videos bleiben zu Hause. Gebaut ist das für viele
   Terabyte, mit so großen Platten aber noch nicht erprobt.
+
+### NAS, Raspberry Pi und Heimserver
+
+`neu in 0.8.1` `im Test`
+
+Ein Gerät, das immer läuft, behält deine Videos und gibt sie weiter. Einen Bildschirm braucht es nicht: Du bedienst es im Heimnetz vom Handy oder PC aus,
+mit einem Passwort. Einrichten mit Docker oder ohne: **[Anleitung](docs/DOCKER.de.md)**.
+
+<p align="center">
+  <img src="assets/screenshots/de/m-heimnetz.webp" alt="Einstellungen: Im Heimnetz öffnen, mit Adresse und Code zum Scannen" width="31%">
+  <img src="assets/screenshots/de/m-anmelden.webp" alt="Anmeldung auf dem Handy" width="31%"><br>
+  <sub>Adresse und Code zum Scannen · Anmelden auf dem Handy</sub>
+</p>
+
+- **Auch mit dem Node auf deinem PC:** Einschalten unter **Einstellungen → Zugriff**, Code scannen, anmelden.
+- **Aus dem Internet** kommt niemand herein, auch nicht mit Passwort.
+- **Zahlungen, Passwörter und die 12 Wörter** bleiben gesperrt, bis du sie erlaubst, denn im Heimnetz ist die Übertragung nicht verschlüsselt.
 
 ## Veröffentlichen
 
@@ -140,6 +157,35 @@ eine neue Version, sagt der Node Bescheid. Er installiert nie etwas von selbst.
   <sub>Alle Bilder stammen aus einem Testnode mit erfundenen Kanälen, Videos und Beträgen</sub>
 </p>
 
+### Wie groß ist das Netz?
+
+`neu in 0.8.1` `im Test`
+
+Der Zensus zeigt, wie viele LBRY Oxide es gibt, wer in den letzten 24 Stunden wann lief, was alle zusammen halten und wie viele Kopien es davon gibt.
+Einen Zählserver gibt es nicht: Alle sechs Stunden fragt dein Node die anderen selbst.
+
+<p align="center">
+  <img src="assets/screenshots/de/zensus.webp" alt="Zensus: Kurve über 30 Tage, darunter je Node 24 Striche für die letzten Stunden" width="900"><br>
+  <sub>Beispiel mit erfundenen Zahlen</sub>
+</p>
+
+Dein Node macht dabei mit, wenn er im LBRY-Netz sichtbar ist: Er meldet stündlich, dass er an ist, und nennt auf Nachfrage Kennzahlen, aber keine Titel
+und keine Namen. [Was genau](docs/HANDBUCH.md#12-datenschutz-und-sicherheit), steht im Handbuch, dort auch, wie du es abschaltest.
+
+## Auch im klassischen Look
+
+`neu in 0.8.1`
+
+Unter **Einstellungen → Aussehen → Look** gibt es „Klassisch“, angelehnt an die LBRY-Desktop-App: grün, mit einer Leiste oben und einem Seitenbaum statt
+Reitern, hell oder dunkel. Auf dem PC, dem Mac, im Browser und in der Handy-App. Standard bleibt der bisherige Look.
+
+<p align="center">
+  <img src="assets/screenshots/de/klassisch-start.webp" alt="Startseite im klassischen Look: grüne Leiste oben, links der Seitenbaum" width="900"><br>
+  <img src="assets/screenshots/de/klassisch-bibliothek.webp" alt="Bibliothek im klassischen Look" width="49%">
+  <img src="assets/screenshots/de/klassisch-node.webp" alt="Node-Seite im klassischen Look" width="49%"><br>
+  <sub>Start · Bibliothek · Node</sub>
+</p>
+
 ## Download
 
 | Gerät | Datei |
@@ -148,6 +194,7 @@ eine neue Version, sagt der Node Bescheid. Er installiert nie etwas von selbst.
 | Mac mit macOS 13 oder neuer (Apple-Chip oder Intel), *im Test* | [App (.dmg)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-macos.dmg) |
 | Linux (64 Bit) | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-x86_64.tar.gz) |
 | Raspberry Pi und andere ARM64-Geräte | [Archiv (.tar.gz)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-linux-arm64.tar.gz) |
+| NAS, Raspberry Pi und Heimserver mit Docker, *im Test* | [Anleitung](docs/DOCKER.de.md) |
 | Server | [Einrichtung mit einem Skript](docs/HANDBUCH.md#1-starten) |
 | Android 7 oder neuer (64 Bit), *im Test* | [App (.apk)](https://github.com/donpacko-source/lbry-oxide/releases/latest/download/lbry-oxide-android.apk) |
 
@@ -177,6 +224,8 @@ Aus dem Quellcode: `cargo build --release`, danach `./target/release/lbry-oxide`
 
 Wallet, Kanäle und Videos bleiben dieselben. Gemessen in einer Testumgebung, nicht im Internet. Alle Messungen und was noch nicht belegt ist: [Technik, Abschnitt 11](docs/TECHNIK.md#11-messungen).
 
+**Ausführlich, Bereich für Bereich: [Was ist neu gegenüber dem lbry-sdk?](docs/VERGLEICH.md)** Dort steht auch, was das lbry-sdk kann und LBRY Oxide nicht.
+
 ## Gut zu wissen
 
 - **Deine IP-Adresse ist sichtbar** für alle, mit denen dein Node direkt spricht. Ein Anonym-Modus über Tor ist im Test und kann weniger.
@@ -188,6 +237,7 @@ Wallet, Kanäle und Videos bleiben dieselben. Gemessen in einer Testumgebung, ni
 ## Mehr
 
 - [Handbuch](docs/HANDBUCH.md): einrichten, Rollen, veröffentlichen, Studio, Feed, Handel, KI, Speicher, Datenschutz, Hilfe
+- [NAS, Raspberry Pi, Docker](docs/DOCKER.de.md): kurze Anleitung
 - [Technik](docs/TECHNIK.md): Aufbau, Protokolle, Einstellungen, Messungen, selbst bauen, Fahrplan
 - Fehler und Ideen: [Issues](https://github.com/donpacko-source/lbry-oxide/issues)
 

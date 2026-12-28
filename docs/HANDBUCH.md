@@ -358,6 +358,9 @@ eine Brücke.
 
 ## 13. Einstellungen und Dateien
 
+**Aussehen.** Unter **Einstellungen → Aussehen** wählst du Look, Hell oder Dunkel, Schrift und Farben. Der Look **Klassisch** ist grün und lehnt sich an die
+LBRY-Desktop-App an: Leiste oben, links ein Seitenbaum, Auswahlfelder statt Reiter und Häkchen statt Schieber. Die Seite lädt beim Wechsel neu.
+
 Fast alles stellst du in der Oberfläche ein. Diese Grenzen werden am häufigsten gesucht:
 
 | Was | Standard | Wo |
@@ -378,7 +381,7 @@ Alle Einstellungen und Umgebungsvariablen stehen in [TECHNIK.md](TECHNIK.md#10-e
 | `bridge_key.bin` | **der geheime Schlüssel deines Seeders oder deiner Brücke** |
 | `kdf/konto.vault` | das Handelskonto, verschlüsselt |
 | `node_settings.tsv` | deine Einstellungen |
-| `export/` | fertig zusammengesetzte Dateien |
+| `export/` | zusammengesetzte Dateien, nur noch in seltenen Fällen. Der Node liefert sonst direkt aus den Stücken |
 | `deleted.tsv` | welche Videos wann und warum gelöscht wurden |
 
 **Neue Version einspielen:** Gibt es eine, meldet es die Glocke, und sie steht auf der Node-Seite. Auf dem Handy kommt eine Mitteilung. Von allein wird

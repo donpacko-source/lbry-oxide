@@ -1111,10 +1111,13 @@ def klassisch():
     shot("kl_auswahl")
     press("New", 6)
     print("  Auswahl gewechselt:", bool(find("^New$")), flush=True)
-    press("All sections", 2)
+    adb("shell", "input", "tap", "1010", "208")  # Menü oben rechts
+    time.sleep(2)
+    print("  Menü offen:", bool(find("All sections")), flush=True)
     shot("kl_menue")
     press("Trading", 7)
     shot("kl_handel")
+    print("  Handel offen:", bool(find("Trade|Markets|Market|Portfolio|Set up.*")), texts(12), flush=True)
     for k in ("videos", "medien", "feed", "wallet", "node", "netz", "upload"):
         area(k, 5)
         front("Klassisch " + k)
@@ -1129,8 +1132,10 @@ def klassisch():
     press("Appearance", 3)
     shot("kl_hell_aussehen")
     press("Classic", 2)
-    press("Standard|Default", 4)
+    shot("kl_hell_auswahl")
+    direkt("Standard|Default", 4)
     shot("kl_zurueck")
+    print("  zurück zum Standard:", bool(find("Accent color")), flush=True)
     setze()
 
 

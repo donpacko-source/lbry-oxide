@@ -155,7 +155,8 @@ fun SetScreen() {
                 if (q.isBlank()) Sets.CATS.forEach { c -> CatRow(c) } else Found(q.trim().lowercase())
             } else {
                 T("‹ " + tr("Einstellungen"), 15f, 400, p.mut, Modifier.tap { Sets.page = "" }.padding(vertical = 12.dp), raw = true)
-                T(at.name, 19f, 600, ls = -.01f, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+                if (p.kl) KTitle(at.name, 28f, Modifier.padding(top = 6.dp, bottom = 10.dp))
+                else T(at.name, 19f, 600, ls = -.01f, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
                 when (at.key) {
                     "mob" -> Phone()
                     "acc" -> Access()

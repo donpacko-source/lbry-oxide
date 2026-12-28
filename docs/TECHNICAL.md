@@ -292,7 +292,10 @@ blob (to check the size) and for neighbours when seeking.
 players need it before they start), then the rest. The current play position has priority over the plain order.
 The first blob gets the line to itself if possible, so that playback starts earlier; the other connections are already open by
 then. If it takes longer than a second and the provider is the limit, not the line, the others start anyway.
-A finished stream can also be assembled into one file in `export/` and served from there.
+
+**Saving files** takes the same way, also for everything that is not a video: straight from the blobs, without a second copy and without the whole file in memory. An
+800 MB file needed 816 MB of memory and 2 seconds of preparation up to 0.8.0, now 31 MB and none (28 December). Only what other programs have split into pieces of
+unusual size is put together in `export/` first, piece by piece in a file next to it.
 
 ### 3.3 Things players do that we handle
 
@@ -405,7 +408,9 @@ download about 480 MB of headers at the first start. There, every payment is mar
 
 **Few round trips:** what costs time here is mostly the distance. The node keeps up to three connections open for 60 seconds and asks for everything it already knows in one
 go: all transactions of a page at once, together with those of the channels the hub names along with them. With 100 ms of latency the first page of “Discover” takes 0.3 to
-0.5 instead of 2.9 seconds in a rebuilt setup. For sending payments and syncing headers it always uses a fresh connection.
+0.5 instead of 2.9 seconds in a rebuilt setup. Balance and history are asked for many addresses at once: with 44 used addresses and 100 payments they are there after 0.5
+and 0.6 instead of 12 and 36 seconds (28 December, 100 ms of latency). What can be spent is still looked up address by address (`scan_account`), a test compares both ways.
+For sending payments and syncing headers it always uses a fresh connection.
 
 **Lists of the home page** (`src/net/hublists.rs`): for every new list the hub itself computes for one to three seconds, and a few seconds later it starts all over again for it
 (measured on December 27, `scripts/suchserver-messen.py`). So the node gives at once what it got a short while ago and refreshes it alongside: trends and popular items for up

@@ -342,6 +342,9 @@ with real Tor.
 
 ## 13. Settings and files
 
+**Appearance.** Under **Settings → Appearance** you choose the look, light or dark, font and colours. The look **Classic** is green and close to the LBRY desktop
+app: a bar at the top, a page tree on the left, drop-down fields instead of tabs and checkboxes instead of sliders. The page reloads when you switch.
+
 Almost everything is set in the interface. These are the limits people look for most:
 
 | What | Default | Where |
@@ -362,7 +365,7 @@ All settings and environment variables are in [TECHNICAL.md](TECHNICAL.md#10-set
 | `bridge_key.bin` | **the secret key of your seeder or bridge** |
 | `kdf/konto.vault` | the trading account, encrypted |
 | `node_settings.tsv` | your settings |
-| `export/` | finished files |
+| `export/` | files put together, only in rare cases now. Otherwise the node delivers straight from the pieces |
 | `deleted.tsv` | which videos were deleted, when and why |
 
 **Installing a new version:** if there is one, the bell says so and it is shown on the Node page. On the phone you get a notification. Nothing is downloaded or

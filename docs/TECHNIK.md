@@ -298,7 +298,11 @@ letzten Blob fragen (um die Größe zu prüfen) und nach Nachbarn beim Springen.
 manche Player brauchen ihn vor dem Start), dann den Rest. Die aktuelle Abspielposition hat Vorrang vor der einfachen
 Reihenfolge. Der erste Blob läuft möglichst allein über die Leitung, damit die Wiedergabe früher beginnt; die übrigen
 Verbindungen stehen dann schon bereit. Dauert er länger als eine Sekunde und bremst dabei nicht die Leitung, sondern der
-Anbieter, laden die übrigen trotzdem los. Ein fertiger Stream lässt sich auch zu einer Datei in `export/` zusammensetzen und von dort ausliefern.
+Anbieter, laden die übrigen trotzdem los.
+
+**Dateien speichern** geht auf demselben Weg, auch bei allem, was kein Video ist: direkt aus den Blobs, ohne zweite Kopie und ohne die ganze Datei im
+Arbeitsspeicher. Eine Datei mit 800 MB brauchte bis 0.8.0 816 MB Arbeitsspeicher und 2 Sekunden Vorlauf, jetzt 31 MB und keinen (28. Dezember). Nur was andere
+Programme in ungewöhnlich große Stücke geteilt haben, setzt der Node vorher in `export/` zusammen, Stück für Stück in eine Nebendatei.
 
 ### 3.3 Was Player tun und wir abfangen
 
@@ -416,7 +420,9 @@ beim ersten Start rund 480 MB Header laden müsste. Dort steht bei jeder Zahlung
 
 **Wenige Runden:** Zeit kostet hier vor allem der Weg. Der Node hält bis zu drei Verbindungen 60 Sekunden offen und fragt alles, was er schon weiß, in einem Zug: alle
 Transaktionen einer Seite zugleich, samt denen der Kanäle, die der Hub gleich mitnennt. Mit 100 ms Laufzeit braucht die erste Seite von „Entdecken“
-im Nachbau 0,3 bis 0,5 statt 2,9 Sekunden. Zahlungen abschicken und Header abgleichen: dafür nimmt er immer eine frische.
+im Nachbau 0,3 bis 0,5 statt 2,9 Sekunden. Guthaben und Verlauf fragt er für viele Adressen zugleich: Mit 44 benutzten Adressen und 100 Zahlungen sind beide
+nach 0,5 und 0,6 statt 12 und 36 Sekunden da (28. Dezember, 100 ms Laufzeit). Was sich senden lässt, sucht er weiter Adresse für Adresse (`scan_account`), ein Test
+vergleicht beide Wege. Zahlungen abschicken und Header abgleichen: dafür nimmt er immer eine frische Verbindung.
 
 **Listen der Startseite** (`src/net/hublists.rs`): An jeder neuen Liste rechnet der Hub selbst eine bis drei Sekunden, und wenige Sekunden später fängt er dafür wieder von
 vorn an (gemessen am 27. Dezember, `scripts/suchserver-messen.py`). Der Node gibt deshalb sofort, was er vor kurzem bekam, und frischt es nebenher auf: Trends und

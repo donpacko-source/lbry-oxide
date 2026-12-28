@@ -199,7 +199,9 @@ fun Btn(s: String, modifier: Modifier = Modifier, main: Boolean = false, c: Colo
     if (p.kl) {
         val r = RoundedCornerShape(10.dp)
         val a = if (live) 1f else .5f
-        return Box(modifier.clip(r).background(if (main) p.ac.copy(alpha = a) else p.card).border(1.dp, if (main) Color.Transparent else p.rim, r).tap { if (live) on() }.padding(16.dp, 11.dp), Alignment.Center) {
+        // Ohne eigene Maße steht ein Knopf oft neben einem anderen. Die im Standard-Look haben keinen Rand und brauchen keinen Abstand
+        val m = if (modifier == Modifier) Modifier.padding(top = 3.dp, end = 8.dp, bottom = 3.dp) else modifier
+        return Box(m.clip(r).background(if (main) p.ac.copy(alpha = a) else p.card).border(1.dp, if (main) Color.Transparent else p.rim, r).tap { if (live) on() }.padding(16.dp, 11.dp), Alignment.Center) {
             T(s, 15f, 600, (if (main) p.onAc else c ?: p.fg).copy(alpha = a), align = TextAlign.Center)
         }
     }

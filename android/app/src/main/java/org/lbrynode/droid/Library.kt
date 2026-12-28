@@ -581,7 +581,7 @@ private fun LibHead(chs: List<Lib.C>) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, 1f to p.bg)))
         Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Column {
-                T("Meine Bibliothek", 26f, 600, ls = -.025f)
+                if (p.kl) KTitle("Meine Bibliothek", 30f) else T("Meine Bibliothek", 26f, 600, ls = -.025f)
                 T(if (all.isNotEmpty() || !Lib.loaded) "Alles, was dein Node geladen hat" else "Noch leer. Lade ein Video über die Suche oder per Hash.", 13f, 400, p.mut, Modifier.padding(top = 6.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
