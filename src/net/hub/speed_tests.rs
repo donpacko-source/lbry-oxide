@@ -267,7 +267,8 @@ fn transaktionen_verfallen() {
     let start = std::time::Instant::now();
     for n in 0..100_000u32 {
         c.put(id(n), &[0u8; 500]);
-        c.map.get_mut(&id(n)).unwrap().0 = start + Duration::from_micros(n as u64);
+        // Nanosekunden: Auf einem schnellen Rechner läge das sonst schon in der Zukunft, und das Neueste gälte als das Älteste
+        c.map.get_mut(&id(n)).unwrap().0 = start + Duration::from_nanos(n as u64);
         assert!(c.bytes <= TXC_MAX_BYTES && c.map.len() <= TXC_MAX_N);
     }
     assert!(c.map.len() > TXC_MAX_N / 2 && c.map.contains_key(&id(99_999)) && !c.map.contains_key(&id(0)));
