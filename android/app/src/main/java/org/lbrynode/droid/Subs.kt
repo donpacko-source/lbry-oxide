@@ -272,7 +272,7 @@ private fun SubRow(x: Subs.S) {
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     T(x.title, 16f, 700, max = 1, raw = true, modifier = Modifier.weight(1f, false))
-                    if (x.fresh > 0) T("${x.fresh} " + tr("neu"), 11f, 700, Color(0xff04110f), Modifier.background(p.ac, CircleShape).padding(8.dp, 2.dp), raw = true)
+                    if (x.fresh > 0) T("${x.fresh} " + tr("neu"), 11f, 700, p.ink, Modifier.background(p.ac, CircleShape).padding(8.dp, 2.dp), raw = true)
                     if (Subs.live[x.id] == true) T("● Live", 11f, 700, Color(0xffff6b5e))
                 }
                 T(z?.text ?: tr("wartet auf Zählung"), 13f, 400, p.mut, Modifier.padding(top = 4.dp), max = 1, raw = true)

@@ -894,7 +894,7 @@ private fun Tile(s: Lib.S) {
             if (s.complete && part > 0f && !Resume.done(s.sd)) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(part.coerceIn(0f, 1f)).height(3.dp).background(AMBER))
             if (Lib.pick) Box(
                 Modifier.padding(9.dp).size(24.dp).background(if (on) p.ac else Color(0x8c041014), CircleShape).border(2.dp, if (on) p.ac else Color(0xbfffffff), CircleShape), Alignment.Center,
-            ) { if (on) T("✓", 13f, 700, Color(0xff041014)) }
+            ) { if (on) T("✓", 13f, 700, p.ink) }
         }
         Row(Modifier.padding(top = 9.dp)) {
             val chan = { if (!Lib.pick && x.channelId.isNotEmpty()) Store.channel(x.channelId, x.channel) }

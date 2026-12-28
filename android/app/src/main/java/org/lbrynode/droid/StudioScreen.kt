@@ -140,7 +140,7 @@ private fun Check(s: String, on: Boolean, act: () -> Unit) {
     val p = pal
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).tap(act).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(18.dp).background(if (on) p.ac else p.soft, RoundedCornerShape(5.dp)).border(1.dp, if (on) p.ac else p.mut.copy(alpha = .5f), RoundedCornerShape(5.dp)), Alignment.Center) {
-            if (on) Ic(listOf("M5 12.5l4.5 4.5L19 7.5"), 13.dp, Color(0xff041014), stroke = 3f)
+            if (on) Ic(listOf("M5 12.5l4.5 4.5L19 7.5"), 13.dp, p.ink, stroke = 3f)
         }
         T(s, 14f, 400, modifier = Modifier.padding(start = 9.dp), lh = 19f)
     }

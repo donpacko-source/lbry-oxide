@@ -283,7 +283,7 @@ private fun Best(d: Proj.D, ctx: Context) = Soft1 {
     if (d.fit == null && d.l.any { it.r.os.isNotEmpty() }) Hint("Für dein System gibt es hier keine Datei.")
     FlowRow(Modifier.padding(top = 6.dp)) {
         if (x.fee) Btn("Ansehen", c = p.fg) { FileSheet.open(x) } else {
-            T("Herunterladen", 14f, 600, Color(0xff04110f), Modifier.padding(top = 2.dp, end = 6.dp).clip(CircleShape).background(p.ac.copy(alpha = if (busy) .5f else 1f)).tap {
+            T("Herunterladen", 14f, 600, p.ink, Modifier.padding(top = 2.dp, end = 6.dp).clip(CircleShape).background(p.ac.copy(alpha = if (busy) .5f else 1f)).tap {
                 if (!busy) {
                     busy = true
                     work {

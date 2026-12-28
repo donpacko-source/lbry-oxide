@@ -581,7 +581,7 @@ fun FileScreen(x: Item) {
                     val b = Modifier.padding(10.dp, 11.dp)
                     val k = Reader.kindOf(x)
                     if (k.isNotEmpty()) T(if (k == "pdf") "PDF öffnen" else "Lesen", 14f, 500, modifier = Modifier.tap { FileSheet.close(); Reader.open(ctx, x) }.then(b))
-                    T("Herunterladen", 14f, 600, Color(0xff04110f), Modifier.padding(horizontal = 4.dp).clip(CircleShape).background(p.ac.copy(alpha = if (busy) .5f else 1f)).tap {
+                    T("Herunterladen", 14f, 600, p.ink, Modifier.padding(horizontal = 4.dp).clip(CircleShape).background(p.ac.copy(alpha = if (busy) .5f else 1f)).tap {
                         work {
                             if (!here) FileSheet.full(x) { note = it }
                             FileSheet.save(ctx, x) { note = it }

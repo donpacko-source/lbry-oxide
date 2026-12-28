@@ -1159,7 +1159,7 @@ def klassisch():
     area("wallet", 8)
     shot("kl_hell_wallet")
     falsch(())
-    for k in ("node", "settings"):
+    for k in ("videos", "medien", "feed", "subs", "upload", "netz", "node", "settings"):
         area(k, 5)
         shot("kl_hell_" + k)
     press("Appearance", 3)

@@ -350,7 +350,7 @@ fun PostsScreen() {
                 if (Posts.mode != "saved" && Posts.items.isNotEmpty()) item("strip") { Strip() }
                 if (Posts.fresh > 0) item("fresh") {
                     Box(Modifier.fillMaxWidth().padding(bottom = 9.dp), Alignment.Center) {
-                        T("${Posts.fresh} " + tr(if (Posts.fresh == 1) "neuer Beitrag" else "neue Beiträge"), 13f, 600, Color(0xff04110f), Modifier.clip(CircleShape).background(p.ac).tap { Posts.load(true) }.padding(16.dp, 8.dp), raw = true)
+                        T("${Posts.fresh} " + tr(if (Posts.fresh == 1) "neuer Beitrag" else "neue Beiträge"), 13f, 600, p.ink, Modifier.clip(CircleShape).background(p.ac).tap { Posts.load(true) }.padding(16.dp, 8.dp), raw = true)
                     }
                 }
                 // In „Entdecken“ steht nach je drei Beiträgen eine Karte aus der Blockchain, am Ende wird auf zwölf aufgefüllt
@@ -380,7 +380,7 @@ fun PostsScreen() {
             }
         }
         if (on && Posts.mode != "trade" && !(Posts.mode == "welt" && Posts.stack.isEmpty())) Box(
-            Modifier.align(Alignment.BottomEnd).padding(bottom = lift).padding(18.dp).size(52.dp).clip(CircleShape).background(if (p.dark) Color(0xff0f1115) else Color.White).border(1.dp, p.bd, CircleShape)
+            Modifier.align(Alignment.BottomEnd).padding(bottom = lift).padding(18.dp).size(52.dp).clip(CircleShape).background(if (p.kl) p.card else if (p.dark) Color(0xff0f1115) else Color.White).border(1.dp, p.bd, CircleShape)
                 .tap { if (Posts.may()) Posts.write = Posts.Draft("post") },
             Alignment.Center,
         ) { Ic(listOf("M12 5v14M5 12h14"), 24.dp, p.fg, stroke = 2.2f) }
@@ -656,7 +656,7 @@ fun RoomView(room: Room, hint: String, list: Modifier) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { go() }),
             )
         }
-        T("Senden", 14f, 600, Color(0xff04110f), Modifier.clip(CircleShape).background(p.ac).tap(go).padding(15.dp, 9.dp))
+        T("Senden", 14f, 600, p.ink, Modifier.clip(CircleShape).background(p.ac).tap(go).padding(15.dp, 9.dp))
     }
 }
 

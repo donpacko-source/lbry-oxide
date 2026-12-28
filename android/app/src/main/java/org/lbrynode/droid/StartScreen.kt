@@ -272,7 +272,7 @@ private fun First() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(26.dp).clip(CircleShape).background(if (ok) p.ac else Color.Transparent).border(1.dp, if (ok) p.ac else p.bd, CircleShape), Alignment.Center) {
-                    T(if (ok) "✓" else "${i + 1}", 13f, 800, if (ok) Color(0xff041014) else p.fg, raw = true)
+                    T(if (ok) "✓" else "${i + 1}", 13f, 800, if (ok) p.ink else p.fg, raw = true)
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     T(h, 14f, 700)
@@ -477,7 +477,7 @@ fun Note(modifier: Modifier = Modifier) {
     val p = pal
     T(
         Store.note, 14f, 400, p.fg,
-        modifier.padding(16.dp).heightIn(min = 20.dp).clip(RoundedCornerShape(14.dp)).background(if (p.dark) Color(0xff0e1a22) else Color.White)
+        modifier.padding(16.dp).heightIn(min = 20.dp).clip(RoundedCornerShape(14.dp)).background(if (p.kl) p.card else if (p.dark) Color(0xff0e1a22) else Color.White)
             .border(1.dp, p.bd, RoundedCornerShape(14.dp)).padding(16.dp, 12.dp),
         lh = 20f,
     )

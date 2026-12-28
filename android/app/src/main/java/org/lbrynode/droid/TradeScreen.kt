@@ -66,7 +66,7 @@ val MID = Color(0xffe0a800)
 
 /** Der Handel hat wie auf der Webseite sein eigenes dunkles Aussehen, auch im hellen Design. */
 private val NIGHT = Pal(Color(0xff0e1217), Color(0xffeaecef), Color(0xff848e9c), Color(0xff151a21), Color(0xff1e2329), Color(0xff262e38), UP, UP.copy(alpha = .16f), true)
-private val PANEL = Color(0xff12171d)
+private val PANEL: Color @Composable get() = if (pal.kl) pal.card else Color(0xff12171d)
 
 /** Ruhiger Knopf des Handels. on: gewählt, fill: volle Farbe */
 @Composable

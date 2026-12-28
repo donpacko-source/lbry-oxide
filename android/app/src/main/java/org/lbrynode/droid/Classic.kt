@@ -61,6 +61,8 @@ val KL_LIGHT = Pal(
 /** Schrift auf gefüllten Knöpfen, Rand von Feldern, Fläche der unteren Leiste */
 val Pal.onAc: Color get() = if (dark) Color(0xff0c332a) else Color.White
 val Pal.rim: Color get() = if (dark) Color(0xff2f6a59) else Color(0xffcbd7d1)
+/** Schrift auf der Akzentfarbe, in beiden Looks */
+val Pal.ink: Color get() = if (kl) onAc else Color(0xff04110f)
 val Pal.foot: Color get() = if (dark) Color(0xff092820) else Color.White
 
 val klassisch: Boolean get() = Prefs.get("look") == "klassisch"

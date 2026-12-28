@@ -53,7 +53,7 @@ fun FilterSheet() {
     BackHandler { Feed.sheet = false }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)).tap { Feed.sheet = false }, Alignment.BottomCenter) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp, 18.dp, 0.dp, 0.dp)).background(if (p.dark) Color(0xff111317) else Color.White).tap { }
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp, 18.dp, 0.dp, 0.dp)).background(if (p.kl) p.card else if (p.dark) Color(0xff111317) else Color.White).tap { }
                 .verticalScroll(rememberScrollState()).padding(18.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
