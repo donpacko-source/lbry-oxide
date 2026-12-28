@@ -67,7 +67,18 @@ pub fn trim(dir: &str, limit: u64, now: SystemTime) -> (usize, u64) {
     (n, freed)
 }
 
+/// Halbe Dateien von einem Absturz mitten im Zusammensetzen. Nur beim Start, da setzt noch niemand etwas zusammen.
+fn leftovers(dir: &str) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().ends_with(crate::blobex::PART) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 pub fn start() {
+    leftovers(DIR);
+    leftovers(crate::gitrepo::DIR);
     crate::thr::spawn(|| loop {
         std::thread::sleep(EVERY);
         let (n, b) = trim(DIR, limit_bytes(), SystemTime::now());

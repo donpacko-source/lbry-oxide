@@ -3308,6 +3308,15 @@ fn serve_studio(s: &mut TcpStream, name: &str, req: &str) {
     let _ = std::io::copy(&mut f.take(end - start + 1), s);
 }
 
+/// Ist jedes Stück der Datei so groß wie üblich? Nur dann lässt sich zu einer Stelle der Datei der Blob ausrechnen.
+fn regular(sd: &crate::blobex::SdBlob) -> bool {
+    let mut l: Vec<_> = sd.blobs.iter().filter(|e| e.length > 0 && !e.blob_hash.trim().is_empty()).collect();
+    l.sort_by_key(|e| e.blob_num);
+    l.pop();
+    let Some(first) = l.first() else { return true };
+    l.iter().all(|e| e.length == first.length) && plain_cached(sd, first).is_ok_and(|p| p.len() as u64 == crate::progressive::PLAIN_FULL)
+}
+
 fn serve_file(s: &mut TcpStream, hash: &str, req: &str, wc: &crate::traffic::ConnGuard) {
     let (hash, query) = match hash.split_once('?') {
         Some((h, q)) => (h, q),
@@ -3329,8 +3338,9 @@ fn serve_file(s: &mut TcpStream, hash: &str, req: &str, wc: &crate::traffic::Con
     }
     let name = crate::streams::file_name(&sd, &hash);
     let out = format!("export/{}-{}", &hash[..8], name);
-    // Abspielbares (Video, Audio, Bild) aus fertigen Blobs direkt Blob für Blob liefern: kein Warten aufs Zusammenbauen
-    if !std::path::Path::new(&out).exists() && content_type(&name).1 {
+    // Aus fertigen Blobs direkt liefern, Blob für Blob: kein Warten aufs Zusammenbauen und nicht der doppelte Platz auf der Platte.
+    // Zusammengebaut wird nur noch, was sich nicht in Stücke der üblichen Größe teilt (von anderen Programmen veröffentlicht).
+    if !std::path::Path::new(&out).exists() && (content_type(&name).1 || regular(&sd)) {
         return serve_progressive(s, &hash, req, size_hint, wc);
     }
     if !std::path::Path::new(&out).exists() {

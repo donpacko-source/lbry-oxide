@@ -523,12 +523,12 @@ fn run_with_args(mut args: Vec<String>) {
         feed_meet::start();
     }
 
+    export_clean::start(); // vor der Oberfläche: räumt Reste vom letzten Mal weg
     crate::thr::spawn(move || ui::run(port));
     if !anon {
         portmap::start(port);
     }
     firewall::start(port);
-    export_clean::start();
     scrub::start(port);
     keeper::start(port);
     pins::start(port);

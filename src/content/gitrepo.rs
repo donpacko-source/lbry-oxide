@@ -14,7 +14,7 @@ use std::io::{BufRead, BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const DIR: &str = "git";
+pub const DIR: &str = "git";
 const MAX_FETCH: u64 = 4 << 30;
 /// Grenzen für das Ansehen. Klonen geht darüber hinaus.
 const MAX_OBJECTS: u32 = 400_000;
@@ -726,9 +726,7 @@ fn locate(sd: &str, file: &str) -> Result<(String, String), String> {
         if !crate::streams::info(&sd).map(|i| i.complete()).unwrap_or(false) {
             return Err("Der Quellcode ist noch nicht ganz geladen".into());
         }
-        let tmp = format!("{p}.{}.tmp", std::process::id());
-        crate::blobex::assemble_sd(&sd, &tmp).map_err(|e| format!("Zusammenbauen fehlgeschlagen: {e}"))?;
-        std::fs::rename(&tmp, &p).map_err(io)?;
+        crate::blobex::assemble_sd(&sd, &p).map_err(|e| format!("Zusammenbauen fehlgeschlagen: {e}"))?;
         tidy(&sd);
     } else if let Ok(f) = File::options().append(true).open(&p) {
         let _ = f.set_modified(std::time::SystemTime::now()); // zuletzt benutzt

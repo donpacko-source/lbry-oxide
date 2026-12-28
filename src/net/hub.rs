@@ -1965,11 +1965,89 @@ fn scan_account(
     Ok((used, next_receive, scanned))
 }
 
+/// Eine benutzte Adresse beim Ansehen der Wallet, mit ihren Transaktionen (ID, Höhe).
+struct Seen {
+    chain: u32,
+    index: u32,
+    address: String,
+    script: Vec<u8>,
+    /// Die Frage nach dieser Adresse, wie der Server sie erwartet
+    ask: String,
+    txs: Vec<(String, i64)>,
+}
+
+/// Findet dieselben Adressen wie `scan_account`, stellt aber viele Fragen zugleich, statt jede Antwort einzeln abzuwarten. Das ist nur zum
+/// Ansehen da: Was sich senden lässt, sucht weiter `scan_account`. Dass beide immer dasselbe finden, prüft ein Test.
+fn look_account(c: &mut Conn, acct: &crate::lbrykeys::Account) -> Result<(Vec<Seen>, String, usize), String> {
+    struct Row {
+        chain: u32,
+        gap: u32,
+        next: u32,
+        empty: u32,
+        used: Vec<Seen>,
+    }
+    let mut rows = [(crate::lbrykeys::CHAIN_RECEIVE, 20u32), (crate::lbrykeys::CHAIN_CHANGE, 6u32)]
+        .map(|(chain, gap)| Row { chain, gap, next: 0, empty: 0, used: Vec::new() });
+    let (mut next_receive, mut scanned) = (String::new(), 0usize);
+    loop {
+        let mut asked = Vec::new();
+        for (r, w) in rows.iter().enumerate().filter(|(_, w)| w.empty < w.gap) {
+            // So viele, wie noch leer sein müssen, bis Schluss ist. Waren es schon viele benutzte, gleich mehr auf einmal
+            let n = (w.gap - w.empty).max(w.next / 2);
+            for index in w.next..(w.next + n).min(MAX_SCAN) {
+                let public = acct.key(w.chain, index)?.public;
+                let script = crate::lbrykeys::script_for_public(&public);
+                let ask = format!("[{}]", jstr(&crate::lbrykeys::electrum_scripthash(&script)));
+                asked.push((r, Seen { chain: w.chain, index, address: crate::lbrykeys::address_from_public(&public), script, ask, txs: Vec::new() }));
+            }
+        }
+        if asked.is_empty() {
+            break;
+        }
+        let params: Vec<String> = asked.iter().map(|(_, s)| s.ask.clone()).collect();
+        for ((r, mut s), hist) in asked.into_iter().zip(c.call_many("blockchain.scripthash.get_history", &params)?) {
+            let w = &mut rows[r];
+            if w.empty >= w.gap {
+                continue; // über das Ende hinaus gefragt
+            }
+            scanned += 1;
+            w.next = s.index + 1;
+            match hist? {
+                Json::Arr(l) if !l.is_empty() => {
+                    w.empty = 0;
+                    s.txs = history_ids(l);
+                    w.used.push(s);
+                }
+                _ => {
+                    if s.chain == crate::lbrykeys::CHAIN_RECEIVE && next_receive.is_empty() {
+                        next_receive = s.address;
+                    }
+                    w.empty += 1;
+                }
+            }
+        }
+    }
+    let [a, b] = rows;
+    Ok((a.used.into_iter().chain(b.used).collect(), next_receive, scanned))
+}
+
+/// Transaktionen einer Adresse (ID, Höhe; unbestätigt: höchstens 0) aus der Antwort auf `get_history`.
+fn history_ids(l: Vec<Json>) -> Vec<(String, i64)> {
+    l.iter().filter_map(|e| Some((e.get("tx_hash")?.as_str()?.to_lowercase(), e.get("height").and_then(|x| x.as_f64()).unwrap_or(0.0) as i64))).collect()
+}
+
 /// Guthaben und benutzte Adressen eines Kontos aus seinem xpub. Der Server sieht dabei alle Adressen.
 pub fn wallet_view(xpub: &str) -> Result<WalletView, String> {
     let acct = crate::lbrykeys::Account::from_xpub(xpub)?;
     with_hub(|c, addr| {
-        let (addrs, next_receive, scanned) = scan_account(c, &acct)?;
+        let (used, next_receive, scanned) = look_account(c, &acct)?;
+        let params: Vec<String> = used.iter().map(|s| s.ask.clone()).collect();
+        let mut addrs = Vec::with_capacity(used.len());
+        for (s, b) in used.into_iter().zip(c.call_many("blockchain.scripthash.get_balance", &params)?) {
+            let b = b?;
+            let num = |k: &str| b.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) as i64;
+            addrs.push(AddrBal { chain: s.chain, index: s.index, address: s.address, confirmed: num("confirmed"), unconfirmed: num("unconfirmed") });
+        }
         Ok(WalletView {
             server: addr.to_string(),
             addrs,
@@ -2248,16 +2326,12 @@ pub fn spv_sync(store: &crate::spv_run::Store, p: &crate::spv::Params, progress:
     with_hub_mut(false, |c, _| crate::spv_run::sync(store, p, &mut ConnSource { c }, progress))
 }
 
-impl Conn {
-    /// Merkle-Beweis: (Position, Zweig als Hex in Anzeige-Reihenfolge).
-    fn merkle(&mut self, txid: &str, height: i64) -> Result<(u64, Vec<String>), String> {
-        let r = self.call("blockchain.transaction.get_merkle", &format!("[{},{}]", jstr(txid), height))?;
-        let pos = r.get("pos").and_then(|x| x.as_f64()).ok_or("get_merkle: keine Position")? as u64;
-        let branch = match r.get("merkle") {
-            Some(Json::Arr(a)) => a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect::<Vec<_>>(),
-            _ => return Err("get_merkle: kein Zweig".into()),
-        };
-        Ok((pos, branch))
+/// Merkle-Beweis aus der Antwort auf `get_merkle`: (Position, Zweig als Hex in Anzeige-Reihenfolge).
+fn merkle(r: &Json) -> Result<(u64, Vec<String>), String> {
+    let pos = r.get("pos").and_then(|x| x.as_f64()).ok_or("get_merkle: keine Position")? as u64;
+    match r.get("merkle") {
+        Some(Json::Arr(a)) => Ok((pos, a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())),
+        _ => Err("get_merkle: kein Zweig".into()),
     }
 }
 
@@ -2290,26 +2364,11 @@ fn header_time(hex: &str) -> Option<u64> {
 pub fn wallet_history(xpub: &str) -> Result<(String, Vec<HistItem>), String> {
     let acct = crate::lbrykeys::Account::from_xpub(xpub)?;
     with_hub(|c, addr| {
-        let (used, _n, _s) = scan_account(c, &acct)?;
-        let mut own: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
-        let mut entries: std::collections::BTreeMap<String, i64> =
-            std::collections::BTreeMap::new();
-        for a in &used {
-            let key = acct.key(a.chain, a.index)?;
-            let script = crate::lbrykeys::script_for_public(&key.public);
-            let sh = crate::lbrykeys::electrum_scripthash(&script);
-            own.insert(script);
-            if let Json::Arr(list) = c.call(
-                "blockchain.scripthash.get_history",
-                &format!("[{}]", jstr(&sh)),
-            )? {
-                for e in list {
-                    if let Some(id) = e.get("tx_hash").and_then(|x| x.as_str()) {
-                        let h = e.get("height").and_then(|x| x.as_f64()).unwrap_or(0.0) as i64;
-                        entries.insert(id.to_lowercase(), h);
-                    }
-                }
-            }
+        let mut own = std::collections::HashSet::new();
+        let mut entries = std::collections::BTreeMap::new();
+        for s in look_account(c, &acct)?.0 {
+            own.insert(s.script);
+            entries.extend(s.txs);
         }
         let items = history_items(c, &own, entries)?;
         Ok((addr.to_string(), items))
@@ -2325,23 +2384,26 @@ pub fn clear_proven_for_tests() {
     PROVEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
-/// Prüft, ob die Transaktion im Block `height` unserer eigenen, geprüften Header-Kette steckt.
-fn prove(c: &mut Conn, store: &crate::spv_run::Store, txid: &str, height: i64, tx: &crate::tx::Tx) -> (&'static str, usize) {
+/// Was ohne Nachfrage feststeht: Der Header des Blocks fehlt noch, oder der Beweis wurde schon einmal geprüft.
+fn proof_known(store: &crate::spv_run::Store, txid: &str, height: i64) -> Option<(&'static str, usize)> {
     let h = height as usize;
-    let Some(header) = store.get(h) else { return ("nohdr", 0) };
+    let Some(header) = store.get(h) else { return Some(("nohdr", 0)) };
     let bh = crate::spv::block_hash(&header);
-    let conf = store.len().saturating_sub(h);
-    if PROVEN.lock().map(|v| v.iter().any(|(i, b)| i == txid && *b == bh)).unwrap_or(false) {
-        return ("ok", conf);
-    }
+    let known = PROVEN.lock().map(|v| v.iter().any(|(i, b)| i == txid && *b == bh)).unwrap_or(false);
+    known.then(|| ("ok", store.len().saturating_sub(h)))
+}
+
+/// Prüft mit der Antwort auf `get_merkle`, ob die Transaktion im Block `height` unserer eigenen, geprüften Header-Kette steckt.
+fn prove(store: &crate::spv_run::Store, txid: &str, height: i64, tx: &crate::tx::Tx, answer: Result<Json, String>) -> (&'static str, usize) {
+    let h = height as usize;
     let raw_len = tx.serialize().len();
-    match c.merkle(txid, height).and_then(|(pos, branch)| crate::spv_run::check_proof(store, txid, raw_len, h, pos, &branch)) {
+    match answer.and_then(|r| merkle(&r)).and_then(|(pos, branch)| crate::spv_run::check_proof(store, txid, raw_len, h, pos, &branch)) {
         Ok(crate::spv_run::Proof::Verified(n)) => {
-            if let Ok(mut v) = PROVEN.lock() {
+            if let (Some(header), Ok(mut v)) = (store.get(h), PROVEN.lock()) {
                 if v.len() > 2000 {
                     v.clear();
                 }
-                v.push((txid.to_string(), bh));
+                v.push((txid.to_string(), crate::spv::block_hash(&header)));
             }
             ("ok", n)
         }
@@ -2363,8 +2425,9 @@ fn history_items(
     list.truncate(MAX_HISTORY);
     let mut txs: Vec<(String, i64, crate::tx::Tx)> = Vec::new();
     let mut known = crate::tx::Known::new();
-    for (id, h) in &list {
-        let raw = c.tx_hex(id)?;
+    let params: Vec<String> = list.iter().map(|(id, _)| format!("[{}]", jstr(id))).collect();
+    for ((id, h), r) in list.iter().zip(c.call_many("blockchain.transaction.get", &params)?) {
+        let raw = claim::from_hex(r?.as_str().ok_or("transaction.get: result ist kein Text")?)?;
         if crate::tx::txid_of(&raw) != *id {
             return Err(format!("Transaktion {id}: Hash passt nicht zur ID"));
         }
@@ -2372,35 +2435,40 @@ fn history_items(
         known.insert(crate::tx::txid_bytes(id)?, t.outputs.clone());
         txs.push((id.clone(), *h, t));
     }
-    let mut times: std::collections::HashMap<i64, Option<u64>> = std::collections::HashMap::new();
-    let mut header_ok = true;
     let store = crate::spv_run::store();
+    // Die Zeit steht im Header des Blocks. Was in der eigenen Kette noch fehlt, sagt der Server
+    let mut times: std::collections::HashMap<i64, u64> = std::collections::HashMap::new();
+    let mut ask: Vec<i64> = Vec::new();
+    for h in txs.iter().map(|x| x.1).filter(|h| *h > 0) {
+        if let Some(x) = store.get(h as usize) {
+            times.insert(h, crate::spv::time(&x) as u64);
+        } else if !ask.contains(&h) {
+            ask.push(h);
+        }
+    }
+    let params: Vec<String> = ask.iter().map(|h| format!("[{h}]")).collect();
+    for (h, r) in ask.iter().zip(c.call_many("blockchain.block.header", &params).unwrap_or_default()) {
+        if let Some(t) = r.ok().and_then(|r| r.as_str().and_then(header_time)) {
+            times.insert(*h, t);
+        }
+    }
+    let mut proofs: Vec<Option<(&'static str, usize)>> = txs.iter().map(|(id, h, _)| if *h > 0 { proof_known(&store, id, *h) } else { Some(("none", 0)) }).collect();
+    let open: Vec<usize> = (0..txs.len()).filter(|&i| proofs[i].is_none()).collect();
+    let params: Vec<String> = open.iter().map(|&i| format!("[{},{}]", jstr(&txs[i].0), txs[i].1)).collect();
+    for (&i, r) in open.iter().zip(c.call_many("blockchain.transaction.get_merkle", &params).unwrap_or_default()) {
+        let (id, h, t) = &txs[i];
+        proofs[i] = Some(prove(&store, id, *h, t, r));
+    }
     let mut items = Vec::new();
-    for (id, h, t) in &txs {
+    for ((id, h, t), proof) in txs.iter().zip(proofs) {
         let s = crate::tx::summarize(t, own, &known);
         if s.kind == "Kauf" {
             if let Some(cid) = crate::tx::purchase_id(t) {
                 crate::pay::note(&cid, id, (-s.net) as u64);
             }
         }
-        let own_time = if *h > 0 { store.get(*h as usize).map(|x| crate::spv::time(&x) as u64) } else { None };
-        let time = if own_time.is_some() {
-            own_time
-        } else if *h > 0 && header_ok {
-            *times.entry(*h).or_insert_with(|| {
-                match c.call("blockchain.block.header", &format!("[{h}]")) {
-                    Ok(r) => r.as_str().and_then(header_time),
-                    Err(_) => {
-                        header_ok = false;
-                        None
-                    }
-                }
-            })
-        } else {
-            None
-        };
-        let (proof, confirmations) = if *h > 0 { prove(c, &store, id, *h, t) } else { ("none", 0) };
-        items.push(HistItem { txid: id.clone(), height: *h, time, net: s.net, fee: s.fee, kind: s.kind, proof, confirmations });
+        let (proof, confirmations) = proof.unwrap_or(("none", 0));
+        items.push(HistItem { txid: id.clone(), height: *h, time: times.get(h).copied(), net: s.net, fee: s.fee, kind: s.kind, proof, confirmations });
     }
     Ok(items)
 }
@@ -2424,20 +2492,10 @@ pub fn address_view(input: &str) -> Result<AddressView, String> {
             &format!("[{}]", jstr(&sh)),
         )?;
         let num = |k: &str| b.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) as i64;
-        let mut entries = std::collections::BTreeMap::new();
-        if let Json::Arr(list) = c.call(
-            "blockchain.scripthash.get_history",
-            &format!("[{}]", jstr(&sh)),
-        )? {
-            for e in list {
-                if let Some(id) = e.get("tx_hash").and_then(|x| x.as_str()) {
-                    entries.insert(
-                        id.to_lowercase(),
-                        e.get("height").and_then(|x| x.as_f64()).unwrap_or(0.0) as i64,
-                    );
-                }
-            }
-        }
+        let entries = match c.call("blockchain.scripthash.get_history", &format!("[{}]", jstr(&sh)))? {
+            Json::Arr(l) => history_ids(l).into_iter().collect(),
+            _ => std::collections::BTreeMap::new(),
+        };
         let own: std::collections::HashSet<Vec<u8>> = [script.clone()].into_iter().collect();
         let items = history_items(c, &own, entries)?;
         Ok(AddressView {

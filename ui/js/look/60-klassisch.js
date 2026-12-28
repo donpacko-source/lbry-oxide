@@ -84,7 +84,7 @@ function stand(){const t=seite(),ber=bereich(),n=id('klbaum');if(!n||!t||!sek(t)
  const u=(UNTER[ber]?UNTER[ber]():[]);
  qa('button[data-k]',n).forEach(b=>{const on=b.dataset.k===ber;if(b.classList.contains('on')!==on)b.classList.toggle('on',on)});
  const k=ber+'|'+u.map(x=>x.t+':'+x.z+':'+(x.an?1:0)).join('|');
- if(n.klK!==k){n.klK=k;const a=q('.klu',n);if(a)a.remove();const o=q('button.on',n);if(o&&u.length>1){const d=mk('div','klu');u.forEach((x,i)=>{const b=mk('button',x.an?'an':'');b.append(x.t);if(x.z){const z=mk('small');z.textContent=x.z;b.append(z)}b.onclick=()=>{const y=(UNTER[bereich()]||(()=>[]))()[i];if(y)y.tun();zu();gleich()};d.append(b)});o.after(d)}}
+ if(n.klK!==k){n.klK=k;const a=q('.klu',n);if(a)a.remove();const o=q('button.on',n);if(o&&u.length>1){const d=mk('div','klu');u.forEach((x,i)=>{const b=mk('button',x.an?'an':'');b.append(x.t.charAt(0).toUpperCase()+x.t.slice(1));if(x.z){const z=mk('small');z.textContent=x.z;b.append(z)}b.onclick=()=>{const y=(UNTER[bereich()]||(()=>[]))()[i];if(y)y.tun();zu();gleich()};d.append(b)});o.after(d)}}
  kopfzeile(t,u);
  if(t==='feed'){const e=q('.klneu span'),v=(id('whoami').textContent.trim()[0]||'?').toUpperCase();if(e&&e.textContent!==v)e.textContent=v}
  DORT.forEach(s=>qa(s).forEach(l=>{const L=knoepfe(l);if(!L.length)return;const f=feld(l,L);f.classList.add('dort');if(f.nextElementSibling!==l)l.before(f);f.hidden=!sicht(l)||L.length<2}));
@@ -95,7 +95,7 @@ const kz=(e,v)=>{e=id(e);if(e&&e.textContent!==v)e.textContent=v};
 function zahlen(s){if(!s)return;const f=id('kls'),l=q('.klnd',f),on=window.NODEON!==false;l.className='klnd'+(on?s.dht_running&&s.dht_contacts?' ok':' wa':'');const nt=T(on?'Node läuft':'Node ist aus');if(q('b',l).textContent!==nt)q('b',l).textContent=nt;
  kz('kls_k',s.dht_contacts!=null?nf(s.dht_contacts)+' '+T('Kontakte'):'');{const a=gr(s.used_bytes||0),l=gr(s.limit_bytes||0);kz('kls_s',s.used_bytes==null?'':T('{x} belegt').replace('{x}',(s.limit_bytes?(a[1]===l[1]?a[0]:a.join(' '))+' '+T('von')+' '+l.join(' '):a.join(' '))))}
  const j=(s.jobs||[]).filter(x=>!x.done&&!x.error);kz('kls_l',j.length?j.length+' '+T(j.length===1?'Download':'Downloads'):'')}
-async function speicher(){if(D.hidden||!breit())return;try{const j=await (await fetch('/api/resources')).json();if(j.ok&&j.rss)kz('kls_m',fmt(j.rss).replace(/[.,]\d+(?= )/,'')+' '+T('Arbeitsspeicher'))}catch(e){}}
+async function speicher(){if(D.hidden||!breit())return;try{const j=await (await fetch('/api/resources')).json();if(j.ok&&j.rss)kz('kls_m',fmt(j.rss).replace(/[.,]\d+(?= )/,'')+' '+T('Arbeitsspeicher').replace('Memory','memory'))}catch(e){}}
 function zahl(k,v){const e=q('#klbaum [data-k="'+k+'"] small');if(e&&e.textContent!==String(v||''))e.textContent=v||''}
 function guthaben(v){const b=id('klw');if(b){b.hidden=!v;b.textContent=v||''}zahl('wallet',breit()?'':v||'')}
 /*vor dem ersten Bild*/

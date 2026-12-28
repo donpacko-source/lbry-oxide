@@ -11,7 +11,7 @@ import org.json.JSONObject
 /** Einstellungen dieses Geräts. Die Schlüssel heißen wie in der Webseite. */
 object Prefs {
     val KEYS = listOf(
-        "theme", "white", "lay_ac", "fsize", "ui:ff", "lay_mw", "lay_tw", "lay_tb", "anim", "lgs", "lgg", "lgst", "gfx", "gcolor", "ringview", "ringstyle", "ringcol",
+        "theme", "look", "white", "lay_ac", "fsize", "ui:ff", "lay_mw", "lay_tw", "lay_tb", "anim", "lgs", "lgg", "lgst", "gfx", "gcolor", "ringview", "ringstyle", "ringcol",
         "gskin", "ringreq", "tsmode", "askload", "askwatch", "askmax", "autoplay", "autonext", "autopip", "prefetch", "thumbs2", "hide", "subauto", "subann", "mp_size",
         "vib", "shpre", "pcweap", "tipdef", "energy", "roles", "rall", "rvisoff", "trmode", "srvmode", "blview",
     )

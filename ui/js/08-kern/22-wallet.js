@@ -1,4 +1,4 @@
-function lbcS(n){const v=n/1e8;return (v>=1000?Math.round(v).toLocaleString(LOC):v.toLocaleString('de-DE',{maximumFractionDigits:8}))+' LBC'}
+function lbcS(n){const v=n/1e8;return (v>=1000?Math.round(v).toLocaleString(LOC):v.toLocaleString(LOC,{maximumFractionDigits:8}))+' LBC'}
 function lbc(n){const s=n<0?'-':'';n=Math.abs(n);return s+Math.floor(n/1e8)+'.'+String(n%1e8).padStart(8,'0')+' LBC'}
 
 // ---- Explorer-Links und Adress-Ansicht

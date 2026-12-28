@@ -384,47 +384,41 @@ pub fn split_file(path: &str) -> Result<String, String> {
     Ok(sd_hash)
 }
 
-/// SD-Reihenfolge, length > 0, Hash prüfen.
-/// Ist `key` gesetzt: jedes Stück AES-256-CBC, PKCS7, eigenes `iv`. Sonst Klartext.
+/// Endung der Nebendatei, solange eine Datei noch zusammengesetzt wird
+pub const PART: &str = ".part";
+
+/// Setzt eine Datei aus ihren Blobs zusammen, jeden geprüft und entschlüsselt (`plain_blob`). Geschrieben wird Stück für Stück in eine
+/// Nebendatei, die erst zum Schluss ihren Namen bekommt: Im Speicher liegt nie mehr als ein Blob, und etwas Halbes sieht nie fertig aus.
 pub fn assemble_sd(sd_hash: &str, out_path: &str) -> Result<u64, String> {
+    static NR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let sd_hash = sd_hash.trim();
     let raw = crate::shelf::read(sd_hash).map_err(|e| e.to_string())?;
     let sd = decode_sd(&raw)?;
-    let key = decode_hex(&sd.key)?;
-    log::info!("sd key {} Byte, stücke {}", key.len(), sd.blobs.len());
-    if key.is_empty() {
-        log::info!("kein key, Klartext");
-    } else if key.len() != 16 && key.len() != 32 {
-        return Err(format!("key {} Byte, braucht 16 oder 32", key.len()));
-    }
-    let mut entries = sd.blobs.clone();
+    drop(raw);
+    let mut entries: Vec<&SdBlobEntry> = sd.blobs.iter().filter(|e| e.length > 0 && !e.blob_hash.trim().is_empty()).collect();
     entries.sort_by_key(|e| e.blob_num);
-    let mut out = Vec::new();
-    for e in entries {
-        if e.length == 0 || e.blob_hash.trim().is_empty() {
-            continue;
+    let out = std::path::Path::new(out_path);
+    let dir = out.parent().unwrap_or(std::path::Path::new(""));
+    let _ = std::fs::create_dir_all(dir);
+    // Eigener kurzer Name: Der Name der Datei selbst kann schon so lang sein, wie das Dateisystem es zulässt
+    let nr = NR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let part = dir.join(format!("{}-{}-{nr}{PART}", sd_hash.get(..8).unwrap_or(sd_hash), std::process::id()));
+    let write = || -> Result<u64, String> {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&part).map_err(|e| e.to_string())?;
+        let mut n = 0;
+        for e in entries {
+            let plain = plain_blob(&sd, e)?;
+            f.write_all(&plain).map_err(|e| e.to_string())?;
+            n += plain.len() as u64;
         }
-        let part = crate::shelf::read(&e.blob_hash).map_err(|e| e.to_string())?;
-        if part.len() as u64 != e.length {
-            return Err(format!("länge {} != {}", part.len(), e.length));
-        }
-        let got = crate::blob::hash_hex(&part);
-        if got != e.blob_hash.trim() {
-            return Err(format!("hash {got} != {}", e.blob_hash));
-        }
-        if key.is_empty() {
-            out.extend_from_slice(&part);
-        } else {
-            let iv = decode_hex(&e.iv)?;
-            let plain = decrypt_piece(&part, &key, &iv)?;
-            out.extend_from_slice(&plain);
-        }
+        Ok(n)
+    };
+    let r = write().and_then(|n| std::fs::rename(&part, out).map(|_| n).map_err(|e| e.to_string()));
+    if r.is_err() {
+        let _ = std::fs::remove_file(&part);
     }
-    if let Some(parent) = std::path::Path::new(out_path).parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    std::fs::write(out_path, &out).map_err(|e| e.to_string())?;
-    Ok(out.len() as u64)
+    r
 }
 
 /// Ein einzelner Blob eines Streams, geprüft (Länge, Hash) und entschlüsselt. Für das Abspielen während des Ladens.
@@ -587,5 +581,40 @@ mod tests {
         let raw = sd.to_json().expect("enc");
         let back = decode_sd(raw.as_bytes()).expect("dec");
         assert_eq!(back.blobs[0].length, 35895);
+    }
+
+    /// Zusammensetzen: ungleich große Stücke in falscher Reihenfolge, und ein kaputtes Stück lässt die alte Datei stehen
+    #[test]
+    fn zusammensetzen_stueck_fuer_stueck() {
+        let key = [7u8; 16];
+        let mut klar = Vec::new();
+        let mut blobs = Vec::new();
+        for (i, len) in [5000usize, 16, 70_001].into_iter().enumerate() {
+            let teil: Vec<u8> = (0..len).map(|n| (n * 31 + i * 7) as u8).collect();
+            let iv = [i as u8 + 1; 16];
+            let c = crate::mkstream::encrypt_blob(&key, &iv, &teil);
+            let h = crate::blob::hash_hex(&c);
+            crate::shelf::store(&h, &c, false).unwrap();
+            blobs.insert(0, SdBlobEntry { blob_hash: h, length: c.len() as u64, blob_num: i as u32, iv: hex::encode(iv) });
+            klar.extend(teil);
+        }
+        blobs.push(SdBlobEntry { blob_hash: String::new(), length: 0, blob_num: 3, iv: "00".repeat(16) });
+        let mut sd = SdBlob { stream_name: "a.bin".into(), stream_type: "lbryfile".into(), stream_hash: String::new(), key: hex::encode(key), suggested_file_name: String::new(), blobs };
+        let ablegen = |sd: &SdBlob| {
+            let j = sd.to_json().unwrap();
+            let h = crate::blob::hash_hex(j.as_bytes());
+            crate::shelf::store(&h, j.as_bytes(), false).unwrap();
+            h
+        };
+        let d = std::env::temp_dir().join(format!("zusammen_{}", std::process::id()));
+        let ziel = d.join("ä".repeat(120)); // 240 Byte Name, für einen Anhang ist da kaum noch Platz
+        let z = ziel.to_str().unwrap();
+        assert_eq!(assemble_sd(&ablegen(&sd), z), Ok(klar.len() as u64));
+        assert_eq!(std::fs::read(&ziel).unwrap(), klar);
+        sd.blobs[1].length += 16;
+        assert!(assemble_sd(&ablegen(&sd), z).is_err());
+        assert_eq!(std::fs::read(&ziel).unwrap(), klar);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "keine Nebendatei bleibt liegen");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
