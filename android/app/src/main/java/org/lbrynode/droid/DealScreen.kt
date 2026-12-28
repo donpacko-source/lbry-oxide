@@ -212,7 +212,7 @@ private fun SwapRow(x: JSONObject) {
 fun BoxScope.TradeSheet() {
     if (Wal.tab != "trade" || Kd.tab != "handeln" || !Kd.konto) return
     val h = LocalConfiguration.current.screenHeightDp
-    CompositionLocalProvider(LocalPal provides pal.copy(bg = Color(0xff0b0e11), fg = Color(0xffeaecef), mut = Color(0xff848e9c), card = Color(0xff151a21), soft = Color(0xff1e2329), bd = Color(0xff262e38), ac = UP, dark = true)) {
+    CompositionLocalProvider(LocalPal provides if (pal.kl) pal.copy(ac = UP) else pal.copy(bg = Color(0xff0b0e11), fg = Color(0xffeaecef), mut = Color(0xff848e9c), card = Color(0xff151a21), soft = Color(0xff1e2329), bd = Color(0xff262e38), ac = UP, dark = true)) {
         val p = pal
         if (!Kd.sheet) return@CompositionLocalProvider Column(Modifier.align(Alignment.BottomCenter).background(p.bg)) {
             Line()

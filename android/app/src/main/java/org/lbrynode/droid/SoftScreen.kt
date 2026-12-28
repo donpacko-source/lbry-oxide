@@ -217,6 +217,7 @@ fun PcHead(own: Int) {
     }
     if (Pc.mode != "disc") return
     T(tr(Pc.NOTE[Pc.kind].orEmpty()) + if (Pc.tags.isNotEmpty()) " " + tr("Suche:") + " ${Pc.tags}." else "", 13f, 400, p.mut, Modifier.padding(top = 9.dp), lh = 19f, raw = true)
+    if (p.kl) return KSoft()
     FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         (listOf("" to tr("Alle")) + Pc.filters().map { it.first to tr(it.second) }).forEach { (k, n) -> Under(n, Pc.tags.isEmpty() && k == Pc.flt, true) { Pc.filter(k) } }
     }
@@ -224,6 +225,23 @@ fun PcHead(own: Int) {
         listOf("new" to "Neu", "trend" to "Trends", "top" to "Beliebt").forEach { (k, n) -> Under(n, k == Pc.order) { Pc.sort(k) } }
         Select(listOf("" to "Größe: alle", "s" to "bis 100 MB", "m" to "100 MB bis 2 GB", "l" to "über 2 GB"), Pc.size, Modifier.weight(1f)) { Pc.big(it) }
     }
+    PcSeek()
+}
+
+@Composable
+private fun KSoft() {
+    Row(Modifier.padding(top = 10.dp, bottom = 9.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KChoice(listOf("" to tr("Alle")) + Pc.filters().map { it.first to tr(it.second) }, if (Pc.tags.isEmpty()) Pc.flt else "", Modifier.weight(1f), raw = true, wide = true) { Pc.filter(it) }
+        KChoice(listOf("new" to "Neu", "trend" to "Trends", "top" to "Beliebt"), Pc.order, Modifier.weight(.8f), wide = true) { Pc.sort(it) }
+        KChoice(listOf("" to "Größe: alle", "s" to "bis 100 MB", "m" to "100 MB bis 2 GB", "l" to "über 2 GB"), Pc.size, Modifier.weight(1f), wide = true) { Pc.big(it) }
+    }
+    PcSeek()
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PcSeek() {
+    val p = pal
     Seek("Tag suchen, z. B. linux oder obs", Pc.tags) { Pc.find(it) }
     if (!Store.ready) T("Der Node startet …", 13f, 400, p.mut, Modifier.padding(top = 14.dp)) else if (Pc.msg.isNotEmpty()) T(Pc.msg, 13f, 400, p.mut, Modifier.padding(top = 14.dp), lh = 19f)
     if (Pc.weap > 0) FlowRow(Modifier.padding(top = 8.dp)) {

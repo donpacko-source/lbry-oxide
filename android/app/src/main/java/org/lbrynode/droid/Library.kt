@@ -548,6 +548,7 @@ private fun Shelf(title: String, l: List<Lib.S>, more: String = "", resume: Bool
 @Composable
 fun Chips(l: List<Triple<String, String, Int>>, on: String, small: Boolean = true, raw: Boolean = false, pick: (String) -> Unit) {
     val p = pal
+    if (p.kl) return Row(Modifier.padding(top = 8.dp)) { KChoice(l.map { (k, n, c) -> k to (if (raw) n else tr(n)) + if (c >= 0) " ($c)" else "" }, on, raw = true, pick = pick) }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         l.forEach { (k, n, c) ->
             val sel = k == on
@@ -686,6 +687,13 @@ fun LibraryScreen() {
             }
         }
         item("tabs") {
+            if (p.kl) return@item Row(Modifier.padding(horizontal = Side).padding(top = 10.dp, bottom = 6.dp)) {
+                KChoice(
+                    listOf(Triple("ov", "Übersicht", 0), Triple("all", "Alles", all.size), Triple("ch", "Kanäle", chs.size), Triple("dl", "Lädt", all.count { !it.complete }), Triple("pn", "Gesichert", 0))
+                        .map { (k, n, c) -> k to tr(n) + if (c > 0) " ($c)" else "" },
+                    Lib.tab, raw = true,
+                ) { Lib.go(it) }
+            }
             Row(
                 Modifier.padding(horizontal = Side).padding(top = 10.dp, bottom = 4.dp).fillMaxWidth().drawBehind { drawRect(p.bd, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
                     .horizontalScroll(rememberScrollState()),

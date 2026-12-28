@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 PKG = "org.lbryoxide.app"
 PORT = "5780"
 # Der Prüflauf ist auf drei Rechner verteilt (siehe android.yml). NUR: von Hand gewählte Teile, dann nur auf einem
-TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("tempo", "bereiche", "studio", "kdf", "laden", "sichern"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
+TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("tempo", "bereiche", "studio", "kdf", "laden", "sichern", "klassisch"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
 NUR = os.environ.get("NUR", "").strip()
 MEINE = tuple(NUR.split()) if NUR else TEILE.get(os.environ.get("TEIL", ""), sum(TEILE.values(), ()))
 
@@ -1101,6 +1101,37 @@ def setze(**k):
     adb("shell", f"sed -i '/name=\"prefs\"/d; s#<map>#<map><string name=\"prefs\">{v}</string>#' {f}")
     adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
     time.sleep(12)
+
+
+def klassisch():
+    """Der zweite Look: jede Seite ansehen, Auswahlfeld, Menü und Suche bedienen, zum Schluss zurück zum Standard"""
+    setze(look="klassisch", theme="dark")
+    shot("kl_start")
+    press("Trends", 2)
+    shot("kl_auswahl")
+    press("New", 6)
+    print("  Auswahl gewechselt:", bool(find("^New$")), flush=True)
+    press("All sections", 2)
+    shot("kl_menue")
+    press("Trading", 7)
+    shot("kl_handel")
+    for k in ("videos", "medien", "feed", "wallet", "node", "netz", "upload"):
+        area(k, 5)
+        front("Klassisch " + k)
+        shot("kl_" + k)
+    area("shorts", 7)
+    shot("kl_shorts")
+    setze(look="klassisch", theme="light")
+    shot("kl_hell_start")
+    for k in ("node", "settings"):
+        area(k, 5)
+        shot("kl_hell_" + k)
+    press("Appearance", 3)
+    shot("kl_hell_aussehen")
+    press("Classic", 2)
+    press("Standard|Default", 4)
+    shot("kl_zurueck")
+    setze()
 
 
 def kopf(name):
@@ -2452,7 +2483,7 @@ try:
         bereiche()
     if "studio" in MEINE:
         studio()
-    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden", "sichern", "kanal"):
+    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden", "sichern", "kanal", "klassisch"):
         if k in MEINE:
             globals()[k]()
     adb("shell", "input", "keyevent", "4")

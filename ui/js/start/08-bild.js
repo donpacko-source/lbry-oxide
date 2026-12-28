@@ -17,4 +17,5 @@ var STAB='abos';(function(){const r=document.documentElement,g=k=>{try{return lo
   else if(grid&&m!=='resume')$(grid).innerHTML='<div class="vc skel"><div class="th"></div><div class="l"></div><div class="l s"></div></div>'.repeat(3);
   if(window.i18nNode)['.top','#tabs','#side','section[data-tab="'+STAB+'"]'].forEach(q=>i18nNode(document.querySelector(q)))
  }catch(e){}
+ if(window.klBau)try{klBau()}catch(e){}
  r.classList.remove('boot')})()

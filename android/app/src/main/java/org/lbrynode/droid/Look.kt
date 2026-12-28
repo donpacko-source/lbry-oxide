@@ -59,6 +59,9 @@ data class Pal(
 
     /** Verlauf für die runden Senden-Knöpfe */
     val g1: Color = Color(0xff14b8a6), val g2: Color = Color(0xff2f7df6),
+
+    /** Look „Klassisch“ (Classic.kt) */
+    val kl: Boolean = false,
 )
 
 private val DARK = Pal(
@@ -82,6 +85,7 @@ private fun palette(): Pal {
         "light" -> false
         else -> isSystemInDarkTheme()
     }
+    if (klassisch) return if (dark) KL_DARK else KL_LIGHT
     var p = if (dark) DARK else LIGHT
     val white = Prefs.get("white", "100").toIntOrNull()?.coerceIn(0, 100) ?: 100
     if (!dark && white < 100) {
@@ -114,7 +118,7 @@ private val face: FontFamily
         "oxanium" -> Oxanium
         "serif" -> FontFamily.Serif
         "mono" -> FontFamily.Monospace
-        else -> Jakarta
+        else -> if (klassisch) KlarFont else Jakarta
     }
 
 private val Jakarta = FontFamily(
@@ -124,12 +128,16 @@ private val Jakarta = FontFamily(
     Font(R.font.jakarta_700, FontWeight.W700),
 )
 
+/** Kleine Überschriften in Großbuchstaben gibt es nur im Standard-Look */
+fun String.caps(): String = if (klassisch) this else uppercase()
+
 fun look(size: Float, w: Int, c: Color, ls: Float = -.003f, lh: Float = 0f, align: TextAlign = TextAlign.Unspecified) = TextStyle(
     color = c,
-    fontSize = size.sp,
+    // Die Schrift des klassischen Looks läuft schmaler und fällt kleiner aus
+    fontSize = (if (klassisch && Prefs.get("ui:ff").isEmpty()) size * 1.08f else size).sp,
     fontWeight = FontWeight(w),
     fontFamily = face,
-    letterSpacing = ls.em,
+    letterSpacing = (if (klassisch) ls.coerceIn(-.015f, .01f) else ls).em,
     lineHeight = if (lh > 0) lh.sp else TextUnit.Unspecified,
     textAlign = align,
     platformStyle = PlatformTextStyle(includeFontPadding = false),

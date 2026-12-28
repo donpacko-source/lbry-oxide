@@ -225,20 +225,25 @@ fun MediaScreen() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Side, 0.dp, Side, 24.dp)) {
         item("head") {
             Column {
-                T(tr("Medien").uppercase(), 12f, 500, p.mut, Modifier.padding(top = 8.dp), ls = .14f, raw = true)
+                T(tr("Medien").caps(), 12f, 500, p.mut, Modifier.padding(top = 8.dp), ls = .14f, raw = true)
                 T("Artikel, Bücher, Fotos, Musik, Comics, Software, KI-Modelle und andere Dateien aus dem Netz.", 13f, 400, p.mut, Modifier.padding(top = 5.dp, bottom = 10.dp), lh = 19f)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (p.kl) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KChoice(Media.KINDS.map { (k, n) -> k to n }, Media.kind, Modifier.weight(1.1f), wide = true) { Media.pick(it) }
+                    if (!pc) KChoice(listOf("0" to "Entdecken", "1" to "Meine Medien"), if (Media.mine) "1" else "0", Modifier.weight(1.1f), wide = true) { Media.mine = it == "1" }
+                    if (!pc && !Media.mine) KChoice(listOf("new" to "Neu", "trend" to "Trends", "top" to "Beliebt"), Media.order, Modifier.weight(.9f), wide = true) { Media.sort(it) }
+                }
+                else FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Media.KINDS.forEach { (k, n) -> Under(n, k == Media.kind) { Media.pick(k) } }
                 }
                 if (pc) PcHead(own.size)
-                else Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                else if (!p.kl) Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Under(tr("Entdecken"), !Media.mine, true) { Media.mine = false }
                     Under(tr("Meine Medien") + if (own.isNotEmpty()) " · ${own.size}" else "", Media.mine, true) { Media.mine = true }
                 }
                 if (if (pc) Pc.mode != "lib" else !Media.mine) {
                     if (pc) return@Column
                     T(tr(Media.NOTE[Media.kind].orEmpty()) + if (Media.tags.isNotEmpty()) " " + tr("Suche:") + " ${Media.tags}." else "", 13f, 400, p.mut, Modifier.padding(top = 9.dp), lh = 19f, raw = true)
-                    Row(Modifier.padding(top = 14.dp, bottom = 9.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    if (p.kl) Gap(10.dp) else Row(Modifier.padding(top = 14.dp, bottom = 9.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         listOf("new" to "Neu", "trend" to "Trends", "top" to "Beliebt").forEach { (k, n) -> Under(n, k == Media.order) { Media.sort(k) } }
                     }
                     Seek("Tag suchen, z. B. natur oder krimi") { Media.find(it) }

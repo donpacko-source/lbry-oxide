@@ -95,7 +95,8 @@ fun NodeScreen() {
         val head = headline(s, r)
         Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 14.dp)) {
-                T(head.title, 25f, 600, if (head.bad == 2) BAD else if (head.bad == 1) WARN else p.fg, ls = -.02f, lh = 30f)
+                if (p.kl) KTitle(head.title, 32f, c = if (head.bad == 2) BAD else if (head.bad == 1) WARN else p.fg)
+                else T(head.title, 25f, 600, if (head.bad == 2) BAD else if (head.bad == 1) WARN else p.fg, ls = -.02f, lh = 30f)
                 if (head.text.isNotEmpty()) T(head.text, 13.5f, 400, p.mut, Modifier.padding(top = 6.dp), lh = 18.5f, raw = true)
             }
             Toggle(Nd.on, "Node an oder aus") { on -> work { Cfg.set("node_on" to if (on) "1" else "0")?.let { Store.say(it) } } }

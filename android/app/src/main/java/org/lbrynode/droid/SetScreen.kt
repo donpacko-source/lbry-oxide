@@ -60,7 +60,7 @@ object Sets {
             of(LEVELS.map { it.key to it.name }, Prefs.energy) + " · " + tr(if (Droid.battery) "läuft im Hintergrund weiter" else "Android darf die App beenden")
         },
         Cat("look", "Aussehen", listOf("M12 3a9 9 0 1 0 0 18c1.300 0 2-.9 2-1.900 0-1.500-1.200-1.700-1.200-2.900 0-1 .8-1.700 1.900-1.700H17a4 4 0 0 0 4-4C21 6.200 17 3 12 3z", "M7.500 11h.01M10 7.500h.01M14.500 7.500h.01")) {
-            of(THEMES, Prefs.get("theme", "auto")) + " · " + tr(Prefs.hue.name) + " · " + tr("Schrift") + " " + of(SIZES, Prefs.get("fsize", "100")).lowercase()
+            (if (klassisch) tr("Klassisch") + " · " else "") + of(THEMES, Prefs.get("theme", "auto")) + " · " + (if (klassisch) "" else tr(Prefs.hue.name) + " · ") + tr("Schrift") + " " + of(SIZES, Prefs.get("fsize", "100")).lowercase()
         },
         Cat("anim", "Animationen", listOf("M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800z", "M19 16v4M17 18h4")) { of(ANIMS, Prefs.anim) + " · " + of(Sky.VIEWS, Sky.want) },
         Cat("play", "Wiedergabe", listOf("M8 5.500v13l10.500-6.500z")) {
@@ -197,7 +197,7 @@ private fun Found(q: String) {
         if (l.isEmpty() && !self) return@forEach
         n++
         if (self) CatRow(c) else {
-            T(tr(c.name).uppercase(), 12f, 500, p.mut, Modifier.tap { Sets.page = c.key }.padding(top = 18.dp, bottom = 4.dp), ls = .12f, raw = true)
+            T(tr(c.name).caps(), 12f, 500, p.mut, Modifier.tap { Sets.page = c.key }.padding(top = 18.dp, bottom = 4.dp), ls = .12f, raw = true)
             l.forEach { OptRow(it) }
         }
     }
@@ -260,11 +260,12 @@ private fun Line1(v: String, hint: String, w: Int, number: Boolean = false, set:
 private fun looks(): List<Sets.Opt> {
     val p = pal
     return listOf(
+        sel("Look", "look", "", listOf("" to "Standard", "klassisch" to "Klassisch"), "Klassisch ist grün und lehnt sich an die alte LBRY-App an: Auswahlfelder statt Reiter, Häkchen statt Schieber. Er richtet sich nach Hell oder Dunkel."),
         sel("Design", "theme", "auto", THEMES),
-        Sets.Opt("Weißton", "Ganz rechts: reines Weiß. Weiter links wird der Hintergrund ein weiches Grau, das bei hellem Raum weniger blendet.", show = { !p.dark }) {
+        Sets.Opt("Weißton", "Ganz rechts: reines Weiß. Weiter links wird der Hintergrund ein weiches Grau, das bei hellem Raum weniger blendet.", show = { !p.dark && !p.kl }) {
             Slide(Prefs.get("white", "100").toIntOrNull() ?: 100, 100, 1) { Prefs.set("white", "$it") }
         },
-        Sets.Opt("Akzentfarbe") {
+        Sets.Opt("Akzentfarbe", show = { !p.kl }) {
             Row {
                 Prefs.HUES.forEach { h ->
                     val on = h.key == Prefs.hue.key
@@ -278,7 +279,7 @@ private fun looks(): List<Sets.Opt> {
         },
         sel("Schriftgröße", "fsize", "100", SIZES),
         sel(
-            "Schriftart", "ui:ff", "", listOf("" to "Standard (Jakarta)", "inter" to "Inter", "system" to "Gerätestandard", "oxanium" to "Oxanium (technisch)", "serif" to "Serifen", "mono" to "Monospace"),
+            "Schriftart", "ui:ff", "", listOf("" to if (p.kl) "Standard" else "Standard (Jakarta)", "inter" to "Inter", "system" to "Gerätestandard", "oxanium" to "Oxanium (technisch)", "serif" to "Serifen", "mono" to "Monospace"),
             "Gilt nur auf diesem Gerät und für die ganze Oberfläche.",
         ),
         Sets.Opt("Sprache / Language") { Choice(listOf("de" to "Deutsch", "en" to "English"), Lang.code, raw = true) { Lang.pick(it) } },

@@ -173,7 +173,7 @@ fun AccMenu(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Hd(s: String) = T(tr(s).uppercase(), 10f, 700, pal.mut, Modifier.padding(10.dp, 6.dp, 10.dp, 4.dp), ls = .14f)
+private fun Hd(s: String) = T(tr(s).caps(), 10f, 700, pal.mut, Modifier.padding(10.dp, 6.dp, 10.dp, 4.dp), ls = .14f)
 
 @Composable
 private fun It(s: String, on: () -> Unit) = T(
@@ -231,13 +231,13 @@ fun LoginDialog() {
         ) {
             val wide = Modifier.fillMaxWidth()
             if (Acc.exists != true) {
-                T(tr("Noch kein Konto").uppercase(), 12f, 500, p.mut, ls = .12f)
+                T(tr("Noch kein Konto").caps(), 12f, 500, p.mut, ls = .12f)
                 T("Zum Ansehen brauchst du kein Konto. Für Veröffentlichen, Trinkgeld und Kanäle erstellst du eines oder holst dein altes zurück.", 14f, 400, p.mut, Modifier.padding(top = 12.dp), lh = 20f)
                 T("Neues Konto erstellen", 14f, 500, modifier = wide.padding(top = 10.dp).tap(wallet).padding(10.dp), align = TextAlign.Center)
                 T("Ich habe schon ein Wallet (12 Wörter)", 14f, 500, modifier = wide.padding(top = 6.dp).tap(wallet).padding(10.dp), align = TextAlign.Center)
                 T("Abbrechen", 14f, 400, p.mut, wide.padding(top = 6.dp).tap { Acc.login = false }.padding(10.dp), align = TextAlign.Center)
             } else if (reset) Reset() else {
-                T(tr("Anmelden").uppercase(), 12f, 500, p.mut, ls = .12f)
+                T(tr("Anmelden").caps(), 12f, 500, p.mut, ls = .12f)
                 T("Gib das Passwort deines Wallets ein.", 14f, 400, p.mut, Modifier.padding(top = 12.dp, bottom = 10.dp), lh = 20f)
                 PwField(pw, { pw = it }, "Wallet-Passwort", wide, go)
                 T(msg, 14f, 400, p.mut, Modifier.padding(top = 8.dp))
@@ -285,7 +285,7 @@ private fun Reset() {
         }
     }
     val w = Modifier.padding(top = 8.dp).fillMaxWidth()
-    T(tr("Neues Passwort setzen").uppercase(), 12f, 500, p.mut, ls = .12f)
+    T(tr("Neues Passwort setzen").caps(), 12f, 500, p.mut, ls = .12f)
     T("Gib deine 12 Wörter ein und wähle ein neues Passwort. Gehören die Wörter nicht zu diesem Wallet, ändert sich nichts.", 14f, 400, p.mut, Modifier.padding(top = 12.dp), lh = 20f)
     PlainField(words, "12 Wörter, durch Leerzeichen getrennt", Modifier.padding(top = 10.dp), 3) { words = it }
     PwField(a, { a = it }, "Neues Passwort (mindestens 12 Zeichen)", w) { }

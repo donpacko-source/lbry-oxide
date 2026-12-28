@@ -68,6 +68,7 @@ val appName: String get() = Cfg["app_name"].ifEmpty { "LBRY Oxide" }
 @Composable
 fun Head() {
     val p = pal
+    if (p.kl) return KHead()
     var hello by remember { mutableStateOf(Fmt.greet()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -105,6 +106,7 @@ fun Head() {
 @Composable
 fun Tabs(names: List<Pair<String, String>>, on: String, modifier: Modifier = Modifier, pick: (String) -> Unit) {
     val p = pal
+    if (p.kl) return Row(modifier) { KChoice(names, on, pick = pick) }
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         names.forEach { (k, n) ->
             val sel = k == on
@@ -201,6 +203,7 @@ fun StartScreen(grid: LazyGridState) {
             Column {
                 ShareAsk(Modifier.padding(top = 14.dp))
                 First()
+                if (p.kl) KStart() else {
                 Tabs(listOf("abos" to "Meine Abos", "disc" to "Entdecken", "resume" to "Weiterschauen"), Feed.mode, Modifier.padding(top = 10.dp)) { Feed.setMode2(it) }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (Feed.mode == "disc" && Feed.query.isEmpty()) {
@@ -212,6 +215,7 @@ fun StartScreen(grid: LazyGridState) {
                 }
                 SearchBar()
                 if (Feed.mode == "disc") Topics()
+                }
                 if (!Store.ready && (Feed.items.isEmpty() || Store.waited > 40)) {
                     T(
                         if (Store.waited > 360) "Der Node antwortet nicht. Bitte die App beenden und neu öffnen." else "Der Node startet …",
@@ -336,6 +340,7 @@ fun Thumb(x: Item, modifier: Modifier, radius: Dp, small: Boolean, mark: Boolean
 @Composable
 private fun Chip(x: Item, small: Boolean) {
     val p = pal
+    if (p.kl) return T(x.channel, if (small) 12.5f else 14f, 400, p.ac, Modifier.tap { Store.channel(x.channelId, x.channel) }.padding(top = 3.dp), max = 1, raw = true)
     Row(
         Modifier.padding(top = 4.dp).clip(CircleShape).border(1.dp, p.bd, CircleShape).tap { Store.channel(x.channelId, x.channel) }
             .padding(if (small) 9.dp else 11.dp, 4.dp),
@@ -348,7 +353,9 @@ private fun Chip(x: Item, small: Boolean) {
 
 @Composable
 private fun Act(s: String, icon: List<String>?, c: Color, small: Boolean, on: () -> Unit) {
-    Row(Modifier.clip(RoundedCornerShape(8.dp)).tap(on).padding(if (small) 9.dp else 11.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    val p = pal
+    val r = RoundedCornerShape(8.dp)
+    Row(Modifier.padding(top = if (p.kl) 4.dp else 0.dp).clip(r).let { if (p.kl) it.border(1.dp, p.rim, r) else it }.tap(on).padding(if (small) 9.dp else 11.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Ic(icon, 14.dp, c, Modifier.padding(end = 1.dp), stroke = 2f)
         T(s, if (small) 12f else 12.5f, 400, c, Modifier.padding(start = if (icon != null) 5.dp else 0.dp))
     }
@@ -386,9 +393,10 @@ private fun sub(x: Item) = listOf(Fmt.ago(x.release), Fmt.size(x.size)).filter {
 @Composable
 fun VideoCard(x: Item, small: Boolean) {
     val p = pal
-    Column {
-        Thumb(x, Modifier.fillMaxWidth(), 14.dp, small, mark = small)
-        Row(Modifier.padding(top = 9.dp)) {
+    val r = RoundedCornerShape(12.dp)
+    Column(if (p.kl) Modifier.clip(r).background(p.card).border(1.dp, p.bd, r) else Modifier) {
+        Thumb(x, Modifier.fillMaxWidth(), if (p.kl) 0.dp else 14.dp, small, mark = small)
+        Row(if (p.kl) Modifier.padding(12.dp, 11.dp, if (small) 12.dp else 4.dp, 12.dp) else Modifier.padding(top = 9.dp)) {
             if (!small) {
                 LaunchedEffect(x.channelId) { Chans.want(x.channelId, x.channel) }
                 Avatar(x.channel, 36.dp, Chans.img[x.channelId], Modifier.padding(end = 10.dp).tap { Store.channel(x.channelId, x.channel) })
@@ -435,6 +443,7 @@ private fun ChannelRow(x: Item) {
 @Composable
 fun BottomBar(modifier: Modifier = Modifier) {
     val p = pal
+    if (p.kl) return KFoot()
     val mode = Prefs.get("lay_tb", "on")
     if (mode == "off") return
     val text = mode != "nolbl"

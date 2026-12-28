@@ -168,3 +168,6 @@ lazy js/08-kern/13b-release-ansicht.js leser
 lazy js/08-kern/13c-projektseite.js leser
 lazy js/08-kern/13d-code.js leser
 lazy js/08-kern/13e-diskussion.js leser
+# Zweiter Look (Einstellungen → Aussehen): kommt nur, wenn er gewählt ist, und dann vor der Seite (start/06-s1.js)
+lazycss css/60-klassisch.css klassisch
+lazy js/look/60-klassisch.js klassisch

@@ -1,0 +1,205 @@
+/* ===== Look „Klassisch“ (ui/js/look/60-klassisch.js). „§“ steht für html.kl.kl.kl, siehe bauen.py ===== */
+@font-face{font-family:KlSans;font-weight:300 500;font-display:block;src:url(/f/source-sans-400.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:KlSans;font-weight:600 900;font-display:block;src:url(/f/source-sans-600.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:KlSans;font-weight:300 500;font-display:swap;src:url(/f/source-sans-ext-400.woff2) format('woff2');unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113}
+@font-face{font-family:KlSans;font-weight:600 900;font-display:swap;src:url(/f/source-sans-ext-600.woff2) format('woff2');unicode-range:U+0100-0130,U+0132-0151,U+0154-02BA,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C0,U+2113}
+/*Vollkorn: Ziffern in Großbuchstabenhöhe, sonst liest sich die 0 als o*/
+@font-face{font-family:KlSerif;font-weight:300 500;font-display:block;font-feature-settings:'lnum' 1;src:url(/f/vollkorn-400.woff2) format('woff2')}
+@font-face{font-family:KlSerif;font-weight:600 900;font-display:block;font-feature-settings:'lnum' 1;src:url(/f/vollkorn-600.woff2) format('woff2')}
+/*Farben: dunkel*/
+§{--bg:#0C332A!important;--card:#14463A!important;--soft:#1B5747!important;--bd:#235C4D!important;--fg:#EEF3EA!important;--mut:#A9C6B7!important;--ac:#8DE8C4!important;--ac2:#8DE8C4!important;--glow:rgba(141,232,196,.13)!important;--grad:#8DE8C4!important;--bad:#FF9C8F!important;--warn:#F2C572!important;--ok:#8DE8C4;
+ --kn:#8DE8C4;--knt:#0C332A;--rand:#2F6A59;--unten:#092820;--wahl:rgba(141,232,196,.12);--rc:10px;--rt:0px;--r:8px;--klk:64px;--klb:236px;--klu:30px;--ff:KlSans,"Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+/*hell*/
+§[data-theme=light]{--bg:#F3F6F4!important;--card:#FFFFFF!important;--soft:#EAF1ED!important;--bd:#E1E9E5!important;--fg:#16211C!important;--mut:#55645D!important;--ac:#155B4A!important;--ac2:#155B4A!important;--glow:#E3F2EB!important;--grad:#155B4A!important;--bad:#9C2F2A!important;--warn:#7A5A12!important;--ok:#155B4A;
+ --kn:#155B4A;--knt:#FFFFFF;--rand:#CBD7D1;--unten:#FFFFFF;--wahl:#E3F2EB}
+§ body{background:var(--bg)!important;letter-spacing:0;font-size:16.5px;padding-top:var(--klk)}
+§ .top,§ #sedge,§ #sideov{display:none!important}
+§ .klweg{display:none!important}
+§ .kli{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+/*---- Kopfleiste ----*/
+§ #klb{position:fixed;left:0;right:0;top:0;z-index:40;height:var(--klk);box-sizing:border-box;padding:0 12px 0 20px;display:flex;align-items:center;gap:4px;background:#155B4A;color:#fff}
+§ #klb button{box-shadow:none;margin:0;font-family:inherit}
+§ .klm0{width:212px;flex:none;display:flex;align-items:center;gap:11px;min-width:0}
+§ .kllg{width:36px;height:36px;flex:none;padding:1px;border:0;border-radius:8px;background:none;cursor:pointer}§ .kllg img{display:block;width:34px;height:34px}
+§ #klb #who{display:flex;align-items:center;gap:5px;min-width:0;color:#fff;font-size:19px;font-weight:600}
+§ #klb #whoami{font-size:19px;font-weight:600;color:#fff;background:none;-webkit-text-fill-color:currentColor;text-shadow:none;animation:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0}
+§ #klb #swc{font-size:0}§ #klb #swc:not([hidden])::after{content:"";display:block;width:6px;height:6px;margin:-4px 0 0 3px;border:solid #CFE4DB;border-width:0 2px 2px 0;transform:rotate(45deg)}
+§ .klt,§ #klb .tbell{width:40px;height:40px;flex:none;padding:0;border:0;border-radius:8px;background:none;color:#E3F1EB;display:flex;align-items:center;justify-content:center;cursor:pointer}
+§ .klt:hover,§ #klb .tbell:hover,§ #klw:hover{background:rgba(255,255,255,.1);filter:none}
+§ #klb .tbell svg{width:21px;height:21px;stroke:currentColor}§ .klx{display:flex;align-items:center}
+§ #klb .tlg{height:36px;padding:0 12px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:none;color:#fff;font-size:15px}§ #klb .tlg[hidden]{display:none}
+§ #klf{flex:1 1 auto;min-width:0;height:40px;margin:0 16px 0 8px;display:flex;align-items:center;gap:10px;padding:0 13px;box-sizing:border-box;background:#2B6B5B;border-radius:8px;color:#D9ECE4}
+§ #klf:focus-within{background:#34776a;outline:2px solid #8DE8C4;outline-offset:0}
+§ #klq{flex:1 1 auto;min-width:0;width:100%;height:38px;margin:0;padding:0;border:0;outline:0;border-radius:0;background:none;color:#fff;font:400 16.5px/1.2 var(--ff);box-shadow:none}§ #klq::placeholder{color:#D9ECE4;opacity:1}
+§ #klw{height:40px;padding:0 10px;margin-right:6px!important;border:0;border-radius:8px;background:none;color:#fff;font-size:17px;font-weight:600;white-space:nowrap}§ #klw[hidden]{display:none}
+§ #klp{height:40px;flex:none;padding:0 16px;margin-right:6px!important;border:0;border-radius:8px;background:#8DE8C4;color:#0C332A;font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px}§ #klp:hover{filter:brightness(1.06)}
+§.docked .klm{display:none}
+/*---- Baum ----*/
+§ #side{top:var(--klk);bottom:var(--klu);left:0;width:var(--klb);box-sizing:border-box;padding:10px;border:0;border-right:1px solid var(--bd);border-radius:0;background:var(--card)!important;box-shadow:none;transition:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+§[data-theme=dark] #side,§:not([data-theme=light]) #side{background:var(--unten)!important}
+§ #side::before{display:none}§ #side .sh,§ #side .sl{display:none}
+§ #klbaum{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;scrollbar-width:thin}
+§ #klbaum h1{display:none}
+§ #klbaum hr{width:auto;height:1px;flex:none;margin:5px 10px;border:0;background:var(--bd)}
+§ #klbaum button{width:100%;flex:none;min-height:33px;box-sizing:border-box;margin:0;padding:3px 10px;border:0;border-radius:8px;background:none;box-shadow:none;color:var(--fg);display:flex;align-items:center;gap:11px;font:400 16px/1.25 var(--ff);text-align:left;cursor:pointer}
+§ #klbaum button:hover{background:var(--soft);filter:none}
+§ #klbaum button .kli{color:var(--mut)}§ #klbaum button.on{font-weight:600}§ #klbaum button.on .kli{color:var(--ac)}
+§ #klbaum button span{flex:1 1 auto}§ #klbaum small{font-size:14px;font-weight:400;color:var(--mut);margin-left:auto}
+§ .klu{display:flex;flex-direction:column;padding-bottom:3px}
+§ #klbaum .klu button{min-height:27px;padding:2px 10px 2px 41px;font-size:15.5px;border-radius:7px}
+§ #klbaum .klu button.an{background:#155B4A;color:#fff;font-weight:600}§ #klbaum .klu button.an small{color:#fff}
+§ #side .sf{flex:none;padding:8px 4px 0;border-top:1px solid var(--bd);display:flex;align-items:center;gap:8px;font-size:14px}
+§ #side .sf .tsw{margin:0;width:36px;height:30px;border-radius:8px;border:1px solid var(--rand);background:none;color:var(--ac)}
+§ #side .sf #sdot,§ #side .sf #stxt{display:none}
+§ #thtog{margin-left:auto!important;height:30px;border:1px solid var(--rand)!important;border-radius:8px!important;background:none!important;color:var(--fg)!important;font-size:14px!important}
+/*---- Statuszeile ----*/
+§ #kls{display:none}
+§.docked #kls{position:fixed;left:0;right:0;bottom:0;z-index:39;height:var(--klu);box-sizing:border-box;display:flex;align-items:center;background:var(--card);border-top:1px solid var(--bd);font-size:14px;color:var(--mut)}
+§[data-theme=dark].docked #kls{background:var(--unten)}
+§ #kls span{height:14px;display:flex;align-items:center;gap:8px;padding:0 16px;white-space:nowrap}§ #kls span:empty{display:none}§ #kls span+span{border-left:1px solid var(--rand)}§ #kls b{font-weight:400}
+§ #kls #kls_l{margin-left:auto;border:0}§ .klnd i{width:8px;height:8px;border-radius:50%;background:var(--mut)}§ .klnd.ok i{background:#2FA77F}§ .klnd.wa i{background:#D9A441}
+/*---- Fläche ----*/
+§.docked body{padding-left:var(--klb);padding-bottom:var(--klu)}
+§ main{padding:20px 26px 90px}§.docked main{padding-bottom:28px}
+§.docked .tabs{display:none!important}
+/*---- Überschrift mit Auswahlfeldern ----*/
+§ .klz{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;min-height:40px;margin:0 0 16px}
+§ .klz h1,§ #n_state,§ #n_sub,§ #klbaum h1{font-variant-numeric:lining-nums!important}
+§ .klz h1{margin:0;font:600 30px/40px KlSerif,Georgia,serif;letter-spacing:-.01em;color:var(--fg)}§ .klz h1[hidden]{display:none}
+§ .kld{margin-top:6px;color:var(--mut);font-size:16px}§ .kld:empty{display:none}
+§ .klr{margin-left:auto;display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 10px}
+§.docked .klsel.haupt,§.docked .klz.leer{display:none}
+§ .klsel{position:relative;display:inline-flex;flex:none;margin:0}§ .klsel[hidden]{display:none}§ .klsel.dort{margin:10px 0}
+§ .klsel::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;margin-top:-6px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+§ select{appearance:none;-webkit-appearance:none;height:38px;max-width:100%;padding:0 34px 0 13px!important;border:1px solid var(--rand)!important;border-radius:8px!important;background-color:var(--card)!important;color:var(--fg)!important;font:400 16px/1.2 var(--ff)!important;box-shadow:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237b8f86' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 9.500L12 15l5.500-5.500'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 9px center!important;background-size:18px!important}
+§ .klsel select{background-image:none!important;max-width:260px;text-overflow:ellipsis}
+§ .klfi{height:38px;padding:0 13px;border:1px solid var(--rand);border-radius:8px;background:var(--card);color:var(--fg);box-shadow:none;font-size:16px;font-weight:400;display:inline-flex;align-items:center;gap:8px}
+/*---- Knöpfe, Felder, Häkchen ----*/
+§ main button:not(.alt):not(.ghost):not(.ib):not(.fc),§ .fdlg button:not(.alt):not(.ghost):not(.ib):not(.fc){border-radius:8px}
+§ button{font-family:var(--ff)}
+§ :is(main,.fdlg,.box,.fbox) button.alt{border-radius:8px;border:1px solid var(--rand);background:var(--card);color:var(--fg)}§ :is(main,.fdlg,.box,.fbox) button.alt:hover{filter:none;background:var(--soft)}
+§ main button.ghost{border:1px solid var(--rand)!important;border-radius:8px!important;background:var(--card)!important;color:var(--fg)!important;padding:0 14px!important;min-height:38px}
+§ input[type=text],§ input[type=search],§ input[type=password],§ input[type=number],§ input[type=url],§ input:not([type]),§ textarea{border-radius:8px!important;border-color:var(--rand)!important;font-family:var(--ff)}
+§ #klq{border-radius:0!important}
+§ input.sw{width:22px;height:22px;border-radius:6px;border:2px solid var(--mut);background:var(--card);transition:none}
+§ input.sw::after{left:50%;top:44%;width:5px;height:10px;margin:0;border:solid transparent;border-width:0 2.6px 2.6px 0;border-radius:0;background:none!important;box-shadow:none;transform:translate(-50%,-50%) rotate(45deg)!important;transition:none}
+§ input.sw:checked{background:var(--kn);border-color:var(--kn)}§ input.sw:checked::after{border-color:var(--knt)}
+§ input[type=checkbox]:not(.sw),§ input[type=radio]{accent-color:var(--kn)}
+§ .seg.vsw{border:1px solid var(--rand);border-radius:8px;background:var(--card);padding:2px;gap:1px}§ .seg.vsw button{border-radius:6px;width:34px;height:32px;padding:0;background:none;color:var(--mut)}§ .seg.vsw button.on{background:var(--wahl);color:var(--ac)}
+/*übrige kleine Auswahlknöpfe (Dialoge, Filter)*/
+§ .fc{border:1px solid var(--rand)!important;border-radius:8px!important;padding:6px 12px!important;background:var(--card)!important;color:var(--fg)!important;font-size:15px!important;font-weight:400!important}
+§ .fc.on{background:var(--wahl)!important;border-color:var(--ac)!important;color:var(--ac)!important;font-weight:600!important}
+§ .fchips,§ .fwrap{gap:8px!important}
+/*---- Karten und Überschriften ----*/
+§ section[data-tab] .card,§ .player.card{background:var(--card);border:1px solid var(--bd)!important;border-radius:10px;padding:16px 18px;box-shadow:none!important}
+§ section[data-tab]>h2,§ section[data-tab] .card>h2{font:600 18px/1.3 var(--ff);letter-spacing:0;text-transform:none;color:var(--fg)}
+§ section[data-tab]>h2:first-child,§ section[data-tab]>.klz+h2{font:600 30px/40px KlSerif,Georgia,serif}
+§ .vc:not(.chan){background:var(--card);border:1px solid var(--bd);border-radius:10px;overflow:hidden;padding:0}
+§ .vc:not(.chan) .th{border:0!important;border-radius:0!important}
+§ .vc:not(.chan) .meta{padding:11px 12px 12px;margin:0}
+§ .vc .tt{font-weight:600;line-height:1.24;letter-spacing:0}
+§ .vc .chip{border:0!important;background:none!important;padding:0!important;color:var(--ac)!important;font-weight:400!important;font-size:15px!important}§ .vc .chip .chv{display:none}
+§ .vc .sub{font-size:14px;color:var(--mut)}
+§ .vc .dur,§ .lth .dur{background:#10201A!important;color:#fff!important;border-radius:4px;font-weight:600}
+§ .vc .acts button{border-radius:8px;border:1px solid var(--rand)}
+§ #chips{margin-bottom:6px}
+/*---- Startseite ----*/
+§ section[data-tab=abos] .sw:has(#sbar){display:none}§ section[data-tab=abos] #trk{display:none}
+§ #feedabos>.inl>h2{display:none}
+/*---- Suche ----*/
+§ section[data-tab=suchen]>.card{padding:0!important;border:0!important;background:none}§ section[data-tab=suchen] .card>.sw,§ section[data-tab=suchen] #chtop{display:none!important}
+/*---- Bibliothek ----*/
+§ section[data-tab=videos] .libhd{display:none}
+§ .lc{background:var(--card);border:1px solid var(--bd);border-radius:10px;overflow:hidden;padding:0 0 10px}§ .lc .lth{border-radius:0!important;border:0!important}§ .lc .ltt,§ .lc .lss{padding:0 12px}§ .lc .ltt{font-weight:600}
+§ .lsec b{font:600 19px/1.3 var(--ff)}
+/*---- Medien ----*/
+§ section[data-tab=medien]>h2,§ section[data-tab=medien]>h2+.sm.mut,§ section[data-tab=pc]>h2,§ section[data-tab=pc]>h2+.sm.mut{display:none}
+/*---- Feed ----*/
+§ .fdtop{margin:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}§ .fdtop .fdh{display:none}§ .fdtop button.alt{height:38px;border:1px solid var(--rand);background:var(--card);color:var(--fg);border-radius:8px}
+§ .fdp{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:15px 18px 9px;margin-bottom:14px}
+/*---- Untere Leiste und Menü in schmalen Fenstern ----*/
+§ .tabs{background:var(--unten)!important;border-top:1px solid var(--bd);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+§ .tabs button{height:44px;border-radius:10px!important;color:var(--mut);font-size:17px!important;font-weight:400;padding:0;box-shadow:none!important;display:flex;align-items:center;justify-content:center}§ .tabs button svg{display:none}§:not(.guest) .tabs .gtab{display:none}
+§ .tabs button.on{background:#155B4A!important;color:#fff!important;font-weight:600}
+§:not(.docked){--klk:60px}
+§:not(.docked) .klh1{display:none!important}
+§:not(.docked) #klb{padding:0 6px 0 14px;gap:8px}§:not(.docked) .klm0{width:auto}§:not(.docked) #klb #who{display:none}§:not(.docked) #klf{margin:0}
+§:not(.docked) #side{top:var(--klk);bottom:calc(61px + env(safe-area-inset-bottom));width:auto;right:0;padding:0;background:var(--bg)!important;display:none;transform:none}§:not(.docked) #side.on{display:flex}
+§:not(.docked) #klbaum h1{display:block;margin:0;padding:18px 18px 14px;font:600 32px/38px KlSerif,Georgia,serif}
+§:not(.docked) #klbaum hr,§:not(.docked) #klbaum .unten,§:not(.docked) .klu{display:none}
+§:not(.docked) #klbaum button{min-height:55px;padding:0 18px;gap:16px;border-radius:0;border-top:1px solid var(--bd);font-size:19px}§:not(.docked) #klbaum button .kli{width:24px;height:24px;color:var(--ac)}
+§:not(.docked) #side .sf{padding:10px 18px}
+§:not(.docked) main{padding:12px 12px 92px}
+§:not(.docked) .klz{margin-bottom:12px}§:not(.docked) .klz.mitwahl h1,§:not(.docked) .klz.mitwahl .kld{display:none}
+§:not(.docked) .klr{margin:0;flex:1 1 100%;justify-content:flex-start;flex-wrap:nowrap}§:not(.docked) .klr .klsel{flex:1 1 0;min-width:0}§:not(.docked) .klr .klsel select{width:100%;max-width:none;height:44px;border-radius:10px!important;font-size:17px!important;padding:0 26px 0 12px!important}
+§:not(.docked) .klfi{height:44px;border-radius:10px}§:not(.docked) .klfi span{display:none}§:not(.docked) .klr .vsw{display:none}
+/*---- Shorts ----*/
+§ #shorts{top:var(--klk)}§.docked #shorts{left:var(--klb);bottom:var(--klu)}
+§ #shorts .klz{position:absolute;left:12px;top:14px;z-index:4;margin:0}§:not(.docked) #shorts .klr{flex:none;width:160px}
+/*---- Node ----*/
+§ #n_state{font:600 40px/46px KlSerif,Georgia,serif;letter-spacing:-.015em}§ #n_sub{font:400 18.5px/27px KlSerif,Georgia,serif}
+§ #ptoast{top:calc(var(--klk) + 8px)}§ #bellp{top:calc(var(--klk) + 6px)}
+/*---- Schalter als Häkchen (Node an, Brücke an) ----*/
+§ .nsw,§ .nhero .nsw{width:26px;height:26px;border-radius:7px!important;border:2px solid var(--mut)!important;background:var(--card)!important;transition:none}
+§ .nsw::after,§ .nhero .nsw::after{left:50%;top:44%;width:6px;height:12px;margin:0;border:solid transparent;border-width:0 3px 3px 0;border-radius:0;background:none!important;box-shadow:none;transform:translate(-50%,-50%) rotate(45deg)!important;transition:none}
+§ .nsw[aria-checked=true]{background:var(--kn)!important;border-color:var(--kn)!important}§ .nsw[aria-checked=true]::after{border-color:var(--knt)}
+/*---- Baum bei niedrigen Fenstern ----*/
+§.docked #klbaum [data-k=settings]{display:none}
+@media(max-height:960px){§.docked #klbaum button{min-height:29px}§.docked #klbaum .klu button{min-height:24px;padding-top:1px;padding-bottom:1px}§.docked #klbaum hr{margin:3px 10px}§.docked #side{padding-top:7px;padding-bottom:7px}}
+@media(max-height:870px){§.docked #klbaum button{min-height:27px;padding-top:1px;padding-bottom:1px}§.docked #klbaum .klu button{min-height:22px;font-size:15px}§.docked #klbaum hr{margin:2px 10px}}
+@media(max-height:780px){§.docked #klbaum button{min-height:24px;padding-top:1px;padding-bottom:1px;font-size:15.5px}§.docked #klbaum .klu button{min-height:22px;font-size:15px}}
+/*---- Knöpfe in Rot-Grün und Blau, die aus dem anderen Look stammen ----*/
+§ .sgo{border-radius:8px!important;background:var(--kn)!important}§ .sgo svg{stroke:var(--knt)}
+§ .sbar{border-radius:8px!important;background:var(--card)!important;border:1px solid var(--rand)!important}
+§ .lhead input[type=text],§ #set_q{height:42px;padding:0 13px;background:var(--card);font-size:16px}
+§ .vc .acts{gap:6px}§ .vc .acts button{padding:5px 10px;font-size:14px;margin:0}
+/*---- Medien und Dateien als Karten ----*/
+§ .pct{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px!important;margin-bottom:12px}
+§ .pct .pci{border-radius:8px!important}§ .pct .chip{border:0!important;background:none!important;padding:0!important;color:var(--ac)!important;font-weight:400!important;font-size:15px!important}§ .pct .chip .chv{display:none}
+§ .pct .pcg i{border-radius:6px}
+/*---- Feed am PC: rechts, wer live ist und welche Themen es gibt ----*/
+§ #fd_mode{display:none}
+§ .klneu{width:100%;margin:0 0 14px;padding:12px 14px 12px 18px;border:1px solid var(--bd);border-radius:10px;background:var(--card);box-shadow:none;color:var(--mut);display:flex;align-items:center;gap:13px;font:400 17px/1.2 var(--ff);text-align:left}§ .klneu[hidden]{display:none}§ .klneu:hover{filter:none;border-color:var(--rand)}
+§ .klneu span{width:38px;height:38px;flex:none;border-radius:50%;background:var(--kn);color:var(--knt);display:flex;align-items:center;justify-content:center;font-weight:600}§ .klneu i{flex:1 1 auto;font-style:normal}§ .klneu b{padding:10px 17px;border-radius:8px;background:var(--kn);color:var(--knt);font-size:16px;font-weight:600}
+§ #fd_plus{display:none!important}
+§ #fdsec .fdp{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px 6px;margin-bottom:12px}§ #fdsec .fda button{border:0!important;background:none!important}
+@media(min-width:1150px){§.docked #fd_lvl:not(:empty),§.docked #fd_tags:not(:empty){float:right;clear:right;width:270px;box-sizing:border-box;margin:0 0 14px 20px;padding:14px 16px;background:var(--card);border:1px solid var(--bd);border-radius:10px;flex-wrap:wrap;overflow:visible}
+§.docked #fdsec:has(#fd_tags:not(:empty),#fd_lvl:not(:empty)) :is(.klneu,#fd_new,#fd_list,#fd_trade){width:calc(100% - 290px);max-width:none}}
+/*---- Wallet ----*/
+§:not(.docked) .klsp,§:not(.docked) .klsp>div{display:contents}
+§.docked .klsp{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:0 18px;align-items:start}
+§.docked section[data-tab=wallet][data-wb="1"][data-wg=ov] :is(#wsend,#wrecv,#whist){display:block!important}§.docked section[data-tab=wallet][data-wb="1"][data-wg=ov] :is(#wsend,#wrecv,#whist)>h2{display:block!important}
+§.docked section[data-tab=wallet]:not([data-wg=ov]) .klsp{display:block}
+§ #wbal .tile{background:none!important;border:0!important;padding:0!important}§ #wbal .tile b .lbcw{font-size:inherit}§ #wbal .tile b .lbci{display:none}
+§.docked section[data-tab=wallet][data-wg=ov] .klsp .acc>h2::after{display:none}§.docked section[data-tab=wallet][data-wg=ov] .klsp .acc>h2{pointer-events:none}
+§ #wbal .tile b{font:600 44px/50px KlSerif,Georgia,serif!important;font-variant-numeric:lining-nums!important;letter-spacing:-.02em}
+/*---- Handel ----*/
+§ #kd_card{--fg:#EEF3EA;--mut:#A9C6B7;--bd:#2F6A59;--soft:#1B5747;--card:#14463A;background:var(--card)!important;color:var(--fg)!important;border:1px solid var(--bd)!important;padding:16px 18px!important}
+§[data-theme=light] #kd_card{--fg:#16211C;--mut:#55645D;--bd:#E1E9E5;--soft:#EAF1ED;--card:#FFFFFF}
+§ #kd_card .mut{color:var(--mut)}§ #kd_card :is(input,select){background-color:var(--card)!important;color:var(--fg)!important;border-color:var(--rand)!important;border-radius:8px!important}
+§ #kd_card button.alt{background:var(--card);color:var(--fg);border-color:var(--rand)}§ #kd_card .kdrow,§ #kd_card details.mdet{border-color:var(--bd)}
+§ #kd_stats>div,§ #kd_card #kd_vols,§ #kd_card :is(#kd_book,#kd_ord,#kd_sw,#kd_bal),§ #kd_card #kd_trade{background:var(--card)!important;border:1px solid var(--bd)}
+§ #kd_chips button{border-radius:8px!important}
+/*---- Einstellungen ----*/
+§ #set_list{background:var(--card);border:1px solid var(--bd);border-radius:10px;overflow:hidden}§ .seta{padding:11px 18px;border-radius:0!important}§ .seta:last-child{border-bottom:0}§ .seta:hover{background:var(--soft)!important}
+§ .sr:last-of-type{border-bottom:0}
+/*---- Creator: Überschrift nur auf der Übersicht ----*/
+§ section[data-tab=upload][data-cp=pub]>.klz{display:flex!important}§ section[data-tab=upload]:not([data-cp=pub])>.klz{display:none!important}
+/*---- rechte Spalte im Feed ----*/
+§.docked #fd_lvl:not(:empty)::before,§.docked #fd_tags:not(:empty)::before{content:attr(data-kl);display:block;flex:1 1 100%;margin:0 0 8px;font:600 18px/1.3 var(--ff);color:var(--fg)}
+§ #fd_lvl .fdstr{border:0!important;padding:0!important;margin:0!important}
+/*---- Hauptknöpfe: gefüllt statt Text mit Pfeil ----*/
+§ :is(button#cmsend,button#br_ok,button#adyes,button#shon,button#shcopy,button#tdprev,button#tdsend,button#fok,button#go,button#upgo,button#sd_save,button#yt_pick:not(.alt),button#yt_go,button#yt_res,button#pubfok,button#pubprev,button#pubgo,button#wcreate,button#wrgo,button#wdone,button#wunlock,button#sprev,button#ssend,button#mego,button#chprev,button#chgo,button#lim_go,button#pl_go,button#br_inv_add,button#br_blk_add,button#br_go,button#rl_go,button#br_setup,button#st_paysave,button#st_srvsave,button#gson){min-height:40px;padding:0 17px!important;border-radius:8px!important;background:var(--kn)!important;color:var(--knt)!important;display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:600;text-decoration:none!important}§ :is(button#cmsend,button#br_ok,button#adyes,button#shon,button#shcopy,button#tdprev,button#tdsend,button#fok,button#go,button#upgo,button#sd_save,button#yt_pick:not(.alt),button#yt_go,button#yt_res,button#pubfok,button#pubprev,button#pubgo,button#wcreate,button#wrgo,button#wdone,button#wunlock,button#sprev,button#ssend,button#mego,button#chprev,button#chgo,button#lim_go,button#pl_go,button#br_inv_add,button#br_blk_add,button#br_go,button#rl_go,button#br_setup,button#st_paysave,button#st_srvsave,button#gson)::after{display:none!important}§ :is(button#cmsend,button#br_ok,button#adyes,button#shon,button#shcopy,button#tdprev,button#tdsend,button#fok,button#go,button#upgo,button#sd_save,button#yt_pick:not(.alt),button#yt_go,button#yt_res,button#pubfok,button#pubprev,button#pubgo,button#wcreate,button#wrgo,button#wdone,button#wunlock,button#sprev,button#ssend,button#mego,button#chprev,button#chgo,button#lim_go,button#pl_go,button#br_inv_add,button#br_blk_add,button#br_go,button#rl_go,button#br_setup,button#st_paysave,button#st_srvsave,button#gson):disabled{opacity:.5}
+/*---- Kleinigkeiten ----*/
+§ .sri{border-radius:50%!important}§ ::placeholder{color:var(--mut);opacity:.9}§ #klq::placeholder{color:#D9ECE4;opacity:1}
+§ :is(main,.fdlg,.box) :not(code):not(pre):not(input){text-transform:none!important}§ main :is(h2,h3,h4,b,small,span,div,summary){letter-spacing:normal}
+§ .vc .bdg{background:#10201A;color:#fff;border-radius:4px}§ .vc .bdg i{background:#8DE8C4}
+§ section[data-tab=settings] .sr:has(#lay_ac),§ #set_white_w{display:none!important}
+§.docked section[data-tab=settings]{max-width:860px}
+/*---- Shorts am PC: Hochkant in der Mitte, Kommentare rechts daneben ----*/
+§.docked #shorts{background:var(--bg);color:var(--fg)}§.docked #shmsg{color:var(--mut)}
+§.docked #shfeed{inset:18px 20px}§.docked .shv{height:100%;width:auto;max-width:100%;aspect-ratio:9/16;margin:0 auto;border-radius:14px;background:#10201A}
+§.docked #shsheet{left:auto;right:20px;top:18px;bottom:18px;width:min(380px,42%);height:auto;border:1px solid var(--bd);border-radius:10px;box-shadow:none}§.docked #shorts:has(#shsheet.on) #shfeed{right:min(420px,46%)}
+§:not(.docked) .klr:has(.fdtop){flex-wrap:wrap}§:not(.docked) .klr:has(.fdtop) .klsel{flex:1 1 100%}§:not(.docked) .fdtop{flex:1 1 100%}
+§ .shv .shinfo{color:#fff}§ .shv .shch .av{border-radius:50%;overflow:hidden}
+§ .badge{background:#10201A!important;color:#fff!important;border-radius:4px}§ .badge.fee{color:#8DE8C4!important}

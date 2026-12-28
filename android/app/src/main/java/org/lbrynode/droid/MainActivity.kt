@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -65,9 +66,11 @@ class MainActivity : ComponentActivity() {
             Look {
                 // Uhr und Symbole der Statusleiste passend zum gewählten Design
                 val dark = pal.dark
+                // Im klassischen Look ist die Leiste oben immer grün
+                val kl = pal.kl
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).run {
-                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightStatusBars = !dark && !kl
                         isAppearanceLightNavigationBars = !dark
                     }
                 }
@@ -169,7 +172,10 @@ private fun Root(bars: (Boolean) -> Unit) {
         Box(Modifier.fillMaxSize().background(Color.Black)) { Video(Modifier.fillMaxSize(), true) }
         return
     }
-    Box(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(
+        (if (p.kl) Modifier.fillMaxSize().background(Brush.verticalGradient(0f to KL_BAR, .5f to KL_BAR, .5f to p.foot, 1f to p.foot)) else Modifier.fillMaxSize())
+            .let { if (p.kl) it.windowInsetsPadding(WindowInsets.safeDrawing).background(p.bg) else it.background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing) },
+    ) {
         val player = Play.item != null && !Play.min
         val shorts = Shorts.open && Chan.id.isEmpty() && !player && !Studio.open
         BackHandler(Feed.query.isNotEmpty() && Store.area.isEmpty() && !Shorts.open && !Studio.open) { Feed.search("") }

@@ -222,7 +222,7 @@ fun SubsScreen() {
     val sorts = listOf("new" to "Neu zuerst", "az" to "A–Z", "size" to "Größe", "mine" to "Auf deinem Node")
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(Side, 0.dp, Side, 24.dp)) {
         item("head") {
-            T(tr("Abos").uppercase(), 11f, 700, p.mut, Modifier.padding(2.dp, 10.dp), ls = .14f, raw = true)
+            T(tr("Abos").caps(), 11f, 700, p.mut, Modifier.padding(2.dp, 10.dp), ls = .14f, raw = true)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 var at by remember { mutableStateOf(Rect.Zero) }
                 Pill("↕ " + tr(sorts.first { it.first == Subs.sort }.second), false, Modifier.onGloballyPositioned { at = it.boundsInRoot() }, true) {

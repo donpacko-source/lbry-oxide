@@ -398,7 +398,7 @@ private fun ShortsList() {
             Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x8c000000), Color.Transparent))).padding(top = 10.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterHorizontally),
         ) {
-            listOf("abos" to "Abos", "disc" to "Entdecken").forEach { (k, n) ->
+            if (pal.kl) KChoice(listOf("disc" to "Entdecken", "abos" to "Abos"), Shorts.mode) { Shorts.pick(it) } else listOf("abos" to "Abos", "disc" to "Entdecken").forEach { (k, n) ->
                 val on = Shorts.mode == k
                 T(
                     n, 16f, 700, if (on) Color.White else Color(0xa6ffffff),

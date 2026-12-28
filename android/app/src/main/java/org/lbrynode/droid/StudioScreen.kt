@@ -221,7 +221,7 @@ fun StudioScreen() {
                 openArea("upload")
             }.padding(vertical = 10.dp),
         )
-        T(tr("Studio").uppercase(), 12f, 500, p.mut, Modifier.padding(top = 12.dp), ls = .12f)
+        T(tr("Studio").caps(), 12f, 500, p.mut, Modifier.padding(top = 12.dp), ls = .12f)
         T("Schneide, teile und verbinde deine Videos vor dem Veröffentlichen. Gerechnet wird hier auf dem Handy. Das Original bleibt unverändert.", 14f, 400, p.mut, Modifier.padding(top = 10.dp), lh = 20f)
         Files()
         Sources()

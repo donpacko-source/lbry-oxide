@@ -391,7 +391,7 @@ fun PostsScreen() {
 private fun Top() {
     val p = pal
     Row(Modifier.fillMaxWidth().padding(start = Side, end = 6.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        T("Feed", 20f, 700)
+        if (!p.kl) T("Feed", 20f, 700)
         val on = Posts.enabled == true
         Row(Modifier.weight(1f).padding(start = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             if (on) {
@@ -420,6 +420,9 @@ private fun Top() {
         }
     }
     if (Posts.stack.isNotEmpty()) return
+    if (p.kl) return Row(Modifier.padding(Side, 6.dp, Side, 8.dp)) {
+        KChoice(listOf("follow" to "Folge ich", "all" to "Entdecken", "trade" to "Handel", "welt" to "Welt", "saved" to "Gespeichert"), Posts.mode, Modifier.weight(1f), wide = true) { Posts.open(it) }
+    }
     Row(
         Modifier.padding(horizontal = 8.dp).padding(top = 6.dp).fillMaxWidth().drawBehind { drawRect(p.bd, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }.horizontalScroll(rememberScrollState()),
         Arrangement.SpaceBetween,

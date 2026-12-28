@@ -1,7 +1,7 @@
 Mitgelieferte Schriften / bundled fonts
 
-Unverändert als Teilmenge „latin“ aus den npm-Paketen @fontsource/*.
-Unmodified latin subsets from the npm packages @fontsource/*.
+Unverändert als Teilmenge „latin“ (Source Sans 3 auch „latin-ext“) aus den npm-Paketen @fontsource/*.
+Unmodified latin subsets (Source Sans 3 also latin-ext) from the npm packages @fontsource/*.
 
 anton: Copyright 2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont.git) – SIL Open Font License 1.1
 bangers: Copyright 2010 The Bangers Project Authors (https://github.com/googlefonts/bangers) – SIL Open Font License 1.1
@@ -12,6 +12,8 @@ pacifico: Copyright 2018 The Pacifico Project Authors (https://github.com/google
 permanent-marker: Apache License 2.0 (Font Diner, Inc.)
 playfair-display: Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display". PlayfairDisplay-Italic[wght].ttf: Copyright 2017 The Playfair Display Project Authors (https://github.com/clauseggers/Playfair-Display), with Reserved Font Name "Playfair Display". – SIL Open Font License 1.1
 plus-jakarta-sans: Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans) PlusJakartaSans-Italic[wght].ttf: Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans) – SIL Open Font License 1.1
+source-sans-3: Copyright 2010-2020 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. – SIL Open Font License 1.1
+vollkorn: Copyright 2017 The Vollkorn Project Authors (https://github.com/FAlthausen/Vollkorn-Typeface) – SIL Open Font License 1.1
 
 ======================================================================
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

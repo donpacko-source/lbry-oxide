@@ -2,6 +2,7 @@
 
 ## Next
 
+- A second look, Classic: green, close to the old LBRY app, with a bar at the top, a page tree instead of tabs and checkboxes instead of sliders. Settings → Appearance → Look, light and dark. The look so far stays the default
 - Docker: one image for PC, NAS and Raspberry Pi (64-bit) with a compose file and a short guide, docs/DOCKER.md. Checked automatically on both processor types, not yet tried on a real NAS
 - The interface now opens on other devices in the home network, with a password: Settings → Access. Off until you turn it on. Addresses from the internet get no answer. Payments, passwords and the 12 words stay locked there unless you allow them
 - Network → Census (before: Weight) is new: a curve of how many LBRY Oxide nodes there are, 24 bars per node that show when it was on in the last 24 hours, and how many copies of the videos exist. The node counts by itself every 6 hours. Nodes that take part now also report once an hour that they are on, and name up to 512 of the videos they offer by a short code. You can switch this off at the very bottom of the page

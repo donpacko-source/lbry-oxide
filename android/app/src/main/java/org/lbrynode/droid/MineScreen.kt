@@ -179,7 +179,7 @@ private fun ColumnScope.View(c: Acc.Ch) {
         when (at) {
             "v" -> {
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), Arrangement.SpaceBetween) {
-                    T(tr("Videos").uppercase(), 12f, 600, p.mut, ls = .08f, raw = true)
+                    T(tr("Videos").caps(), 12f, 600, p.mut, ls = .08f, raw = true)
                     T("Alle ansehen", 13f, 400, p.ac, Modifier.tap { Store.channel(c.id, c.name) })
                 }
                 if (vids == null) Hint(Mine.msg.ifEmpty { "lade …" }) else if (vids.isEmpty()) Hint("Noch keine Videos auf diesem Kanal.")
@@ -360,7 +360,7 @@ private val PEN = listOf("M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4")
 private val MSG = listOf("M4 5h16v11H9l-5 4z")
 
 @Composable
-private fun Head1(s: String) = T(tr(s).uppercase(), 12f, 600, pal.mut, Modifier.padding(start = 14.dp, top = 18.dp, bottom = 6.dp), ls = .08f, raw = true)
+private fun Head1(s: String) = T(tr(s).caps(), 12f, 600, pal.mut, Modifier.padding(start = 14.dp, top = 18.dp, bottom = 6.dp), ls = .08f, raw = true)
 
 @Composable
 private fun Item1(icon: List<String>, a: String, b: String, key: String = "", soon: Boolean = false, on: () -> Unit = { Mine.part = if (Mine.part == key) "" else key }, body: (@Composable ColumnScope.() -> Unit)? = null) {
@@ -373,7 +373,7 @@ private fun Item1(icon: List<String>, a: String, b: String, key: String = "", so
                 T(a, 15f, 500)
                 T(b, 13f, 400, p.mut, Modifier.padding(top = 3.dp), lh = 17f)
             }
-            if (soon) T(tr("bald").uppercase(), 11f, 400, p.mut, Modifier.border(1.dp, p.bd, CircleShape).padding(10.dp, 4.dp), ls = .06f, raw = true)
+            if (soon) T(tr("bald").caps(), 11f, 400, p.mut, Modifier.border(1.dp, p.bd, CircleShape).padding(10.dp, 4.dp), ls = .06f, raw = true)
             else T(if (open) "⌄" else "›", 18f, 400, p.mut, raw = true)
         }
         if (open && body != null) Column(Modifier.padding(14.dp, 0.dp, 14.dp, 16.dp), content = body)

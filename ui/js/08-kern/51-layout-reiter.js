@@ -32,6 +32,8 @@ layApply();layUi();
 // ---- weitere Einstellungen (im Browser gemerkt) und Server-Einstellungen
 function themeApply(){let v=lsGet('theme','auto');if(v==='auto')v=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';document.documentElement.dataset.theme=v;if(window.whiteApply)whiteApply();const mc=document.querySelector('meta[name=color-scheme]');if(mc)mc.content=v==='light'?'only light':v}
 function fontApply(){const f=parseInt(lsGet('fsize',FSIZE))||100;document.body.style.zoom=f===100?'':String(f/100)}
+/*Zweiter Look (ui/js/look): kommt beim Laden der Seite, deshalb lädt sie beim Wechsel neu*/
+{const l=$('set_look');if(l){l.value=lsGet('look','')==='klassisch'?'klassisch':'';l.onchange=()=>{lsSet('look',l.value);location.reload()}}}
 $('set_theme').value=lsGet('theme','auto');$('set_theme').onchange=e=>{lsSet('theme',e.target.value);themeApply();thPaint()};
 const SUN='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg>',MOON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>';
 function thPaint(){const b=$('thtog');if(!b)return;const lightNow=document.documentElement.dataset.theme==='light',T=x=>window.tr?window.tr(x):x;b.innerHTML=lightNow?MOON:SUN;b.appendChild(document.createElement('span')).textContent=T(lightNow?'Dunkel':'Hell');b.title=T(lightNow?'Zum dunklen Design wechseln':'Zum hellen Design wechseln')}

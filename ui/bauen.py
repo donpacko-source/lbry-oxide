@@ -11,9 +11,11 @@ Zeilenformat in teile.txt:  <art> <datei> [<abstand>]
        Der Browser kann die Seite davor schon zeigen und behaelt das fertig uebersetzte Skript),
        extern <datei> <ziel> (eigene Datei: wird nach src/<ziel> kopiert, steht nicht in ui.html)
        lazy <datei> <gruppe> (erst bei Bedarf geladen: alle Teile einer Gruppe kommen nach src/assets/ui-<gruppe>.js)
+       lazycss <datei> <gruppe> (dasselbe für Regeln: Das Skript der Gruppe fügt sie als <style> ein. "§" steht darin für html.kl.kl.kl,
+       damit die Regeln eines Looks ohne !important vor den allgemeinen gelten)
   abstand: 0 = nichts, n = ein Zeilenumbruch nach dem Teil (Standard: n bei css/js)
 """
-import os, sys
+import json, os, re, sys
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, '..', 'src', 'ui.html')
 
@@ -41,6 +43,12 @@ def bauen():
         if art == 'lazy':
             z = 'assets/ui-%s.js' % f[2]
             extern[z] = extern.get(z, '') + lesen(datei).rstrip('\n') + '\n'
+            i += 1
+            continue
+        if art == 'lazycss':
+            z = 'assets/ui-%s.js' % f[2]
+            c = re.sub(r'\s*\n\s*', '\n', re.sub(r'/\*.*?\*/', '', lesen(datei), flags=re.S)).strip().replace('§', 'html.kl.kl.kl')
+            extern[z] = extern.get(z, '') + "(function(){var s=document.createElement('style');s.textContent=" + json.dumps(c, ensure_ascii=False) + ";document.head.appendChild(s)})();\n"
             i += 1
             continue
         t = lesen(datei)

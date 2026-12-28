@@ -287,7 +287,7 @@ private fun Board() {
     Card(Modifier.padding(top = 14.dp)) {
         Row(Modifier.tap { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                T(tr("Infotafel").uppercase(), 11f, 600, p.ac, ls = .12f, raw = true)
+                T(tr("Infotafel").caps(), 11f, 600, p.ac, ls = .12f, raw = true)
                 T("Warum machen wir das?", 15.5f, 500, modifier = Modifier.padding(top = 4.dp))
             }
             Ic(if (open) Icons.top else Icons.down, 14.dp, p.mut, stroke = 2f)

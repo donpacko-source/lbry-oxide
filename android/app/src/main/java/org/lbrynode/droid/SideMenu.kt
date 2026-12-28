@@ -31,12 +31,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
-private class Entry(val key: String, val name: String, val icon: List<String>)
+class Entry(val key: String, val name: String, val icon: List<String>)
 
 private fun ring(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0z"
 
 /** Dieselben Einträge in derselben Reihenfolge wie in der Seitenleiste der Webseite. */
-private val MENU = listOf(
+val MENU = listOf(
     "Ansehen" to listOf(
         Entry("abos", "Start", Icons.start),
         Entry("shorts", "Shorts", Icons.shorts),
@@ -95,6 +95,7 @@ fun openArea(k: String) {
 @Composable
 fun SideHandle() {
     val p = pal
+    if (p.kl) return
     val h = LocalConfiguration.current.screenHeightDp
     Box(
         Modifier.offset(y = (h * .36f).dp).size(20.dp, 200.dp).tap { Store.side = true }
@@ -113,6 +114,7 @@ fun SideHandle() {
 @Composable
 fun SideMenu() {
     val p = pal
+    if (p.kl) return KMenu()
     val here = if (Studio.open) "upload" else if (Shorts.open) "shorts" else if (Store.area in setOf("speicher", "traffic", "blobs")) "node" else Store.area.ifEmpty { "abos" }
     BackHandler { Store.side = false }
     Box(Modifier.fillMaxSize().background(Color(0x73000000)).tap { Store.side = false }) {
@@ -126,13 +128,13 @@ fun SideMenu() {
                 Logo(26.dp)
                 Column(Modifier.weight(1f).padding(start = 7.dp)) {
                     T(appName, 14f, 700, ls = .01f, max = 1, raw = true)
-                    T(tr("Menü").uppercase(), 9.5f, 600, p.mut, Modifier.padding(top = 1.dp), ls = .16f)
+                    T(tr("Menü").caps(), 9.5f, 600, p.mut, Modifier.padding(top = 1.dp), ls = .16f)
                 }
                 Box(Modifier.size(30.dp).tap { Store.side = false }, Alignment.Center) { Ic(Icons.close, 16.dp, p.mut) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 MENU.forEachIndexed { n, (head, l) ->
-                    T(tr(head).uppercase(), 9.5f, 700, p.mut.copy(alpha = .8f), Modifier.padding(12.dp, if (n == 0) 6.dp else 16.dp, 12.dp, 4.dp), ls = .16f)
+                    T(tr(head).caps(), 9.5f, 700, p.mut.copy(alpha = .8f), Modifier.padding(12.dp, if (n == 0) 6.dp else 16.dp, 12.dp, 4.dp), ls = .16f)
                     l.forEach { e ->
                         val on = e.key == here
                         Row(

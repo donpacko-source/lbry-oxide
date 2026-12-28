@@ -72,7 +72,8 @@ val BAD = Color(0xffff6b5e)
 val WARN = Color(0xfff0b04a)
 
 @Composable
-fun Sec(s: String, top: Dp = 26.dp) = T(tr(s).uppercase(), 12f, 500, pal.mut, Modifier.padding(top = top, bottom = 8.dp), ls = .12f, raw = true)
+fun Sec(s: String, top: Dp = 26.dp) =
+    if (pal.kl) T(s, 17f, 600, modifier = Modifier.padding(top = top, bottom = 8.dp)) else T(tr(s).uppercase(), 12f, 500, pal.mut, Modifier.padding(top = top, bottom = 8.dp), ls = .12f, raw = true)
 
 @Composable
 fun Line(top: Dp = 0.dp) = Box(Modifier.padding(top = top).fillMaxWidth().height(1.dp).background(pal.bd))
@@ -195,6 +196,13 @@ fun Topic(
 @Composable
 fun Btn(s: String, modifier: Modifier = Modifier, main: Boolean = false, c: Color? = null, live: Boolean = true, on: () -> Unit) {
     val p = pal
+    if (p.kl) {
+        val r = RoundedCornerShape(10.dp)
+        val a = if (live) 1f else .5f
+        return Box(modifier.clip(r).background(if (main) p.ac.copy(alpha = a) else p.card).border(1.dp, if (main) Color.Transparent else p.rim, r).tap { if (live) on() }.padding(16.dp, 11.dp), Alignment.Center) {
+            T(s, 15f, 600, (if (main) p.onAc else c ?: p.fg).copy(alpha = a), align = TextAlign.Center)
+        }
+    }
     val f = (c ?: if (main) p.ac else p.mut).copy(alpha = if (live) 1f else .45f)
     Row(modifier.clip(RoundedCornerShape(10.dp)).tap { if (live) on() }.padding(if (main) 4.dp else 10.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
         T(s, 14.5f, if (main) 500 else 400, f)
@@ -206,6 +214,15 @@ fun Btn(s: String, modifier: Modifier = Modifier, main: Boolean = false, c: Colo
 fun Toggle(on: Boolean, name: String = "", modifier: Modifier = Modifier, live: Boolean = true, set: (Boolean) -> Unit) {
     val p = pal
     val say = tr(name)
+    if (p.kl) {
+        val r = RoundedCornerShape(7.dp)
+        val a = if (live) 1f else .45f
+        return Box(modifier.size(44.dp, 34.dp).tap { if (live) set(!on) }.semantics { contentDescription = say; role = Role.Switch }, Alignment.CenterEnd) {
+            Box(Modifier.size(25.dp).clip(r).background(if (on) p.ac.copy(alpha = a) else p.card).border(2.dp, if (on) Color.Transparent else p.mut.copy(alpha = a), r), Alignment.Center) {
+                if (on) Ic(Icons.ok, 18.dp, p.onAc, stroke = 3.2f)
+            }
+        }
+    }
     Box(
         modifier.size(44.dp, 26.dp).clip(CircleShape).background(if (on) p.ac.copy(alpha = if (live) 1f else .4f) else p.soft).border(1.dp, if (on) Color.Transparent else p.bd, CircleShape)
             .tap { if (live) set(!on) }.semantics { contentDescription = say; role = Role.Switch },
@@ -225,7 +242,7 @@ fun TickBox(on: Boolean, live: Boolean = true) {
     val p = pal
     val r = RoundedCornerShape(5.dp)
     Box(Modifier.size(18.dp).clip(r).background(if (on) p.ac else p.soft).border(1.dp, if (on) p.ac else p.mut.copy(alpha = if (live) .7f else .3f), r), Alignment.Center) {
-        if (on) Ic(Icons.ok, 13.dp, if (p.dark) Color(0xff06110e) else Color.White, stroke = 3f)
+        if (on) Ic(Icons.ok, 13.dp, if (p.kl) p.onAc else if (p.dark) Color(0xff06110e) else Color.White, stroke = 3f)
     }
 }
 
@@ -233,6 +250,7 @@ fun TickBox(on: Boolean, live: Boolean = true) {
 @Composable
 fun Seg(l: List<Pair<String, String>>, on: String, modifier: Modifier = Modifier, pick: (String) -> Unit) {
     val p = pal
+    if (p.kl) return KChoice(l, on, modifier, pick = pick)
     Row(modifier.fillMaxWidth().clip(CircleShape).background(p.soft).border(1.dp, p.bd, CircleShape).padding(3.dp)) {
         l.forEach { (k, n) ->
             val s = k == on
@@ -275,7 +293,7 @@ fun Entry2(title: String, sub: String, raw: Boolean = true, on: (() -> Unit)? = 
 @Composable
 fun Card(modifier: Modifier = Modifier, pad: Dp = 14.dp, on: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val p = pal
-    val r = RoundedCornerShape(14.dp)
+    val r = RoundedCornerShape(if (p.kl) 10.dp else 14.dp)
     Column(modifier.fillMaxWidth().clip(r).background(p.card).border(if (on) 1.5.dp else 1.dp, if (on) p.ac else p.bd, r).padding(pad), verticalArrangement = Arrangement.Top, content = content)
 }
 

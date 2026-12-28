@@ -120,7 +120,7 @@ fun PlayerScreen() {
                 Seen(x)
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     val names = listOf("c" to ("💬 " + tr("Kommentare") + (Play.talk?.total ?: 0).let { if (it > 0) " $it" else "" }), "n" to "Nächste", "i" to "Info").filter { it.first != "i" || x.desc.isNotBlank() }
-                    names.forEach { (k, n) ->
+                    if (p.kl) KChoice(names, side) { side = it } else names.forEach { (k, n) ->
                         val on = side == k
                         T(
                             n, 14f, 500, if (on) p.fg else p.mut,

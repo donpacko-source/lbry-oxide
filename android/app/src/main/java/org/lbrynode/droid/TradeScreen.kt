@@ -102,6 +102,7 @@ fun Coin(c: String, w: Int = 400) = Row(verticalAlignment = Alignment.CenterVert
 @Composable
 fun KTabs(l: List<Pair<String, String>>, on: String, modifier: Modifier = Modifier, pick: (String) -> Unit) {
     val p = pal
+    if (p.kl) return Row(modifier.padding(bottom = 8.dp)) { KChoice(l, on, pick = pick) }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             l.forEach { (k, n) ->
@@ -148,10 +149,11 @@ fun ColumnScope.TradePage() {
     Poll(slow, book, Kd.rel) { if (book) Kd.book() }
     Poll(if (book) 300_000 else 60_000, on) { if (on) Kd.partnersPull() }
     Poll(20_000, on, Kd.konto) { if (on && Kd.konto) Kd.own() }
-    CompositionLocalProvider(LocalPal provides NIGHT) {
+    // Im klassischen Look bleibt der Handel in dessen Farben, nur der Akzent ist wie immer das Grün des Kaufens
+    CompositionLocalProvider(LocalPal provides if (outer.kl) outer.copy(ac = UP) else NIGHT) {
         val p = pal
         val r = RoundedCornerShape(10.dp)
-        Column(Modifier.padding(top = 16.dp).fillMaxWidth().then(if (outer.dark) Modifier else Modifier.clip(r).background(p.bg).padding(12.dp, 0.dp, 12.dp, 14.dp))) {
+        Column(Modifier.padding(top = 16.dp).fillMaxWidth().then(if (outer.dark || outer.kl) Modifier else Modifier.clip(r).background(p.bg).padding(12.dp, 0.dp, 12.dp, 14.dp))) {
             Sec("Handel (Atomic Swaps)", 12.dp)
             if (Kd.tab == "konto") KInfo("Was ist das?") {
                 Hint("Tausche LBC direkt gegen andere Coins, ohne Börse, über das Komodo DeFi Framework (KDF). Orderbuch und Preisverlauf siehst du ohne Konto. Für Guthaben und Einzahlungen legst du ein eigenes Handelskonto an (mit Passwort und 12 Wörtern). Es ist vom LBC-Wallet des Nodes getrennt. Kaufen und Verkaufen sind nach jedem Start gesperrt und gehen nur mit eingeschaltetem Handelskonto, nach bewusster Freischaltung und mit Bestätigung je Order.")

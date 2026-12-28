@@ -329,9 +329,9 @@ const I18N_EN: &str = include_str!("assets/i18n-en.js");
 /// behält das fertig übersetzte Skript für das nächste Öffnen.
 const KERN: &str = include_str!("assets/ui-kern.js");
 /// Bereiche der Oberfläche, die erst beim Öffnen geladen werden (ui/teile.txt, Art `lazy`). Nur für den Besitzer.
-const LAZY: [(&str, &str); 10] = [("/ui/ordner.js", include_str!("assets/ui-ordner.js")), ("/ui/software.js", include_str!("assets/ui-software.js")), ("/ui/creator.js", include_str!("assets/ui-creator.js")), ("/ui/netz.js", include_str!("assets/ui-netz.js")), ("/ui/leser.js", include_str!("assets/ui-leser.js")), ("/ui/feedkarte.js", include_str!("assets/ui-feedkarte.js")), ("/ui/kette.js", include_str!("assets/ui-kette.js")), ("/ui/youtube.js", include_str!("assets/ui-youtube.js")), ("/ui/handel.js", include_str!("assets/ui-handel.js")), ("/ui/studio.js", include_str!("assets/ui-studio.js"))];
+const LAZY: [(&str, &str); 11] = [("/ui/klassisch.js", include_str!("assets/ui-klassisch.js")), ("/ui/ordner.js", include_str!("assets/ui-ordner.js")), ("/ui/software.js", include_str!("assets/ui-software.js")), ("/ui/creator.js", include_str!("assets/ui-creator.js")), ("/ui/netz.js", include_str!("assets/ui-netz.js")), ("/ui/leser.js", include_str!("assets/ui-leser.js")), ("/ui/feedkarte.js", include_str!("assets/ui-feedkarte.js")), ("/ui/kette.js", include_str!("assets/ui-kette.js")), ("/ui/youtube.js", include_str!("assets/ui-youtube.js")), ("/ui/handel.js", include_str!("assets/ui-handel.js")), ("/ui/studio.js", include_str!("assets/ui-studio.js"))];
 // Lizenzen: assets/FONTS-LICENSE.txt. Die ersten sechs sind Schmuckschriften fürs Studio und werden nur dort geladen.
-const FONTS: [(&str, &[u8]); 14] = [
+const FONTS: [(&str, &[u8]); 20] = [
     ("anton.woff", include_bytes!("assets/anton.woff")),
     ("bangers.woff", include_bytes!("assets/bangers.woff")),
     ("bebas-neue.woff", include_bytes!("assets/bebas-neue.woff")),
@@ -346,6 +346,13 @@ const FONTS: [(&str, &[u8]); 14] = [
     ("jakarta-500.woff", include_bytes!("assets/jakarta-500.woff")),
     ("jakarta-600.woff", include_bytes!("assets/jakarta-600.woff")),
     ("jakarta-700.woff", include_bytes!("assets/jakarta-700.woff")),
+    // Look „Klassisch“ (ui/css/60-klassisch.css)
+    ("source-sans-400.woff2", include_bytes!("assets/source-sans-400.woff2")),
+    ("source-sans-600.woff2", include_bytes!("assets/source-sans-600.woff2")),
+    ("source-sans-ext-400.woff2", include_bytes!("assets/source-sans-ext-400.woff2")),
+    ("source-sans-ext-600.woff2", include_bytes!("assets/source-sans-ext-600.woff2")),
+    ("vollkorn-400.woff2", include_bytes!("assets/vollkorn-400.woff2")),
+    ("vollkorn-600.woff2", include_bytes!("assets/vollkorn-600.woff2")),
 ];
 
 /// Ist das ein Pfad einer eingebauten Datei (Logo, Schrift)?
@@ -397,7 +404,7 @@ fn static_asset(s: &mut TcpStream, path: &str) -> bool {
         "/icon-512.png" => respond_bytes(s, "image/png", ICON_512),
         "/logo.png" => respond_bytes(s, "image/png", LOGO_PNG),
         p if p.starts_with("/f/") => match FONTS.iter().find(|f| Some(f.0) == p.strip_prefix("/f/")) {
-            Some(f) => respond_bytes(s, "font/woff", f.1),
+            Some(f) => respond_bytes(s, if f.0.ends_with(".woff2") { "font/woff2" } else { "font/woff" }, f.1),
             None => return false,
         },
         _ => return false,
@@ -3607,6 +3614,16 @@ mod asset_tests {
                 let e = gruppen.entry(f[2].to_string()).or_default();
                 e.push_str(t.trim_end_matches('\n'));
                 e.push('\n');
+                continue;
+            }
+            // Regeln eines Looks: ohne Kommentare, "§" ausgeschrieben, als <style> im Skript der Gruppe
+            if f[0] == "lazycss" {
+                while let (Some(a), Some(e)) = (t.find("/*"), t.find("*/")) {
+                    t.replace_range(a..e + 2, "");
+                }
+                let css = t.lines().map(str::trim).filter(|z| !z.is_empty()).collect::<Vec<_>>().join("\n").replace('§', "html.kl.kl.kl");
+                let js = css.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+                gruppen.entry(f[2].to_string()).or_default().push_str(&format!("(function(){{var s=document.createElement('style');s.textContent=\"{js}\";document.head.appendChild(s)}})();\n"));
                 continue;
             }
             if f[0] == "extern" {
