@@ -1713,11 +1713,76 @@ def frage():
     return [z["value"] for z in api("/api/settings").get("settings", []) if z["key"] == "share_watched"]
 
 
+def zensus():
+    """Die Seite des Zensus. Im Testnetz gibt es keine anderen Nodes, deshalb zuerst eine echte Zählung und dann erfundene Zahlen."""
+    d = f"/data/data/{PKG}/files/node"
+    area("netz", 6)
+    adb("shell", "input", "swipe", "1040", "600", "1040", "2000", "200")
+    time.sleep(1)
+    if not press("Census", 5, up=False):
+        return
+    shot("w6_zensus_leer")
+    print("ZENSUS leer", texts(30))
+    if press("Count now", 3, up=False):
+        for _ in range(40):
+            j = api("/api/census")
+            if not j.get("running"):
+                break
+            time.sleep(2)
+        print("  gezählt", {k: j.get(k) for k in ("error", "seen", "on")})
+        time.sleep(3)
+        shot("w6_zensus_null")
+    # Der Node liest beides nur beim Start
+    adb("shell", "am", "force-stop", PKG)
+    for n, t in zip(("census.json", "census_days.tsv"), pruef_daten.zensus()):
+        open("out/" + n, "w").write(t)
+        adb("push", "out/" + n, f"{d}/{n}")
+        adb("shell", f"chown $(stat -c %u:%g {d}) {d}/{n}; chcon $(stat -c %C {d}) {d}/{n}")
+    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
+    time.sleep(14)
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
+    area("netz", 9)
+    if not find("The network is growing"):
+        press("Census", 5, up=False)
+    shot("w6_zensus")
+    print("ZENSUS", texts(40))
+    # Mit dem Finger auf der Kurve steht der abgelesene Tag darunter
+    p = find("30 days")
+    if p:
+        adb("shell", f"input swipe 700 {p[1] + 300} 420 {p[1] + 300} 4000 & sleep 2; screencap -p /sdcard/k.png; wait")
+        im = Image.open(io.BytesIO(adb("exec-out", "cat", "/sdcard/k.png", raw=True))).convert("RGB")
+        show("w6_zensus_kurve", im.resize((im.width * 6 // 10, im.height * 6 // 10), Image.LANCZOS))
+    for t, b in (("Nodes", "karte"), ("Held together", "gesichert"), ("Copies", "kopien"), ("Versions", "versionen")):
+        p = press(t, 2.5)
+        if p:
+            if b == "karte":
+                adb("shell", "input", "swipe", "1050", "1500", "1050", "900", "500")
+                time.sleep(1.2)
+                q = find("86 GB")
+                tap(540, 1000)
+                time.sleep(1)
+            shot("w6_zensus_" + b)
+            press(t, 1.5, up=False)
+    print("ZENSUS unten", texts(40))
+
+
 def system():
     """Node, Speicher, Datenverkehr, Blobs, Netzwerk, Mitmachen und Einstellungen."""
     area("node", 9)
     pages("v1_node", 2)
     print("NODE", texts())
+    for t, b in (("Connected|Connection", "v1_verbunden"), ("Storage", "v1_speicher")):
+        # „Storage“ heißt auch ein Reiter ganz oben, gemeint ist die Zeile darunter
+        g = [n for n in nodes() if re.fullmatch(t, n[0]) and n[2] > 700]
+        if g:
+            tap(*g[0][1:3])
+            time.sleep(2)
+            shot(b)
+            print("  ", b, texts(40))
+            tap(*g[0][1:3])
+            time.sleep(1)
+    press("This device", 3)
+    shot("v1_geraet")
     for t, b, k in (("System analysis.*", "v2_analyse", 1), ("Show working data.*", "v3_arbeit", 3)):
         if press(t, 7):
             pages(b, k)
@@ -1759,11 +1824,11 @@ def system():
         area("netz", 6)
         press("Share nothing", 7)
         print("  BRUECKE", stand())
-    for t, b in (("Network & sharing", "w5_groesse"), ("Weight", "w6_gewicht")):
-        adb("shell", "input", "swipe", "1040", "600", "1040", "2000", "200")
-        time.sleep(1)
-        if press(t, 7, up=False):
-            pages(b, 2)
+    adb("shell", "input", "swipe", "1040", "600", "1040", "2000", "200")
+    time.sleep(1)
+    if press("Network & sharing", 7, up=False):
+        pages("w5_groesse", 2)
+    zensus()
     tap(985, 250)  # Anzeige oben rechts
     time.sleep(9)
     shot("w7_anzeige")

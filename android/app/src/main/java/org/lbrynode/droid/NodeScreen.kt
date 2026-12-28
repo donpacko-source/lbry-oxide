@@ -92,77 +92,87 @@ fun NodeScreen() {
     var raw by remember { mutableStateOf("") }
     Page {
         NodeTabs()
-        Row(Modifier.fillMaxWidth().padding(top = 30.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                T(if (s.length() == 0) "…" else if (Nd.running) "Läuft" else "DHT aus", 25f, 600, ls = -.02f)
-                T(tr("seit") + " " + up(s.optLong("uptime")), 13f, 400, p.mut, Modifier.padding(top = 7.dp), raw = true)
+        val head = headline(s, r)
+        Row(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 14.dp)) {
+                T(head.title, 25f, 600, if (head.bad == 2) BAD else if (head.bad == 1) WARN else p.fg, ls = -.02f, lh = 30f)
+                if (head.text.isNotEmpty()) T(head.text, 13.5f, 400, p.mut, Modifier.padding(top = 6.dp), lh = 18.5f, raw = true)
             }
-            val ok = Nd.running && Nd.giving in setOf("phone", "bridge", "direct", "mesh", "share")
-            T(if (ok) "● online" else if (Nd.running) "● eingeschränkt" else "● aus", 13f, 600, if (ok) p.ac else if (Nd.running) WARN else BAD)
+            Toggle(Nd.on, "Node an oder aus") { on -> work { Cfg.set("node_on" to if (on) "1" else "0")?.let { Store.say(it) } } }
         }
-        DirectAsk(s.sub("way"), Modifier.padding(top = 16.dp))
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp)) {
-            listOf(
-                nf(Nd.contacts) to "Kontakte", nf(s.sub("traffic").optInt("peers")) to "Peers", nf(s.optLong("blobs")) to "Blobs", sz(s.optLong("used_bytes")) to "belegt",
-            ).forEach { (v, k) ->
-                Column(Modifier.weight(1f)) {
-                    T(v, 17f, 600, max = 1, raw = true)
-                    T(k, 11.5f, 400, p.mut, Modifier.padding(top = 7.dp))
+        DirectAsk(s.sub("way"), Modifier.padding(bottom = 14.dp))
+        Line()
+        val way = s.sub("way")
+        val seed = way.optString("role") == "seed"
+        val shares = seed || way.sub("share").optString("set") == "1"
+        val good = Nd.running && Nd.contacts >= 5
+        Topic(Icons.globe, if (good) p.ac else if (Nd.running) WARN else BAD, if (good) "Verbunden" else "Verbindung", nf(Nd.contacts) + " " + tr("Kontakte im LBRY-Netz")) {
+            Kv("DHT", tr(if (!Nd.running) "aus" else if (Nd.contacts >= 5) "verbunden" else if (Nd.contacts > 0) "schwach" else "keine Kontakte"), dot = if (Nd.running) p.ac else BAD)
+            if (shares) way.sub("mesh").let { m ->
+                val on = m.optBoolean("on")
+                val n = m.optInt("entered")
+                val all = m.optInt("videos")
+                Kv(
+                    "Direkt ohne offenen Port", tr(if (on) (if (n >= all) "an" else "trägt ein …") else if (!seed && way.optBoolean("mobile")) "erst im WLAN" else if (seed && !m.optBoolean("asked")) "noch nicht gewählt" else "aus"),
+                    sub = if (on) nf(n) + " " + tr("von") + " " + nf(all) + " " + tr("Videos") else "", dot = if (on && n >= all) p.ac else WARN,
+                )
+            }
+        }
+        // Von sich aus gibt das Handy nichts ab, dann stünde hier nur eine Null
+        val day = s.sub("traffic").sub("day")
+        if (shares || day.optLong("bytes") > 0) {
+            val sub = if (day.optLong("blobs") > 0) nf(day.optLong("blobs")) + (if (german) " Blobs in 24 Std, " else " blobs in 24 h, ") + nf(day.optLong("peers")) + (if (german) " Anfragen" else " requests") else tr("in 24 Std nichts")
+            Topic(Icons.give, p.ac, "Abgegeben", sub, szs(day.optLong("bytes"))) {
+                Row(Modifier.fillMaxWidth().tap { Store.area = "traffic" }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T("Verlauf, Verbindungen, Tage und Monate", 14f, 400, p.mut, Modifier.weight(1f))
+                    T("Details ›", 13.5f, 500, p.ac)
                 }
             }
         }
-        if (!Nd.on) Card(Modifier.padding(vertical = 8.dp), 12.dp) { Hint("Node ist aus. Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar.") }
-        Switch2(if (Nd.on) p.ac else p.mut, "Node", "alles an oder aus", "", Nd.on, strong = true) {
-            work { Cfg.set("node_on" to if (Nd.on) "0" else "1")?.let { Store.say(it) } }
-        }
-        Line(6.dp)
-        Sec("Dienste", 18.dp)
-        Kv("DHT", tr(if (!Nd.running) "aus" else if (Nd.contacts >= 5) "verbunden" else if (Nd.contacts > 0) "schwach" else "keine Kontakte"), dot = if (Nd.running) p.ac else BAD)
-        val way = s.sub("way")
-        val seed = way.optString("role") == "seed"
-        if (seed || way.sub("share").optString("set") == "1") way.sub("mesh").let { m ->
-            val on = m.optBoolean("on")
-            val n = m.optInt("entered")
-            val all = m.optInt("videos")
-            Kv(
-                "Direkt ohne offenen Port", tr(if (on) (if (n >= all) "an" else "trägt ein …") else if (!seed && way.optBoolean("mobile")) "erst im WLAN" else if (seed && !m.optBoolean("asked")) "noch nicht gewählt" else "aus"),
-                sub = if (on) nf(n) + " " + tr("von") + " " + nf(all) + " " + tr("Videos") else "", dot = if (on && n >= all) p.ac else WARN,
-            )
+        val lim = s.optLong("limit_bytes")
+        val used = s.optLong("used_bytes")
+        val full = if (lim > 0) Math.round(100.0 * used / lim) else -1L
+        val tight = r.optBoolean("disk_warning")
+        Topic(
+            Icons.disk, if (tight) WARN else p.ac, "Speicher", if (tight) tr("Limit passt nicht auf die Platte") else (if (lim > 0) szOf(used, lim) else szs(used)) + ", " + nf(s.optLong("blobs")) + " Blobs",
+            if (full >= 0) "$full %" else "", if (lim > 0) used.toFloat() / lim else -1f, tight,
+        ) {
+            if (tight) DiskWarn(r)
+            Kv("Blob-Speicher", (if (lim > 0) szOf(used, lim) else szs(used)), sub = if (tight) nf(s.optLong("blobs")) + " Blobs" else "")
+            val dt = r.optLong("disk_total")
+            Kv("Ganze Platte", szOf(r.optLong("disk_used"), dt) + ", " + szs(r.optLong("disk_avail")) + " " + tr("frei"), note = "(alles, nicht nur LBRY)")
+            Bar(if (dt > 0) r.optLong("disk_used").toFloat() / dt else 0f, if (tight) BAD else p.ac)
         }
         if (Nd.br.optBoolean("available")) {
             val run = Nd.br.optString("mode").takeIf { it == "serve" || it == "seed" } ?: "off"
             val want = Nd.role
-            Switch2(
-                if (run != "off" && run == want) p.ac else WARN, "iroh-Brücke", if (run != want) tr("schaltet um: gewählt ist") + " " + Nd.roleName(want) else "", Nd.roleName(run), want != "off",
-            ) {
-                work {
-                    val last = Store.get("br_last").ifEmpty { "seed" }
-                    if (want != "off") Store.put("br_last", want)
-                    Nd.setRole(if (want != "off") "off" else last)?.let { Store.say(it) }
+            val link = Nd.br.optBoolean("connected")
+            val sub = if (run != want) tr("schaltet um: gewählt ist") + " " + Nd.roleName(want) else tr(
+                if (run == "serve") "hilft Nodes ohne offenen Port" else if (run == "off") "aus" else if (link) "gibt deine Videos über eine Brücke ab" else if (Nd.giving == "mesh") "keine verbunden, andere LBRY Oxide laden direkt bei dir" else "sucht eine Brücke",
+            )
+            Topic(Icons.net, if (run == "off") p.mut else if (run == want && (run == "serve" || link || Nd.giving == "mesh")) p.ac else WARN, "Brücke", sub, end = {
+                Toggle(want != "off", "Brücke an oder aus") { on ->
+                    work {
+                        val last = Store.get("br_last").ifEmpty { "seed" }
+                        if (!on) Store.put("br_last", want)
+                        Nd.setRole(if (on) last else "off")?.let { Store.say(it) }
+                    }
                 }
-            }
+            })
         }
-        Row(Modifier.fillMaxWidth().tap { Store.area = "traffic" }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("Verlauf, Verbindungen, Tage und Monate", 14f, 400, p.mut, Modifier.weight(1f))
-            T("Details ›", 13f, 400, p.mut)
-        }
-        Fold("Systemanalyse: was dieses Gerät kann") { SystemCheck() }
-        Line(4.dp)
-        Sec("System", 18.dp)
-        Kv("Version", BuildInfo.text, sub = r.optString("ver").let { if (it.isEmpty()) "" else "Node $it" })
-        if (Fresh.version.isNotEmpty()) Kv("Neue Version", Fresh.version) { T("Ansehen ›", 14f, 500, p.ac, Modifier.tap { Fresh.go(ctx) }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) }
         val cpu = r.optDouble("cpu", -1.0)
-        Kv("Arbeitsspeicher", sz(r.optLong("rss")), note = "(App mit Node)", sub = if (cpu >= 0) "CPU " + num(cpu, 1) + " %" else "")
-        val lim = s.optLong("limit_bytes")
-        val used = s.optLong("used_bytes")
-        Kv("Blob-Speicher", tr("Limit") + " " + sz(lim) + if (lim > 0) " · ${Math.round(100.0 * used / lim)} % " + tr("voll") else "")
-        Bar(if (lim > 0) used.toFloat() / lim else 0f, modifier = Modifier.padding(bottom = 6.dp))
-        val dt = r.optLong("disk_total")
-        Kv("Ganze Platte", sz(r.optLong("disk_used")) + " " + tr("von") + " " + sz(dt) + " · " + sz(r.optLong("disk_avail")) + " " + tr("frei"), note = "(alles, nicht nur LBRY)")
-        Bar(if (dt > 0) r.optLong("disk_used").toFloat() / dt else 0f, if (r.optBoolean("disk_warning")) BAD else p.ac)
-        if (r.optBoolean("disk_warning")) DiskWarn(r)
-        Fold("Arbeitsdaten anzeigen") { Work(r) }
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val load = if (cpu >= 0) "CPU " + dec(cpu, 1) + " %" else ""
+        Topic(
+            Icons.chip, p.ac, "Dieses Gerät", if (Fresh.version.isNotEmpty()) tr("Neue Version") + " " + Fresh.version else listOf(load, tr("Version") + " " + r.optString("ver")).filter { it.isNotEmpty() }.joinToString(", "),
+            szs(r.optLong("rss")),
+        ) {
+            if (Fresh.version.isNotEmpty()) Kv("Neue Version", Fresh.version) { T("Ansehen ›", 14f, 500, p.ac, Modifier.tap { Fresh.go(ctx) }.padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) }
+            Kv("Version", BuildInfo.text, sub = r.optString("ver").let { if (it.isEmpty()) "" else "Node $it" })
+            Kv("Arbeitsspeicher", sz(r.optLong("rss")), note = "(App mit Node)", sub = load)
+            Fold("Systemanalyse: was dieses Gerät kann") { SystemCheck() }
+            Fold("Arbeitsdaten anzeigen") { Work(r) }
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Btn("Diagnose kopieren") {
                 work {
                     Nd.pull()
@@ -175,7 +185,29 @@ fun NodeScreen() {
             T(note, 13f, 400, p.mut)
         }
         if (raw.isNotEmpty()) T(raw, 11f, 400, p.mut, Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(p.card).horizontalScroll(rememberScrollState()).padding(10.dp), raw = true, lh = 15f)
-        Line(8.dp)
+    }
+}
+
+/** Der Satz oben auf der Seite. bad: 1 Hinweis, 2 schlecht. Stimmt etwas nicht, steht dort der Grund. */
+private class Headline(val title: String, val text: String, val bad: Int = 0)
+
+private fun headline(s: JSONObject, r: JSONObject): Headline {
+    if (s.length() == 0) return Headline("…", "")
+    val t = s.optLong("uptime")
+    val since = if (german) "Läuft seit ${up(t)}" else "Running for ${up(t)}"
+    val few = nf(Nd.contacts) + if (german) " Kontakte, Netz wird noch erkundet" else " contacts, still exploring the network"
+    return when {
+        !Nd.on -> Headline("Node ist aus", tr("Er nimmt keine Verbindungen an und kündigt nichts an. Die Oberfläche bleibt erreichbar."))
+        // Die ersten zwei Minuten hat jeder Node noch kaum Kontakte
+        t < 120 && (!Nd.running || Nd.contacts < 5) -> Headline("Node startet …", if (Nd.contacts > 0) few else since)
+        !Nd.running -> Headline("DHT aus", since, 1)
+        Nd.contacts == 0 -> Headline("Keine Verbindung zum Netz", tr("Dein Node findet gerade keinen anderen Node. Prüfe die Internetverbindung."), 2)
+        Nd.contacts < 5 -> Headline("Verbindet sich noch", few, 1)
+        r.optBoolean("disk_warning") -> Headline("Speicher prüfen", tr("Das Speicher-Limit passt nicht auf die Platte."), 1)
+        Nd.giving == "search" -> Headline("Noch keine Brücke verbunden", tr("Bis dahin kann niemand bei dir laden, dein Node sucht weiter"), 1)
+        Nd.giving == "bridge" -> Headline("Alles in Ordnung", since + if (german) ", erreichbar über eine Brücke" else ", reachable through a bridge")
+        Nd.giving == "mesh" || Nd.giving == "share" -> Headline("Alles in Ordnung", since + if (german) ", erreichbar ohne offenen Port" else ", reachable without an open port")
+        else -> Headline("Alles in Ordnung", since)
     }
 }
 
@@ -187,21 +219,6 @@ fun DiskWarn(r: JSONObject) {
         else "Attention: the storage limit ($g GB) does not fit on the disk. If the blobs grow to the limit, the disk fills up. Lower the limit so that at least about 5 % of the disk stay free.",
         13f, 400, BAD, Modifier.padding(top = 10.dp).fillMaxWidth().border(1.dp, BAD, RoundedCornerShape(8.dp)).padding(10.dp, 8.dp), raw = true, lh = 18f,
     )
-}
-
-/** Zeile mit „An / Aus“ zum Antippen */
-@Composable
-private fun Switch2(dot: Color, name: String, note: String, state: String, on: Boolean, strong: Boolean = false, act: () -> Unit) {
-    val p = pal
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Dot(dot, modifier = Modifier.padding(end = 9.dp))
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            T(name, 14f, if (strong) 600 else 400, if (strong) p.fg else p.mut)
-            if (note.isNotEmpty()) T(note, 11.5f, 400, p.mut, Modifier.padding(start = 6.dp))
-        }
-        if (state.isNotEmpty()) T(state, 14f, 600, modifier = Modifier.padding(end = 12.dp), raw = true)
-        T(if (on) "An" else "Aus", 14f, 400, if (on) p.fg else p.mut, Modifier.tap(act).padding(18.dp, 12.dp))
-    }
 }
 
 @Composable

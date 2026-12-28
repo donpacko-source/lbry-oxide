@@ -1206,7 +1206,7 @@ pub fn active_sessions() -> usize {
 static IP_USAGE: std::sync::Mutex<Option<std::collections::HashMap<String, (u64, u64, usize)>>> =
     std::sync::Mutex::new(None);
 
-fn ip_of(peer: &str) -> String {
+pub fn ip_of(peer: &str) -> String {
     peer.rsplit_once(':').map(|(a, _)| a.to_string()).unwrap_or_else(|| peer.to_string())
 }
 

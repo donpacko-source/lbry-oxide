@@ -55,7 +55,7 @@ pub fn revoke() {
     let _ = std::fs::remove_file(file());
 }
 
-fn write_private(path: &str, text: &str) -> Result<(), String> {
+pub fn write_private(path: &str, text: &str) -> Result<(), String> {
     use std::io::Write;
     let tmp = format!("{path}.tmp");
     let mut o = std::fs::OpenOptions::new();

@@ -2,6 +2,14 @@
 
 ## Next
 
+- Docker: one image for PC, NAS and Raspberry Pi (64-bit) with a compose file and a short guide, docs/DOCKER.md. Checked automatically on both processor types, not yet tried on a real NAS
+- The interface now opens on other devices in the home network, with a password: Settings → Access. Off until you turn it on. Addresses from the internet get no answer. Payments, passwords and the 12 words stay locked there unless you allow them
+- Network → Census (before: Weight) is new: how many LBRY Oxide nodes were seen in the last 24 hours, how many are on right now, a curve over time, a map of the nodes, and how many copies of the videos there are. The node counts by itself every 6 hours. Nodes that take part now also report once an hour that they are on, and name up to 512 of their videos by a short code. Off: Network → Census → What your node contributes
+- Creator → Back up → Odysee: find your channel by name or link and preserve it in one step. The page was still explaining the state of several versions ago
+- Home page: "Trends" takes far less time to load, it no longer includes videos older than a year
+- Channel sizes are counted at once when you want to preserve a channel. The question used to say "counting" for up to 45 seconds
+- Links of the form odysee.com/@channel:a/video:b work in the search field, too
+- Phone app: the Node page has one sentence at the top and one line per topic, like on the PC. The census is there as well, and articles show lines of text instead of a play symbol
 - Node page: the heading above the list of remote ends was still German in the English interface
 
 ## 0.8.0

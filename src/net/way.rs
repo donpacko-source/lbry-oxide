@@ -167,7 +167,7 @@ pub fn always_bridge() -> bool {
     }
 }
 
-fn hint() -> bool {
+pub fn hint() -> bool {
     crate::portmap::facts().is_some_and(|(local_public, v4, _)| local_public || v4 == "ok")
 }
 

@@ -134,7 +134,7 @@ pub fn start() {
         if !due || crate::feed_net::own_entry().is_none() || !crate::dht::visible() || crate::bridge_iroh::behind_bridge() || !reachable() {
             continue;
         }
-        match crate::dht::feed_announce(dht_key()) {
+        match crate::dht::announce_key(dht_key()) {
             Ok(n) if n > 0 => {
                 log::info!("feed: als Einstieg eingetragen ({n} DHT-Knoten)");
                 *LISTED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());

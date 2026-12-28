@@ -520,7 +520,7 @@ fn gateway_from_route(t: &str) -> Option<String> {
 }
 
 /// Eigene IPv4-Adresse auf dem Weg ins Internet (es wird nichts gesendet).
-fn local_v4() -> Option<Ipv4Addr> {
+pub fn local_v4() -> Option<Ipv4Addr> {
     let s = UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("8.8.8.8:80").ok()?;
     match s.local_addr().ok()? {

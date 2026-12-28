@@ -27,7 +27,7 @@ const BAND_KEYS=['price','blobs','used','req','dht','net','hash'];
 function bandBuild(){const t=$('btrk');t.textContent='';
  for(let r=0;r<1;r++)BAND_KEYS.forEach(k=>{if(GUEST&&k!=='price')return;const d=el('span','bi');d.dataset.k=k;d.hidden=true;t.appendChild(d)})}
 function bandSet(k,html){document.querySelectorAll('#btrk .bi[data-k='+k+']').forEach(d=>{if(d._h!==html){d._h=html;d.innerHTML=html}const h=!html;if(d.hidden!==h)d.hidden=h})}
-const nf=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const nf=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,DEC===','?'.':',');
 function numPaint(s){if(GUEST)return;
  if(s.blobs!=null)bandSet('blobs','<b>'+nf(s.blobs)+'</b> Blobs');
  if(s.used_bytes!=null)bandSet('used','<b>'+fmt(s.used_bytes)+'</b> belegt');

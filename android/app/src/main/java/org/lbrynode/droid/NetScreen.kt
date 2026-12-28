@@ -158,7 +158,7 @@ private val NOW = mapOf(
 fun NetScreen() {
     var tab by remember { mutableStateOf(Store.get("nettab").ifEmpty { "br" }) }
     Page {
-        Tabs(listOf("br" to "Iroh", "sz" to "Netz & Abgabe", "cz" to "Gewicht"), tab) { tab = it; Store.put("nettab", it) }
+        Tabs(listOf("br" to "Iroh", "sz" to "Netz & Abgabe", "cz" to "Zensus"), tab) { tab = it; Store.put("nettab", it) }
         when (tab) {
             "sz" -> {
                 Sec("Netzgröße im Verlauf")
@@ -771,102 +771,4 @@ private fun ColumnScope.Anon() {
             "⚠" to "Am besten schützt ein System, das nur über Tor ins Netz kommt. Getestet nur mit einem lokalen Test-Proxy, nicht mit echtem Tor.",
         ).forEach { (a, b) -> Bullet(tr(b), a) }
     }
-}
-
-/* ---- Netz-Gewicht ---- */
-
-@Composable
-private fun ColumnScope.Census() {
-    val p = pal
-    var info by remember { mutableStateOf(false) }
-    var me by remember { mutableStateOf<JSONObject?>(null) }
-    var j by remember { mutableStateOf<JSONObject?>(null) }
-    var msg by remember { mutableStateOf("") }
-    Poll(60_000) { Api.get("/api/census/me", 15_000).let { if (it.optBoolean("ok")) me = it } }
-    Poll(if (j?.optBoolean("running") == true) 2_000 else 15_000, j?.optBoolean("running")) { j = Api.get("/api/census", 10_000) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Sec("Netz-Gewicht der Nodes") }
-        T("i", 15f, 600, p.fg, Modifier.tap { info = !info }.padding(16.dp, 12.dp), raw = true)
-    }
-    if (info) Card(Modifier.padding(bottom = 10.dp)) {
-        T("Was ist das?", 13.5f, 600)
-        listOf(
-            "Das Netz hält LBRY-Inhalte verteilt auf vielen Nodes. Damit man sieht, wie viel wo liegt und was fehlt, werden alle Streams nach ihrem Hash in 4096 Fächer (000 bis fff) einsortiert. Jedes Fach enthält etwa gleich viele Streams, rund 10.580.",
-            "Anteil am Gesamtbestand: deine belegten Bytes gegen etwa 9,4 PB (geschätzt, nicht gemessen). 100 % wäre eine Kopie von allem.", "Belegt: der Platz, den dein Node jetzt nutzt.",
-            "Vollständige Streams: Streams, bei denen alle Teile da sind. Nur diese zählen für die Karte.",
-            "Fächer mit mindestens einem Stream: in wie vielen der 4096 Fächer du etwas hältst. Das zeigt die Streuung, nicht, wie viel vom Inhalt du abdeckst.",
-            "Karte und Fach-Abfrage: ein Kästchen je Fach, dunkler heißt mehr Streams von dir. Die Prozentzahl je Fach zählt Streams, nicht Bytes.",
-            "Netz jetzt auswerten: fragt die anderen Nodes, die mitmachen, nach ihren Kennzahlen und zählt zusammen. So sieht man, welche Fächer niemand oder nur ein Node hält.",
-            "Alle Angaben sind selbst gemeldet und nicht geprüft.",
-        ).forEach { Hint(it, Modifier.padding(top = 7.dp)) }
-    }
-    Hint("Hier siehst du, wie viel LBRY-Inhalt dein Handy hält, und kannst das Netz auswerten. Dein Handy meldet sich dabei nicht selbst.")
-    T("Dein Node", 18f, 600, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
-    me?.let { m ->
-        val pc = m.optLong("bytes") / 9.4e15 * 100
-        val held = m.optInt("held")
-        val all = max(1, m.optInt("total", 4096))
-        Kv("Anteil am Gesamtbestand (geschätzt)", "≈ " + num(pc, if (pc < .01) 4 else 2) + " %")
-        Kv("belegt", sz(m.optLong("bytes")))
-        Kv("vollständige Streams", nf(m.optLong("complete")))
-        Kv("Bereiche mit mindestens einem Stream", "$held / $all (" + num(held * 100.0 / all, 1) + " %)")
-        Hint("Gerechnet gegen etwa 9,4 PB, die Hochrechnung aus unserer Messung vom 28. November (43,3 Millionen Streams). Eine volle Kopie von allem wären 100 %.", Modifier.padding(top = 4.dp))
-        Info("Einzelne Fächer anzeigen") { Shelves(m) }
-    }
-    val x = j
-    val run = x?.optBoolean("running") == true
-    Btn("Netz jetzt auswerten", c = p.fg, live = !run) {
-        work {
-            msg = "Auswertung läuft … (das kann ein paar Minuten dauern)"
-            Api.post("/api/census/run").let { if (!it.optBoolean("ok")) msg = it.optString("error").ifEmpty { "Fehler" } }
-            delay(2_000)
-            j = Api.get("/api/census", 10_000)
-        }
-    }
-    val say = if (!run) msg.takeIf { it.isNotEmpty() && x?.has("at") != true } ?: "" else when (x?.optInt("phase")) {
-        1 -> if (german) "Suche Nodes im Netz …" else "Searching the network for nodes …"
-        2 -> if (german) "Abgefragt: ${x.optInt("done")} von ${x.optInt("total")} Adressen, ${x.optInt("got")} Berichte erhalten (höchstens etwa 2,5 Min.)" else "Asked ${x.optInt("done")} of ${x.optInt("total")} addresses, ${x.optInt("got")} reports received (max. about 2.5 min)"
-        else -> tr("Auswertung läuft … (das kann ein paar Minuten dauern)")
-    }
-    if (say.isNotEmpty()) Hint(tr(say), raw = true)
-    if (x == null) return
-    if (x.optBoolean("none") || !x.has("nodes")) {
-        if (!run) Empty("Noch keine Auswertung.", Modifier.padding(top = 8.dp))
-        return
-    }
-    Hint(tr("Stand") + ": " + stamp(x.optLong("at")), Modifier.padding(top = 8.dp), raw = true)
-    Kv("Nodes", nf(x.optLong("nodes")))
-    Kv("Streams", nf(x.optLong("streams")))
-    Kv("belegt", sz(x.optLong("bytes")))
-    Kv("Median je Node", sz(x.optLong("median_bytes")))
-    val sh = x.sub("shards")
-    Hint("Abdeckung der 4096 Bereiche:", Modifier.padding(top = 10.dp))
-    Kv("ohne Node", nf(sh.optLong("zero")))
-    Kv("1 Node", nf(sh.optLong("one")))
-    Kv("2 Nodes", nf(sh.optLong("two")))
-    Kv("3 oder mehr", nf(sh.optLong("three_plus")))
-    val l = x.list("list").take(10)
-    if (l.isNotEmpty()) Hint("Die schwersten Nodes", Modifier.padding(top = 10.dp))
-    l.forEach { Kv(it.optString("addr") + "  " + it.optString("ver"), sz(it.optLong("bytes")) + " · " + nf(it.optLong("streams"))) }
-}
-
-@Composable
-private fun ColumnScope.Shelves(m: JSONObject) {
-    val p = pal
-    val hx = m.optString("cover")
-    val v = remember(hx) { IntArray(4096) { i -> hx.substring(min(hx.length, i * 2), min(hx.length, i * 2 + 2)).toIntOrNull(16) ?: 0 } }
-    val mx = min(6, max(1, m.optInt("max")))
-    var q by remember { mutableStateOf("") }
-    Canvas(Modifier.padding(top = 6.dp).size(300.dp).clip(RoundedCornerShape(6.dp))) {
-        val c = size.width / 64
-        for (i in 0 until 4096) drawRect(if (v[i] > 0) Color(0xff108c5a).copy(alpha = .25f + .75f * min(1f, v[i].toFloat() / mx)) else p.mut.copy(alpha = .15f), Offset(i % 64 * c, i / 64 * c), Size(c, c))
-    }
-    Hint("Jedes Kästchen ist ein Bereich (000 bis fff), von links oben nach rechts unten. Je dunkler, desto mehr Streams.", Modifier.padding(top = 6.dp))
-    val per = 43342368 / 4096.0
-    val say = { i: Int -> val pc = v[i] * 100 / per; i.toString(16).padStart(3, '0') + ": ${v[i]} " + tr("von ca.") + " ${Math.round(per)} (" + num(pc, if (pc < .1) 3 else 2) + " %)" }
-    val top = remember(hx) { v.indices.filter { v[it] > 0 }.sortedByDescending { v[it] }.take(15) }
-    if (top.isNotEmpty()) T("Deine vollsten Fächer", 13.5f, 600, modifier = Modifier.padding(top = 10.dp))
-    top.forEach { Hint(say(it), Modifier.padding(top = 3.dp), raw = true) }
-    Field(q, "Fach nachsehen (000 bis fff)", Modifier.padding(top = 10.dp).fillMaxWidth()) { q = it.trim().lowercase().take(3) }
-    if (q.isNotEmpty()) Hint(q.takeIf { it.length == 3 }?.toIntOrNull(16)?.let(say) ?: tr("Bitte drei Zeichen von 0 bis f"), Modifier.padding(top = 5.dp), raw = true)
 }

@@ -70,6 +70,16 @@ fn urls_werden_bereinigt() {
         clean_url("lbry://@kanal#4/video#7").unwrap(),
         "lbry://@kanal#4/video#7"
     );
+    for (a, b) in [
+        ("https://odysee.com/@Veritasium:f/teilchen:8", "lbry://@Veritasium#f/teilchen#8"),
+        ("https://odysee.com/@Veritasium:f?view=about", "lbry://@Veritasium#f"),
+        ("http://www.odysee.com/@M%C3%BCller:4/", "lbry://@Müller#4"),
+        ("https://odysee.com/video-ohne-kanal:0c1", "lbry://video-ohne-kanal#0c1"),
+        ("https://odysee.com/@a:b:c", "lbry://@a:b#c"),
+    ] {
+        assert_eq!(clean_url(a).unwrap(), b);
+    }
+    assert_eq!(clean_url("https://odysee.com/$/embed/x").unwrap(), "lbry://https://odysee.com/$/embed/x");
     assert!(clean_url("").is_err());
     assert!(clean_url("a b").is_err());
     assert!(clean_url("a\"b").is_err());
@@ -523,9 +533,17 @@ fn entdecken_parameter() {
     assert!(ewig.contains("\"release_time\":\"<1700604800\""), "{ewig}");
     let tr = discover_params("trend", "xx1", &[], 0, 999_999_999, 500, 5);
     assert!(tr.contains("trending_group") && !tr.contains("any_languages"), "{tr}");
-    assert!(tr.contains(&format!("\"release_time\":\"<{}\"", 5 + FUTURE_SLACK)), "{tr}");
+    assert!(tr.contains(&format!("\"release_time\":[\">0\",\"<{}\"]", 5 + FUTURE_SLACK)), "{tr}");
     assert!(tr.contains("\"offset\":100000") && tr.contains(&format!("\"limit\":{}", MAX_SEARCH)), "{tr}");
     assert!(parse_json(&tr).is_ok() && parse_json(&top).is_ok() && parse_json(&ewig).is_ok());
+    // Alle Videos: nur das letzte Jahr. Seltene Inhalte und Themen: ohne untere Grenze
+    let t = 1_800_000_000;
+    let tr = discover_params_k("video", "trend", "de", &[], 0, 0, 12, t);
+    assert!(tr.contains(&format!("\"release_time\":[\">{}\",\"<{}\"]", t - 365 * 86400, t + FUTURE_SLACK)), "{tr}");
+    for (k, tags) in [("software", vec![]), ("article", vec![]), ("video", vec!["musik".to_string()])] {
+        let tr = discover_params_k(k, "trend", "", &tags, 0, 0, 12, t);
+        assert!(tr.contains(&format!("\"release_time\":\"<{}\"", t + FUTURE_SLACK)), "{tr}");
+    }
     // Unbekannte Sortierung fällt auf "neu" zurück
     assert!(discover_params("quatsch", "", &[], 0, 0, 12, 100).contains("release_time"));
 }

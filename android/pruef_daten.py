@@ -21,6 +21,22 @@ def swap(i,fin,buy,rel,lbc,rl,ago,ev,bad=False):
 T=['Started','Negotiated','TakerFeeSent','MakerPaymentReceived','MakerPaymentWaitConfirmStarted','MakerPaymentValidatedAndConfirmed','TakerPaymentSent','TakerPaymentSpent','MakerPaymentSpent','Finished']
 SW=[swap(1,False,True,'LTC',500,.0125,900,T[:5]),swap(2,True,True,'LTC',1200,.0291,90000,T),swap(3,True,False,'LTC',300,.0081,50000,T),swap(4,True,True,'DOGE',800,11.2,200000,['Started','NegotiateFailed'])]
 C=['LBC','LTC','KMD','DOGE','DGB','FIRO','DASH','BCH','QTUM','BTC']
+
+
+def zensus():
+    """Eine Zählung und ihr Verlauf mit erfundenen Zahlen, wie sie census.json und census_days.tsv im Node haben."""
+    G = 2 ** 30
+    r = lambda how, on, gb=0, videos=0, ver='0.8.1', up=4 * 86400: dict(how=how, on=on, me=False, **(dict(ver=ver, up=up, videos=videos, bytes=int(gb * G)) if gb else {}))
+    l = [r('o', True, 343.3, 3371), r('o', True, 86, 912, '0.8.0'), r('o', True, 41, 530), r('d', True, 28, 340), r('o', True, 19, 210), r('d', True, 11, 170), r('d', True, 9, 120, '0.7.9'), r('o', True, 6, 80), r('d', True, 4, 55), r('s', True), r('s', False), r('s', False)]
+    each = ''.join('1' if random.random() < .91 else '2' if random.random() < .75 else '3' for _ in range(512))
+    c = dict(nodes=9, one=each.count('1'), two=each.count('2'), more=each.count('3'), each=each)
+    j = dict(ok=True, v=2, at=now - 7200, seen=12, on=10, open=5, direct=4, silent=3, videos=5172, copies_all=5788, bytes=int(547.3 * G), bytes_once=int(489 * G), sure=True, copies=c, vers=[['0.8.1', 7], ['0.8.0', 1], ['0.7.9', 1]], list=l)
+    seen = [1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 5, 6, 6, 7, 7, 7, 7, 7, 7, 8, 9, 10, 10, 11, 11]
+    tage = [(now // 86400 - 29 + i) * 86400 + 43200 for i in range(29)]
+    zeilen = [f'{a}\t{n}\t{max(1, n - 1 - i // 10)}\t{"f" if i < 12 else "o"}' for i, (a, n) in enumerate(zip(tage, seen))]
+    return json.dumps(j, separators=(',', ':')), '\n'.join(zeilen + [f'{now - 7200}\t12\t10\to']) + '\n'
+
+
 XP = 'xpub' + '6' * 107
 
 

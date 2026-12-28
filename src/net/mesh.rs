@@ -98,6 +98,11 @@ pub fn closed() {
     *lock(&OWN) = None;
 }
 
+/// ID und Port, unter denen dieser Node direkt zu erreichen ist. `None`, solange er so nichts anbietet.
+pub fn own() -> Option<([u8; 32], u16)> {
+    lock(&OWN).filter(|o| o.port != 0 && crate::way::now().mesh).map(|o| (o.id, o.port))
+}
+
 /// Wann welches Video wieder dran ist, und ob es zuletzt geklappt hat.
 #[derive(Default)]
 pub struct Entries {
@@ -221,6 +226,19 @@ async fn serve(conn: Connection, seat: Seat, mut send: SendStream, mut recv: Rec
             return;
         }
     };
+    if hash == crate::census::pseudo_hash() {
+        // Zensus: Die Antwort ist der Bericht. Er zählt nicht als Blob und braucht keinen Platz unter den Besuchern
+        let ip = crate::network::ip_of(&crate::bridge_iroh::ip_of(&conn));
+        let told = tokio::task::spawn_blocking(move || crate::census::answer(&ip)).await.ok().flatten();
+        match told {
+            Some(b) => drop(pour(&mut send, b, Duration::from_secs(20)).await),
+            None => {
+                let _ = send.write_all(&line(Resp::No(HAVE_NOT.into()))).await;
+                let _ = send.finish();
+            }
+        }
+        return;
+    }
     let turn = tokio::time::timeout(Duration::from_secs(10), TURN.acquire_many(if crate::limits::phone() { 3 } else { 1 })).await;
     let got = if turn.is_ok() { fetch(&conn, seat.clone(), hash.clone()).await } else { Err(FULL) };
     let (data, peer) = match got {
@@ -467,6 +485,21 @@ pub fn connect(id: &str) -> Result<Link, String> {
             Err(e)
         }
     }
+}
+
+/// Holt eine kleine Auskunft (Zensus) von einem Node, den man nur direkt erreicht. `at`: Adresse aus seinem Eintrag.
+pub fn note(id: &[u8; 32], at: SocketAddr, hash: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    if !loading() {
+        return Err("direkter Weg ist aus".into());
+    }
+    let id = EndpointId::from_bytes(id).map_err(|_| "keine gültige ID".to_string())?;
+    lock(&ADDRS).get_or_insert_with(HashMap::new).entry(id).or_insert_with(|| (Instant::now(), vec![at]));
+    let mut a = connect(&id.to_string())?.ask(hash)?;
+    let n = a.len;
+    let mut b = Vec::with_capacity(n);
+    (&mut a).take(n as u64).read_to_end(&mut b).map_err(|e| e.to_string())?;
+    if b.len() == n { Ok(b) } else { Err("unvollständig".into()) }
 }
 
 async fn dial(ep: &Endpoint, id: EndpointId, at: Vec<SocketAddr>) -> Result<Connection, String> {

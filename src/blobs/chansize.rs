@@ -129,6 +129,7 @@ pub fn want(id: &str) {
         let fresh = s.recs.get(&id).map(|r| now().saturating_sub(r.upd) < INCR_SECS).unwrap_or(false);
         if !fresh && !s.cur.contains(&id) && !s.want.contains(&id) && s.want.len() < 50 {
             s.want.push_back(id);
+            WAKE.notify_one();
         }
     });
 }
@@ -185,16 +186,26 @@ pub fn json(ids: &str, want_it: bool) -> String {
     })
 }
 
+static WAKE: std::sync::Condvar = std::sync::Condvar::new();
+
+/// Wartet, bis die Oberfläche nach einem Kanal fragt, höchstens so lange.
+fn rest(d: Duration) {
+    let g = ST.lock().unwrap_or_else(|e| e.into_inner());
+    let _ = WAKE.wait_timeout_while(g, d, |s| s.as_ref().is_none_or(|s| s.want.is_empty()));
+}
+
 pub fn start() {
     for w in 0..crate::limits::workers() {
     crate::thr::spawn(move || {
-        std::thread::sleep(Duration::from_secs(45 + 4 * w as u64));
+        // Bis der Node in Ruhe läuft, zählt er nur, wonach jemand fragt
+        let calm = std::time::Instant::now() + Duration::from_secs(45 + 4 * w as u64);
         loop {
             if crate::limits::pressure() {
                 std::thread::sleep(Duration::from_secs(60));
                 continue;
             }
-            match next_job() {
+            let early = calm.saturating_duration_since(std::time::Instant::now());
+            match next_job(!early.is_zero()) {
                 Some((id, full)) => {
                     let ok = run_job(&id, full);
                     with(|s| {
@@ -210,16 +221,17 @@ pub fn start() {
                     });
                     std::thread::sleep(Duration::from_secs(3));
                 }
-                None => std::thread::sleep(Duration::from_secs(30)),
+                None => rest(if early.is_zero() { Duration::from_secs(30) } else { early }),
             }
         }
     });
     }
 }
 
-fn next_job() -> Option<(String, bool)> {
+/// Der nächste Kanal: erst die, nach denen jemand fragt, dann die abonnierten (`asked`: nur die ersten).
+fn next_job(asked: bool) -> Option<(String, bool)> {
     let t = now();
-    let subs = crate::subs_run::ids();
+    let subs = if asked { Vec::new() } else { crate::subs_run::ids() };
     with(|s| {
         let pick = |s: &mut S, id: &str| -> Option<bool> {
             if s.retry_at.get(id).map(|&u| u > t).unwrap_or(false) {
@@ -441,4 +453,24 @@ fn full_count(id: &str) -> bool {
         save(s);
     });
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eine_frage_weckt_den_zaehler() {
+        let id = "c0de".repeat(10);
+        let t = std::time::Instant::now();
+        rest(Duration::from_millis(30));
+        assert!(t.elapsed() >= Duration::from_millis(30));
+        let h = std::thread::spawn(|| rest(Duration::from_secs(30)));
+        std::thread::sleep(Duration::from_millis(50));
+        want(&id);
+        h.join().unwrap();
+        assert!(t.elapsed() < Duration::from_secs(10));
+        assert_eq!(next_job(true), Some((id.clone(), true)));
+        with(|s| s.cur.remove(&id));
+    }
 }

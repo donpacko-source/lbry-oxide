@@ -4,18 +4,18 @@ name: Release
 # Android-App.
 # Die Android-App bekommt ihre feste Unterschrift im Schritt "apk" aus dem Geheimnis ANDROID_KEY des Projekts: "Passwort:Schlüsseldatei",
 # die Datei (PKCS12, Name "lbry") in Base64. Fehlt es, unterschreibt ein Lauf ohne Version nur zur Probe, und ein Release bricht ab.
-# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.8.0"
+# Start: unter Actions "Release" von Hand. Ohne Version liegen die Dateien danach als Artefakte am Lauf. Mit einer Version wie "v0.8.1"
 # entsteht zusätzlich ein Release als Entwurf. Öffentlich wird er erst mit "Publish release", dabei setzt GitHub auch den Tag.
 # Ein Tag startet absichtlich keinen Bau: Sonst legt das Veröffentlichen gleich den nächsten Entwurf an.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release als Entwurf anlegen, zum Beispiel v0.8.0 (leer: nur bauen)"
+        description: "Release als Entwurf anlegen, zum Beispiel v0.8.1 (leer: nur bauen)"
         type: string
         default: ""
       nur:
-        description: "Nur eines bauen und auf dem echten System prüfen: windows oder mac (leer: alles)"
+        description: "Nur eines bauen und auf dem echten System prüfen: windows, mac oder docker (leer: alles)"
         type: string
         default: ""
       lauf:
@@ -33,7 +33,7 @@ env:
 jobs:
   programm:
     name: ${{ matrix.name }}
-    if: inputs.nur == ''
+    if: inputs.nur == '' || inputs.nur == 'docker'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -122,6 +122,48 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
           if-no-files-found: error
+
+  # Image für Docker: dieselben Programme wie in den Linux-Paketen. Mit einer Version kommt es als ghcr.io/<projekt>:<version> zu GitHub.
+  # "latest" zeigt erst nach dem Veröffentlichen darauf (docker.yml)
+  docker:
+    name: Docker
+    needs: programm
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          path: dateien
+          merge-multiple: true
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - name: Programme bereitlegen
+        run: |
+          mkdir -p image; cp docker/Dockerfile docker/start.sh image/
+          for p in x86_64:amd64 arm64:arm64; do
+            mkdir -p "image/${p#*:}"; tar xzf "dateien/$BIN-linux-${p%%:*}.tar.gz" -O --wildcards "*/$BIN" > "image/${p#*:}/lbry-oxide"
+            chmod 755 "image/${p#*:}/lbry-oxide"; file "image/${p#*:}/lbry-oxide"
+          done
+      - name: Prüfen (x86-64)
+        run: docker buildx build --load --platform linux/amd64 -t probe:amd64 image && docker/test.sh probe:amd64
+      - name: Prüfen (ARM64, nachgebildet)
+        run: docker buildx build --load --platform linux/arm64 -t probe:arm64 image && DOCKER_DEFAULT_PLATFORM=linux/arm64 docker/test.sh probe:arm64
+      - name: Hochladen
+        if: startsWith(inputs.version, 'v')
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version }}
+        run: |
+          I="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr A-Z a-z)"; V="${TAG#v}"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --push --platform linux/amd64,linux/arm64 --build-arg VERSION="$V" -t "$I:$V" image
+          docker logout ghcr.io; docker buildx imagetools inspect "$I:$V" || echo "::warning::Das Image ist noch nicht für alle sichtbar: github.com/$GITHUB_REPOSITORY, Packages, Package settings, Change visibility"
 
   installer:
     name: windows-installer
@@ -328,7 +370,7 @@ jobs:
 
   release:
     name: Entwurf für das Release
-    needs: [programm, installer, mac-pruefen, apk]
+    needs: [programm, docker, installer, mac-pruefen, apk]
     if: startsWith(inputs.version, 'v')
     runs-on: ubuntu-22.04
     steps:
@@ -361,6 +403,7 @@ jobs:
           - Mac, Apple chip or Intel, macOS 13 or later: $BIN-macos.dmg
           - Linux PC or server: $BIN-linux-x86_64.tar.gz
           - Raspberry Pi (64-bit) and other ARM64 devices: $BIN-linux-arm64.tar.gz
+          - NAS, or anything with Docker: docker pull ghcr.io/donpacko-source/lbry-oxide:${TAG#v}, guide: $D/DOCKER.md
           - Android 7 or later (64-bit): $BIN-android.apk
 
           Windows, macOS and Android ask before the first start, because the files do not come from a store. On the Mac, open the app once, then allow it in System Settings, Privacy & Security, "Open Anyway".

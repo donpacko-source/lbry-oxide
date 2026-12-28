@@ -348,7 +348,7 @@ section[hidden]{display:none}
 .wg-tx{flex:1;min-width:0}.wg-tx b{display:block;font-size:14px}.wg-tx small{display:block;font-size:12.5px;line-height:1.45;color:var(--mut);margin-top:2px}.wg-tx em{display:inline-block;font-style:normal;font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid var(--bd);margin-top:5px}
 .wg-sw{flex:none;width:38px;height:22px;border-radius:11px;border:0;padding:0;background:var(--bd);position:relative;cursor:pointer;margin-top:2px}.wg-sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--card)}.wg-sw[aria-checked=true]{background:var(--ac)}.wg-sw[aria-checked=true]::after{left:18px}.wg-sw:disabled{cursor:default}
 .wg-q{margin:6px 0;line-height:1.5}
-.rt-dg{margin:10px 0}.rt-nd{border:1px solid var(--bd);border-radius:10px;padding:8px 10px;margin:0}.rt-nd b{display:block;font-size:13.5px}.rt-nd small{display:block;font-size:12px;color:var(--mut)}.rt-ar{font-size:12px;color:var(--mut);padding:4px 0 4px 18px;border-left:2px solid var(--bd);margin-left:14px}
+#rt_card{border-bottom:0}.rtp{line-height:1.6;max-width:62ch}.rtf{display:flex;gap:8px;margin:16px 0 4px}.rtf input{flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);font:inherit}.rtm{padding:10px 0}.rth{font-size:13px;color:var(--mut);margin:16px 0 0}.rtr .tt{padding-right:0}.rtr>button{flex:none}
 #ntb_cr{display:none!important}.crg-s{margin-top:0}
 .cmrow{display:flex;gap:10px;padding:12px;margin:0 0 8px;background:var(--card);border:1px solid var(--bd);border-radius:12px}
 .cmrep{margin-left:22px;padding:8px 10px;background:transparent;border:0;border-left:2px solid var(--bd);border-radius:0}
@@ -788,8 +788,7 @@ section[data-tab=upload][data-cp=yt] [data-cpc]:not([data-cpc=yt]){display:none!
 section[data-tab=upload][data-cp=sw] [data-cpc]:not([data-cpc=sw]){display:none!important}
 section[data-tab=upload][data-cp=od] [data-cpc]:not([data-cpc=od]){display:none!important}
 .rt-box{margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--bd);background:var(--soft);line-height:1.5}
-.rt-box.rt-ok{border-color:#2f9e6b}.rt-box.rt-no{border-color:#c9a14f}.rt-box.rt-wait,.rt-box.rt-unk{border-style:dashed}
-.rt-steps{margin:14px 0 0;padding-left:20px}.rt-steps li{margin:0 0 12px}.rt-steps li>b{display:block;margin-bottom:2px}
+
 section[data-tab=upload][data-cp=pub] [data-cpc]:not([data-cpc=pub]),section[data-tab=upload][data-cp=up] [data-cpc]:not([data-cpc=up]),section[data-tab=upload][data-cp=ve] [data-cpc]:not([data-cpc=ve]){display:none!important}
 #mycontent #mcx{display:none}
 /*BRFIND-V1*/
@@ -1167,10 +1166,30 @@ section[data-tab=settings] .card[data-sc]{padding-top:0;border-bottom:0!importan
 .sri{flex:none;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;border:1px solid var(--bd);background:none!important;color:var(--mut);font-size:12.5px;font-weight:600;font-style:italic;box-shadow:none;position:relative}.sri::after{content:"";position:absolute;inset:-10px}.sri[aria-expanded=true]{color:var(--ac);border-color:var(--ac)}.srt{padding:8px 0 12px;line-height:1.5;border-bottom:1px solid var(--bd)}.srs{padding:4px 0 10px;border-bottom:1px solid var(--bd)}
 input.sw{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:27px;margin:0;border-radius:99px;background:var(--soft);border:1px solid var(--bd);position:relative;cursor:pointer;transition:background .15s}input.sw::after{content:"";position:absolute;left:3px;top:50%;width:19px;height:19px;margin-top:-9.5px;border-radius:50%;background:var(--mut);transition:transform .15s,background .15s}input.sw:checked{background:var(--ac);border-color:var(--ac)}input.sw:checked::after{transform:translateX(19px);background:#fff}input.sw:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .dots{align-items:center;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}.dots button{width:34px;height:34px;min-height:0;padding:0!important;margin:0!important;border-radius:50%;background:none!important;border:2px solid transparent!important;box-shadow:none;display:grid;place-items:center}.dots button.on{border-color:var(--fg)!important}.dots i{width:22px;height:22px;border-radius:50%;display:block}
+.hmurl{display:flex;gap:16px;align-items:center;margin:14px 0 6px}.hmurl .qrbox{margin:0!important;flex:none}.hmurl b{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere;margin-bottom:3px}.hmurl button{margin-top:8px}
+.hmh{font-size:13px;color:var(--mut);margin:16px 0 2px}.hmdev{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--bd)}.hmdev b{display:block;font-weight:550;font-size:14.5px}
+.hmsg{min-height:20px;margin-top:8px;color:var(--fg)}
 .srm>summary,.srd>summary{display:flex;align-items:center;gap:10px;min-height:54px;cursor:pointer;list-style:none;font-size:15px;border-bottom:1px solid var(--bd)}.srm>summary{color:var(--mut)}.srm>summary::-webkit-details-marker,.srd>summary::-webkit-details-marker{display:none}.srm>summary::after,.srd>summary::after{content:"›";color:var(--mut);font-size:20px;transition:transform .15s}.srm[open]>summary::after,.srd[open]>summary::after{transform:rotate(90deg)}.srd>summary span{flex:1}.srd>summary em{font-style:normal;color:var(--mut);font-size:14px}.srm>summary::after{margin-left:auto}.srd[open]{padding-bottom:16px;border-bottom:1px solid var(--bd)}.srd[open]>summary{border-bottom:0}
 /*Handy-App: alles, was es dort nicht gibt (Eintrag im DHT, Abrufe von außen)*/
 html.phone .noph,html.phone #lt2.ph0{display:none!important}
-</style><script>/*LANG*/var LANG=(function(){var l="";try{l=localStorage.getItem("lang")||""}catch(e){}if(l!=="de"&&l!=="en")l="en";return l})();var DEC=LANG==="de"?",":".",LOC=LANG==="de"?"de-DE":"en-GB";document.documentElement.lang=LANG</script><script>/*I18N-LADER*/if(window.LANG!=='de')document.write('<script src="/i18n-en.js?v='+document.querySelector('meta[name=ui-v]').content+'"><\/script>')</script>
+</style><script>/*HEIMNETZ: Die Seite ist über den Port im Heimnetz geöffnet (src/net/homeui.rs). Dort läuft alles unverschlüsselt.
+Ohne Freigabe schickt die Seite deshalb nichts ab, was ein Passwort oder die 12 Wörter enthält oder Geld bewegt. Der Node lehnt es ebenfalls ab*/
+(function(){
+const H=window.HOME_MODE;if(!H)return;
+const F=window.fetch.bind(window),S=['pw','password','oldpw','old','new','words','src','kdf'],P=['/api/wallet/create','/api/wallet/restore','/api/wallet/reset','/api/wallet/reveal','/api/wallet/remove','/api/wallet/password','/api/kdf/account/','/api/agent/','/api/wallet/send','/api/wallet/channels/import','/api/tip/send','/api/unsupport/send','/api/update/send','/api/abandon/send','/api/buy/send','/api/repost/send','/api/channel/create','/api/channel/edit/send','/api/publish/create','/api/playlist/create','/api/yt/start','/api/kdf/start','/api/kdf/stop','/api/kdf/trade/order','/api/kdf/trade/cancel','/api/kdf/trade/unlock','/api/kdf/trade/recover','/api/kdf/trade/withdraw','/api/market/announce'];
+const NO='Im Heimnetz gesperrt: Zahlungen, Passwörter und die 12 Wörter gingen hier unverschlüsselt durchs WLAN. Öffne dafür die Oberfläche auf dem Gerät selbst oder erlaube es unter Einstellungen, Zugriff.';
+const secret=(p,b)=>{if(P.some(x=>p.startsWith(x)))return true;if(typeof b!=='string'||b.trim()[0]!=='{')return false;try{const j=JSON.parse(b);return S.some(k=>typeof j[k]==='string'&&j[k]!=='')}catch(e){return false}};
+let gone=false;
+window.fetch=async(u,o)=>{const p=String(u&&u.url||u).replace(location.origin,'').split('?')[0];
+ if(o&&o.method==='POST'&&!H.money&&p!=='/api/home'&&secret(p,o.body))return new Response(JSON.stringify({ok:false,error:window.tr?window.tr(NO):NO}),{status:200,headers:{'Content-Type':'application/json'}});
+ const r=await F(u,o);
+ /*Abgemeldet oder Passwort geändert: zurück zur Anmeldung*/
+ if(r.status===401&&p.startsWith('/api/')&&!gone){gone=true;location.reload()}
+ return r};
+/*Die Zwischenablage gibt der Browser nur auf dem Gerät selbst oder bei https her*/
+if(!navigator.clipboard)try{Object.defineProperty(navigator,'clipboard',{value:{writeText:t=>new Promise((ok,no)=>{const i=document.createElement('textarea');i.value=t;i.style.cssText='position:fixed;opacity:0';document.body.appendChild(i);i.select();let y=false;try{y=document.execCommand('copy')}catch(e){}i.remove();y?ok():no()})}})}catch(e){}
+})();
+</script><script>/*LANG*/var LANG=(function(){var l="";try{l=localStorage.getItem("lang")||""}catch(e){}if(l!=="de"&&l!=="en")l="en";return l})();var DEC=LANG==="de"?",":".",LOC=LANG==="de"?"de-DE":"en-GB";document.documentElement.lang=LANG</script><script>/*I18N-LADER*/if(window.LANG!=='de')document.write('<script src="/i18n-en.js?v='+document.querySelector('meta[name=ui-v]').content+'"><\/script>')</script>
 </head><body><script>/*LO*/try{if(localStorage.getItem('lo')==='1')document.documentElement.classList.add('lo')}catch(e){}</script><script>/*S1*/document.documentElement.classList.add('s1');
 /*HUELLE-V1: Beim Öffnen steht sofort das letzte Bild der Startseite da (siehe 08-bild.js, gemerkt von 71-startbild.js). Bis dahin bleibt die
  Seite unsichtbar (html.boot): Vorher liefen in der ersten Sekunde Teile anderer Seiten, leere Listen und deutsche Texte durchs Bild.*/
@@ -2129,6 +2148,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div class="sm mut" style="margin-top:6px">Die zwölf Wörter bleiben gleich, nur ihre Verschlüsselung wird erneuert. Danach ist das Wallet gesperrt.</div></details>
 </div>
 <div class="card" data-sc="acc">
+<details class="srd srb" id="acc_home" hidden><summary><span>Im Heimnetz öffnen</span><em id="acc_homev"></em></summary><div id="hm_body"></div></details>
 <details class="srd srb" id="acc_gs"><summary><span>Gast-Link</span><em id="acc_gsv"></em></summary>
 <div class="sm mut" id="gsstate" style="line-height:1.5">…</div>
 <input type="text" id="gslink" readonly autocomplete="off" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);margin-top:8px;display:none">
@@ -2264,7 +2284,7 @@ const ns=document.querySelector('section[data-tab=netz]');
 if(ns){
  const kids=[].slice.call(ns.children);
  kids.forEach(c=>{let g='sz';if(c.id==='br_card')g='br';else if(c.id==='rn')g='rf';c.dataset.ngc=g});
- const NG=[['br','iroh'],['rf','Reflector'],['sz','Netz & Abgabe'],['cz','Gewicht']];
+ const NG=[['br','iroh'],['rf','Reflector'],['sz','Netz & Abgabe'],['cz','Zensus']];
  let cur='br';try{const v=localStorage.getItem('nzg');if(v&&NG.some(x=>x[0]===v)&&!(v==='rf'&&DROID))cur=v}catch(e){}
  const set=k=>{cur=k;ns.dataset.ng=k;ns.querySelectorAll('.ntb .fc').forEach(b=>b.classList.toggle('on',b.dataset.k===k));try{localStorage.setItem('nzg',k)}catch(e){}};
  const bar=mk(NG,cur,set);bar.id='ntb_netz';[].forEach.call(bar.querySelectorAll('.fc'),b=>{if(b.dataset.k==='rf')b.classList.add('noph')});ns.insertBefore(bar,ns.firstChild);set(cur);
@@ -2522,6 +2542,46 @@ q.addEventListener('focus',()=>{if(!GUEST)hubLoad()});
 sec.addEventListener('click',e=>{const b=e.target.closest('.sri');if(!b)return;const t=b.closest('.sr').nextElementSibling;t.hidden=!t.hidden;b.setAttribute('aria-expanded',String(!t.hidden))});
 $('acc_ki').addEventListener('toggle',()=>{if($('acc_ki').open&&window.fdKiRender)window.fdKiRender()});
 start()})();
+</script>
+<script>/*HEIMNETZ-V1: Zugang für andere Geräte im Heimnetz, Einstellungen → Zugriff (src/net/homeui.rs)*/
+(function(){
+const box=$('acc_home'),b=$('hm_body');if(!box||!b||GUEST)return;
+const T=T0,E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e},H=window.HOME_MODE;let J=null,edit=false;
+const F='width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg);margin-top:8px';
+const field=(p,a)=>{const i=E('input');i.type='password';i.placeholder=T(p);i.autocomplete=a;i.setAttribute('aria-label',T(p));i.style.cssText=F;return i};
+const btn=(t,c,f)=>{const x=E('button',c,T(t));x.type='button';x.onclick=f;return x};
+async function post(o,msg,u){try{const j=await (await fetch(u||'/api/home',{method:'POST',body:JSON.stringify(o||{})})).json();if(!j.ok){msg.textContent=T(j.error||'Fehler');return false}J=j;paint();return true}catch(e){msg.textContent=T('Der Node antwortet nicht.');return false}}
+/*Neues Passwort eingeben, vom Heimnetz aus zusammen mit dem bisherigen*/
+function pwForm(first){const d=E('div'),old=H&&!first?field('Bisheriges Passwort','current-password'):null,a=field('Neues Passwort (mindestens 8 Zeichen)','new-password'),c=field('Neues Passwort wiederholen','new-password'),m=E('div','sm mut hmsg');
+ if(old)d.appendChild(old);d.append(a,c);
+ const go=btn(first?'Einschalten':'Speichern','',async()=>{m.textContent='';if([...a.value].length<8){m.textContent=T('Das Passwort braucht mindestens 8 Zeichen');return}if(a.value!==c.value){m.textContent=T('Die beiden Passwörter sind nicht gleich.');return}
+  go.disabled=true;const ok=await post(first?{key:a.value,on:true}:{key:a.value,now:old?old.value:''},m);go.disabled=false;if(ok)edit=false,paint()});
+ const l=E('div','inl');l.appendChild(go);if(!first)l.appendChild(btn('Abbrechen','alt',()=>{edit=false;paint()}));d.append(l,m);return d}
+function paint(){b.textContent='';if(!J)return;box.hidden=!J.possible;$('acc_homev').textContent=T(J.on?'an':'aus');
+ b.appendChild(E('div','sm mut',T('Öffne diese Oberfläche auch auf deinem Handy oder einem anderen PC. Dafür braucht sie ein Passwort. Aus dem Internet kommt niemand herein, auch nicht mit Passwort.')));
+ const msg=E('div','sm mut hmsg');
+ if(!J.on){if(J.password&&!edit){const l=E('div','inl');l.append(btn('Einschalten','',()=>post({on:true},msg)),btn('Passwort ändern','alt',()=>{edit=true;paint()}));b.append(l,msg)}else b.appendChild(pwForm(!J.password));return}
+ const url=H?location.origin:J.url;
+ if(J.problem){b.appendChild(E('div','sm warn',T(J.problem)))}
+ else if(url){const r=E('div','hmurl'),t=E('div'),k=E('b',null,url);k.translate=false;t.append(k,E('div','sm mut',T('Diese Adresse im Browser des anderen Geräts öffnen, im selben WLAN oder Netzwerk.')));const cp=btn('Adresse kopieren','alt',()=>copyText(url,msg));t.appendChild(cp);r.append(qrBox(url,112),t);b.appendChild(r)}
+ else{const n=E('div','sm mut',T('Dieses Gerät hat keine Adresse im Heimnetz. Auf einem gemieteten Server ist das normal, dort bleibt es beim SSH-Tunnel.'));n.style.marginTop='10px';b.appendChild(n)}
+ /*Windows lässt von sich aus niemanden herein*/
+ if(!H&&window.FW&&FW.win){const h=FW.hint();if(h&&(h[1]||h[0]===FW.note())){const w=E('div','sm warn');w.style.marginTop='10px';w.appendChild(E('div',null,h[0]));if(h[1])w.appendChild(btn('Firewall freigeben','alt',()=>FW.set(true)));b.appendChild(w)}}
+ /*Wallet und Handel*/
+ {const l=E('div','sr'),n=E('label','srl',T('Wallet auch im Heimnetz')),w=E('input','sw');w.type='checkbox';w.id='hm_money';n.htmlFor='hm_money';w.checked=!!J.money;l.append(n,w);
+  const h=E('div','srt sm mut',T('Ab Werk gesperrt: Die Übertragung ist nicht verschlüsselt. Wer in deinem WLAN mitliest, könnte dein Wallet-Passwort oder die 12 Wörter sehen. Schalte es nur in einem Netz ein, dem du vertraust.'));
+  const ask=E('div');w.onchange=async()=>{msg.textContent='';ask.textContent='';if(w.checked&&H){w.checked=false;const p=field('Passwort dieser Oberfläche','current-password'),g=btn('Erlauben','',async()=>{if(await post({money:true,now:p.value},msg)){H.money=true}});const x=E('div','inl');x.appendChild(g);ask.append(p,x);p.focus();return}
+   if(!await post({money:w.checked},msg))w.checked=!w.checked;else if(H)H.money=w.checked};b.append(l,h,ask)}
+ /*Angemeldete Geräte*/
+ if(J.logins.length){b.appendChild(E('div','hmh',T('Angemeldet')));J.logins.forEach(x=>{const r=E('div','hmdev'),n=E('span'),q=E('b',null,x.name);q.translate=false;n.append(q,E('span','sm mut',T('zuletzt')+' '+new Date(x.day*1000).toLocaleDateString(LOC,{day:'numeric',month:'short'})));r.append(n,btn('Abmelden','alt',()=>post(null,msg,'/api/home/logout?id='+x.id)));b.appendChild(r)})}
+ if(edit)b.appendChild(pwForm(false));
+ const l=E('div','inl');if(!edit)l.appendChild(btn('Passwort ändern','alt',()=>{edit=true;paint()}));
+ if(J.logins.length>1)l.appendChild(btn('Alle abmelden','alt',()=>post(null,msg,'/api/home/logout')));
+ if(H)l.appendChild(btn('Dieses Gerät abmelden','alt',async()=>{try{await fetch('/logout',{method:'POST'})}catch(e){}location.reload()}));
+ l.appendChild(btn('Ausschalten','alt',async()=>{if(H&&!confirm(T('Danach kommst du über das Heimnetz nicht mehr herein. Einschalten geht dann nur auf dem Gerät selbst. Trotzdem ausschalten?')))return;await post({on:false},msg)}));b.append(l,msg)}
+window.hmLoad=async()=>{try{J=await (await fetch('/api/home')).json();if(!J.ok)J=null}catch(e){J=null}if(J)paint()};
+box.addEventListener('toggle',()=>{if(box.open){hmLoad();if(window.FW)FW.load()}});document.addEventListener('fw',()=>{if(box.open&&J&&J.on&&!edit)paint()});hmLoad();
+})();
 </script>
 <script>/*ROLES-V1*/
 (function(){

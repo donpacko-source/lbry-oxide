@@ -291,7 +291,7 @@ async function claimGo(path,v){
  lastQ=v;chanCtx=null;const no=++lstNo,key=path+v,old=lstGet(key);
  if(old){showClaims(old.j);if(Date.now()-old.t<60000)return}else{claimMsg('frage Server …');$('cres-list').textContent='';skel($('cres-list'))}
  try{const j=await (await fetch(path+encodeURIComponent(v))).json();if(j.ok&&j.items.length)lstPut(key,j);if(no!==lstNo||old&&(!j.ok||lstSame(old.j,j)))return;showClaims(j)}catch(e){if(!old&&no===lstNo)claimMsg('nicht erreichbar')}}
-function qKind(v){v=v.trim();return /^(lbry:\/\/|@)/.test(v)?'resolve':'stream'}
+function qKind(v){v=v.trim();return /^(lbry:\/\/|@|https?:\/\/(www\.)?odysee\.com\/[^$])/.test(v)?'resolve':'stream'}
 function doSearch(v,mode){v=(v||'').trim();if(!v)return;mode=mode||qKind(v);lastQ=v;lastMode=mode;
  showTab('suchen');window.scrollTo(0,0);$('chead').textContent='Ergebnisse für „'+v+'“';$('rq').value=v;cmodePaint();
  const o=$('csort').value;

@@ -1,5 +1,6 @@
 //! Kleine Weboberfläche, nur std. Läuft auf 127.0.0.1:LBRY_UI_PORT (Standard 5580),
 //! bewusst nicht im Netzwerk erreichbar: sie darf Einstellungen ändern und Downloads starten.
+//! Für das Heimnetz gibt es auf Wunsch einen zweiten Port mit Passwort, siehe net/homeui.rs.
 //! Am Handy: Termux, dann im Browser http://127.0.0.1:5580 öffnen.
 //! Am Server: ssh -L 5580:127.0.0.1:5580 root@SERVER, dann am PC http://127.0.0.1:5580.
 
@@ -18,6 +19,8 @@ fn page(droid: &str) -> String {
     PAGE.replace("{{APP}}", &html_esc(&app_name())).replace("{{UIV}}", ui_version()).replace("{{DROID}}", droid)
 }
 
+static TCP_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
 pub fn run(tcp_port: u16) {
     let port: u16 = std::env::var("LBRY_UI_PORT").ok().and_then(|s| s.parse().ok()).unwrap_or(5580);
     let l = match TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)) {
@@ -30,6 +33,8 @@ pub fn run(tcp_port: u16) {
     println!("ui: http://127.0.0.1:{port}");
     open_browser(port);
     crate::thr::spawn(move || run_guest(tcp_port));
+    TCP_PORT.store(tcp_port, std::sync::atomic::Ordering::Relaxed);
+    crate::thr::spawn(|| crate::homeui::run(|s| serve(s, TCP_PORT.load(std::sync::atomic::Ordering::Relaxed))));
     for s in l.incoming().flatten() {
         crate::thr::spawn(move || serve(s, tcp_port));
     }
@@ -111,6 +116,14 @@ pub fn restart_now() {
     }
     let Ok(exe) = std::env::current_exe() else { return };
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(unix)]
+    if std::env::var("LBRY_DOCKER").is_ok_and(|v| v == "1") {
+        // Endet in einem Container das Programm, endet der Container. Deshalb ersetzt es sich an Ort und Stelle
+        use std::os::unix::process::CommandExt;
+        let e = crate::prog::command(&exe).args(&args).env("LBRY_RESTARTED", "1").exec();
+        eprintln!("neustart: {e}");
+        std::process::exit(75);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -780,6 +793,85 @@ fn agent_list_json() -> String {
     )
 }
 
+/// Anmeldeseite für das Heimnetz, deutsch oder englisch nach der Sprache des Browsers.
+fn home_login_page(req: &str) -> String {
+    let de = header(req, "accept-language").is_some_and(|v| v.trim_start().to_ascii_lowercase().starts_with("de"));
+    let t: &[(&str, &str, &str)] = &[
+        ("{{LANG}}", "de", "en"),
+        ("{{TITLE}}", "Anmelden", "Sign in"),
+        ("{{PW}}", "Passwort", "Password"),
+        ("{{GO}}", "Anmelden", "Sign in"),
+        ("{{HINT}}", "Das Passwort hast du beim Einrichten festgelegt. In Docker steht es sonst im Protokoll.", "You chose the password during setup. In Docker you find it in the log otherwise."),
+        ("{{WRONG}}", "Das Passwort stimmt nicht.", "The password is not correct."),
+        ("{{WAIT}}", "Zu viele Versuche. Warte noch {n} Sekunden.", "Too many attempts. Wait another {n} seconds."),
+        ("{{GONE}}", "Der Node antwortet nicht.", "The node does not answer."),
+    ];
+    t.iter().fold(HOME_LOGIN.replace("{{APP}}", &html_esc(&app_name())), |p, (k, d, e)| p.replace(k, if de { d } else { e }))
+}
+
+const HOME_LOGIN: &str = include_str!("assets/home-login.html");
+
+/// Tür für Verbindungen aus dem Heimnetz. `true`: Die Anfrage ist damit beantwortet.
+fn home_gate(s: &mut TcpStream, req: &str, method: &str, path: &str, body: &str, ip: std::net::IpAddr, signed_in: bool) -> bool {
+    let base = path.split('?').next().unwrap_or("");
+    let json = "application/json";
+    if method == "POST" {
+        // Fremde Webseiten im Browser desselben Geräts dürfen hier nichts auslösen
+        let host = header(req, "host").unwrap_or("");
+        if header(req, "origin").is_some_and(|o| !crate::homeui::same_origin(o, host)) {
+            respond(s, "403 Forbidden", "text/plain", "fremder Ursprung");
+            return true;
+        }
+    }
+    if !signed_in {
+        if base.starts_with("/git/") {
+            // git kennt keine Anmeldeseite, es fragt selbst nach Name und Passwort
+            if header(req, "authorization").is_some_and(|a| crate::homeui::basic_ok(ip, a)) {
+                return false;
+            }
+            let _ = write!(s, "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"LBRY Oxide\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            return true;
+        }
+        match (method, base) {
+            ("POST", "/login") => {
+                let pw = crate::hub::parse_json(body).ok().and_then(|j| j.get("key").and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
+                let (cookie, text) = match crate::homeui::login(ip, &pw, header(req, "user-agent").unwrap_or("")) {
+                    crate::homeui::Enter::In(t) => (crate::homeui::cookie_line(&t), "{\"ok\":true}".to_string()),
+                    crate::homeui::Enter::Wrong => (String::new(), "{\"ok\":false}".to_string()),
+                    crate::homeui::Enter::Wait(n) => (String::new(), format!("{{\"ok\":false,\"wait\":{n}}}")),
+                };
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Type: {json}\r\n{cookie}Cache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
+            }
+            ("GET", "/icon-192.png" | "/icon-512.png" | "/manifest.webmanifest") => return false,
+            ("GET", b) if !b.starts_with("/api/") && !b.starts_with("/file/") && !b.contains('.') => {
+                let p = home_login_page(req);
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{p}",
+                    p.len()
+                );
+            }
+            _ => respond(s, "401 Unauthorized", json, "{\"ok\":false,\"login\":true,\"error\":\"Nicht angemeldet\"}"),
+        }
+        return true;
+    }
+    if method == "POST" && base == "/logout" {
+        crate::homeui::logout(header(req, "cookie"), None);
+        respond(s, "200 OK", json, "{\"ok\":true}");
+        return true;
+    }
+    // KI-Schlüssel gelten nur auf dem Gerät selbst
+    if header(req, "authorization").is_some() {
+        respond(s, "403 Forbidden", "text/plain", "nur lokal");
+        return true;
+    }
+    if method == "POST" && base != "/api/home" && !crate::homeui::money() && crate::homeui::secret(base, body) {
+        respond(s, "200 OK", json, &crate::hub::error_json(crate::homeui::NO_MONEY));
+        return true;
+    }
+    false
+}
+
 /// Will der Browser über dieselbe Verbindung weiterfragen? HTTP/1.1 heißt ja, wenn er nichts anderes sagt.
 fn more_requests(req: &str) -> bool {
     let line = req.lines().next().unwrap_or("");
@@ -818,7 +910,9 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
     let req = String::from_utf8_lossy(&head).to_string();
     let cl: usize = header(&req, "content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
     // Alte Wallet-Dateien (mit Kanal-Schlüsseln und Einstellungen) sind oft größer als die üblichen Anfragen. Nur auf der eigenen Oberfläche.
-    let big = !guest && (req.starts_with("POST /api/wallet/restore ") || req.starts_with("POST /api/wallet/reset ") || req.starts_with("POST /api/wallet/channels/import ") || req.starts_with("POST /api/studio/overlay?"));
+    let home = if guest { None } else { crate::homeui::here() };
+    let home_in = home.is_some() && crate::homeui::session_ok(header(&req, "cookie").unwrap_or(""));
+    let big = !guest && (home.is_none() || home_in) && (req.starts_with("POST /api/wallet/restore ") || req.starts_with("POST /api/wallet/reset ") || req.starts_with("POST /api/wallet/channels/import ") || req.starts_with("POST /api/studio/overlay?"));
     if cl > 0 && cl <= if big { 8 * 1024 * 1024 } else { 16384 } {
         while body_bytes.len() < cl {
             match s.read(&mut buf) {
@@ -842,6 +936,11 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             return serve_pubthumb(&mut s, name.split('?').next().unwrap_or(""));
         }
     }
+    if let Some(ip) = home {
+        if home_gate(&mut s, &req, method, path, &body, ip, home_in) {
+            return;
+        }
+    }
     if guest {
         let ip = peer_ip.clone();
         if let Some(r) = guest_gate(&mut s, &req, method, path, &ip) {
@@ -853,10 +952,10 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
         .map(|h| h.to_ascii_lowercase())
         .map(|h| local_host(&h))
         .unwrap_or(false);
-    if !guest && !host_ok {
+    if !guest && home.is_none() && !host_ok {
         return respond(&mut s, "403 Forbidden", "text/plain", "nur lokal");
     }
-    if method == "POST" && !guest {
+    if method == "POST" && !guest && home.is_none() {
         if let Some(o) = header(&req, "origin") {
             let o = o.to_ascii_lowercase();
             if !local_origin(&o) {
@@ -889,7 +988,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
     }
     // Zugangsschlüssel (nur wenn gesetzt). Einmaliger Einstieg: /?token=... setzt ein Cookie und leitet auf / um.
     // /git/ gibt nur veröffentlichten Quellcode zum Lesen heraus, und `git clone` kann den Schlüssel nicht mitschicken.
-    if !guest && agent_bearer.is_none() && !path.starts_with("/git/") {
+    if !guest && home.is_none() && agent_bearer.is_none() && !path.starts_with("/git/") {
         if let Some(tok) = api_token() {
             if !token_ok(&req, tok) {
                 if method == "GET" && query_param(path, "token").map(|t| ct_eq(&t, tok)).unwrap_or(false) {
@@ -908,6 +1007,10 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
                 let link = crate::guest::token().map(|t| format!("/g/{t}")).unwrap_or_default();
                 let page = page("").replacen("<script>", &format!("<script>window.GUEST_MODE=true;window.GUEST_LINK=\"{link}\";"), 1);
                 respond_page(&mut s, &req, &page)
+            } else if home.is_some() {
+                crate::hub::warm();
+                let page = page("").replacen("<script>", &format!("<script>window.HOME_MODE={{money:{}}};", crate::homeui::money()), 1);
+                respond_page(&mut s, &req, &page)
             } else {
                 crate::hub::warm(); // Die Seite fragt gleich den Suchserver
                 respond_page(&mut s, &req, &page(&crate::droid::meta()))
@@ -921,6 +1024,19 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
                     static_asset(&mut s, p);
                 }
             }
+        }
+        ("GET", "/api/home") => respond(&mut s, "200 OK", "application/json", &crate::homeui::json()),
+        ("POST", "/api/home") => {
+            let t = match crate::homeui::change(&body) {
+                Ok(()) => crate::homeui::json(),
+                Err(e) => crate::hub::error_json(&e),
+            };
+            respond(&mut s, "200 OK", "application/json", &t)
+        }
+        ("POST", p) if p == "/api/home/logout" || p.starts_with("/api/home/logout?") => {
+            let id = query_param(p, "id").filter(|i| i.len() == 12 && i.bytes().all(|b| b.is_ascii_hexdigit()));
+            crate::homeui::logout(None, id.as_deref());
+            respond(&mut s, "200 OK", "application/json", &crate::homeui::json())
         }
         ("GET", "/api/perf") => respond(&mut s, "200 OK", "application/json", &crate::perflog::json()),
         ("GET", "/api/traffic") => respond(&mut s, "200 OK", "application/json", &crate::traffic::json()),
@@ -2317,6 +2433,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
         }
         ("GET", "/api/census/me") => respond(&mut s, "200 OK", "application/json", &crate::census::mine_json()),
         ("GET", "/api/census") => respond(&mut s, "200 OK", "application/json", &crate::census::last_json()),
+        ("GET", "/api/census/days") => respond(&mut s, "200 OK", "application/json", &crate::census::days_json()),
         ("POST", "/api/census/run") => {
             let text = match crate::census::run_in_node() {
                 Ok(()) => "{\"ok\":true}".to_string(),
@@ -2861,7 +2978,7 @@ fn query_param(path: &str, key: &str) -> Option<String> {
     None
 }
 
-fn percent_decode(s: &str) -> Option<String> {
+pub fn percent_decode(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -3268,7 +3385,8 @@ fn pct_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+            // `get`: hinter dem Prozentzeichen kann auch ein Umlaut stehen
+            if let Some(Ok(v)) = s.get(i + 1..i + 3).map(|h| u8::from_str_radix(h, 16)) {
                 o.push(v);
                 i += 3;
                 continue;

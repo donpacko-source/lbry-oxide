@@ -33,7 +33,7 @@ async function loadRes(){
   $('rs_sram').textContent=fmt(j.mem_total-j.mem_avail)+' von '+fmt(j.mem_total);$('rs_thr').textContent=String(j.threads);$('rs_load').textContent=j.load1;
   $('rs_bar').style.width=(j.disk_total?Math.min(100,100*j.disk_used/j.disk_total):0)+'%';
   $('rs_bar').style.background=j.disk_warning?'var(--bad)':'var(--ac)';
-  $('rs_blobs').textContent=(j.blob_files||0).toLocaleString('de-DE');$('rs_refl').textContent=j.reflector_gb?j.reflector_gb+' GB':'aus';
+  $('rs_blobs').textContent=(j.blob_files||0).toLocaleString(LOC);$('rs_refl').textContent=j.reflector_gb?j.reflector_gb+' GB':'aus';
   if(!limDirty&&document.activeElement!==$('lim_in'))$('lim_in').value=j.limit_gb;
   {const G=1073741824,other=Math.max(0,j.disk_used-j.blobs),res=j.reserve||0,usable=Math.max(0,Math.floor((j.disk_total-other-res)/G));
    const S=$('lim_sug');const sig=usable+'|'+j.limit_gb;if(S._sig!==sig){S._sig=sig;S.textContent='';

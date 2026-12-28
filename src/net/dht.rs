@@ -1593,19 +1593,22 @@ pub fn bridge_find() -> Vec<Ipv4Addr> {
 }
 
 // ------------------------------------------------------------------ Zensus der Nodes (siehe census.rs und docs/TECHNICAL.md, Abschnitt 9)
-// Schlüssel je Halbtag (UTC). Die DHT speichert IP und Blob-Port; die Zahlen holt der Suchende beim Node selbst.
+// Schlüssel je Halbtag und Stunde (UTC). Die DHT speichert Kennung, IP und Blob-Port; die Zahlen holt der Suchende beim Node selbst.
 
-pub fn census_announce(slot: &str) -> Result<usize, String> {
-    entry_allowed()?;
-    let node = NODE.get().ok_or("DHT läuft nicht")?;
-    if offline(node) {
-        return Err("DHT hat noch keine Kontakte".into());
-    }
-    Ok(node.announce_verbose(crate::census::key_for_slot(slot)).stored)
+/// Kennung dieses Nodes im DHT.
+pub fn own_id() -> Option<[u8; 48]> {
+    NODE.get().map(|n| n.node_id())
 }
 
-/// Unter einem festen Schlüssel eintragen (IP und Blob-Port), für den Feed-Einstieg (feed_meet.rs).
-pub fn feed_announce(key: [u8; 48]) -> Result<usize, String> {
+/// Unter einer anderen Kennung und mit einem anderen Port eintragen. Geht nur mit der Liste aller Nodes, sonst gibt es 0 zurück.
+pub fn announce_as(key: [u8; 48], id: [u8; 48], port: u16) -> usize {
+    let Some(node) = NODE.get().filter(|_| entry_allowed().is_ok()) else { return 0 };
+    let Some(mut map) = node.net_map_listed() else { return 0 };
+    node.announce_bulk_as(&mut map, &[key], Duration::from_secs(20), id, port).first().map_or(0, |b| b.stored)
+}
+
+/// Unter einem festen Schlüssel eintragen (IP und Blob-Port), für Zensus und Feed-Einstieg (feed_meet.rs).
+pub fn announce_key(key: [u8; 48]) -> Result<usize, String> {
     entry_allowed()?;
     let node = NODE.get().ok_or("DHT läuft nicht")?;
     if offline(node) {
@@ -1619,11 +1622,13 @@ pub fn visible() -> bool {
     announce_enabled() && crate::settings::node_on()
 }
 
-/// Alle (IP, Blob-Port), die bei den nächsten Nodes unter dem Schlüssel des Halbtags stehen.
-pub fn census_find(slot: &str) -> Vec<(Ipv4Addr, u16)> {
-    let mut out = find_addrs(crate::census::key_for_slot(slot));
-    out.retain(|(ip, p)| *p != 0 && !ip.is_private() && !ip.is_loopback());
-    out
+/// Alle Einträge unter einem Schlüssel des Zensus. `None`: Das LBRY-Netz hat nicht geantwortet.
+pub fn census_find(key: [u8; 48]) -> Option<Vec<lbry_dht::wire::CompactPeer>> {
+    let node = NODE.get().filter(|n| !offline(n))?;
+    keep_list(node);
+    let mut out = node.find_sure(key)?;
+    out.retain(|p| p.tcp_port != 0 && !p.ip.is_private() && !p.ip.is_loopback());
+    Some(out)
 }
 
 /// Alle (IP, Port) unter einem Schlüssel, ungefiltert.

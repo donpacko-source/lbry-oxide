@@ -1,6 +1,7 @@
 # Reihenfolge der Teile von src/ui.html (siehe bauen.py)
 html html/00-kopf.html 0
 css css/01-haupt.css 0
+js js/start/04-heimnetz.js 0
 js js/sprache/02-lang.js 0
 js js/sprache/03-sprache-lader.js 0
 extern js/sprache/03-sprache-en.js assets/i18n-en.js
@@ -89,6 +90,7 @@ js js/creator/24d-bezahlen-reposts-v1.js n
 js js/wallet/26-wallet-tabs-v1.js n
 js js/schichten/27-polish-v1.js n
 js js/einstellungen/28-einstellungen-v1.js n
+js js/einstellungen/29-heimnetz-v1.js n
 js js/einstellungen/29-roles-v1.js n
 js js/schichten/30a-direkt-v1.js n
 html html/31-abstand.html 0

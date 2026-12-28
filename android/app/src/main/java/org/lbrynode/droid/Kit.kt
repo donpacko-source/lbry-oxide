@@ -168,6 +168,29 @@ fun Drop(s: String, state: String = "", start: Boolean = false, muted: Boolean =
     Line()
 }
 
+/** Thema mit Zeichen, einem Satz und einem Wert rechts, wie auf der Node-Seite am PC. Antippen klappt die Einzelheiten auf. */
+@Composable
+fun Topic(
+    ic: List<String>?, c: Color, title: String, sub: String, value: String = "", bar: Float = -1f, start: Boolean = false, end: (@Composable () -> Unit)? = null,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val p = pal
+    var open by remember(title) { mutableStateOf(start) }
+    Row(Modifier.fillMaxWidth().let { m -> if (content != null) m.tap { open = !open } else m }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (ic != null) Box(Modifier.padding(end = 13.dp).size(40.dp).clip(RoundedCornerShape(11.dp)).background(p.soft), Alignment.Center) { Ic(ic, 20.dp, c, stroke = 1.6f) }
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            T(title, 15.5f, 600)
+            if (sub.isNotEmpty()) T(sub, 13f, 400, p.mut, Modifier.padding(top = 4.dp), lh = 17f, raw = true)
+            if (bar >= 0f) Bar(bar, modifier = Modifier.padding(top = 8.dp))
+        }
+        if (value.isNotEmpty()) T(value, 15f, 600, raw = true)
+        if (end != null) end()
+        if (content != null) Ic(if (open) Icons.top else Icons.down, 14.dp, p.mut, Modifier.padding(start = 9.dp), stroke = 2f)
+    }
+    if (open && content != null) Column(Modifier.padding(bottom = 14.dp), content = content)
+    Line()
+}
+
 /** Knopf. main: der wichtige Schritt in Akzentfarbe mit Zeichen, sonst ruhig. */
 @Composable
 fun Btn(s: String, modifier: Modifier = Modifier, main: Boolean = false, c: Color? = null, live: Boolean = true, on: () -> Unit) {
@@ -261,11 +284,35 @@ fun nf(n: Int): String = nf(n.toLong())
 
 /** Datenmenge wie auf der Webseite, auch null. */
 fun sz(b: Long): String = when {
-    b >= 1L shl 30 -> String.format(java.util.Locale.US, "%.2f GB", b / 1073741824.0)
-    b >= 1L shl 20 -> String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0)
+    b >= 1L shl 30 -> dec(b / 1073741824.0, 2) + " GB"
+    b >= 1L shl 20 -> dec(b / 1048576.0, 1) + " MB"
     b >= 1024 -> "${Math.round(b / 1024.0)} KB"
     else -> "$b B"
 }
+
+/** Kurze Datenmenge für Zeilen: „343 GB“ statt „342,90 GB“ */
+fun szs(b: Long): String {
+    val u = listOf("B", "KB", "MB", "GB", "TB")
+    var v = b.toDouble()
+    var i = 0
+    while (v >= 1000 && i < 4) {
+        v /= 1024
+        i++
+    }
+    val d = if (i == 0 || v >= 100) 0 else if (v >= 10) 1 else 2
+    val t = num(v, d).let { if (d > 0) it.trimEnd('0').trimEnd('.') else it }
+    return (if (german) t.replace('.', ',') else t) + " " + u[i]
+}
+
+/** „343 von 500 GB“ statt zweimal GB */
+fun szOf(a: Long, b: Long): String {
+    val x = szs(a)
+    val y = szs(b)
+    return (if (x.substringAfter(' ') == y.substringAfter(' ')) x.substringBefore(' ') else x) + (if (german) " von " else " of ") + y
+}
+
+/** Zahl zum Anzeigen, mit dem Komma der Sprache. Was an den Node geht, macht `num`. */
+fun dec(v: Double, d: Int): String = num(v, d).let { if (german) it.replace('.', ',') else it }
 
 /** Laufzeit */
 fun up(s: Long): String = if (s >= 86400) "${s / 86400} ${if (german) "T" else "d"} ${s % 86400 / 3600} h" else if (s >= 3600) "${s / 3600} h ${s % 3600 / 60} min" else "${s / 60} min"

@@ -1,53 +1,40 @@
-/*CREATOR-V3*/
+/*Creator, Sichern, Odysee: den eigenen Kanal auf diesem Node behalten. Das Sichern selbst steht in 67b-sichern.js*/
 (function(){
-const s=document.querySelector('section[data-tab=upload]'),bar=document.getElementById('ntb_cr');if(!s||!bar||!window.crSet)return;
-const $=id=>document.getElementById(id);
-const tr=x=>(window.tr?window.tr(x):x);
-const V={"ok_t": "Von außen erreichbar", "ok_1": "Dein Anschluss ist von außen erreichbar. Du kannst direkt von zuhause anbieten und brauchst keinen VPS. Weiter mit Schritt 4.", "sv_t": "Dieser Node läuft auf einem Server", "sv_1": "Er läuft selbst als Brücke und hat eine öffentliche Adresse. Du brauchst keine Portfreigabe und keinen zweiten VPS.", "sv_2": "Die Schritte unten gelten für Creator, die von zuhause anbieten. Sie tragen die Brücken-ID dieses Nodes bei sich ein.", "w_t": "Prüfung läuft …", "w_1": "Der Node fragt deinen Router. Das dauert einen Moment.", "n_t": "Nicht erreichbar", "n_0": "Von außen kommt niemand zu dir.", "n_1": "Weder der Router noch die Prüfung über eine Brücke konnten eine Freigabe bestätigen.", "n_2": "Dein Anbieter teilt die öffentliche Adresse mit anderen (CGNAT oder DS-Lite). Eine Portfreigabe hilft hier nicht.", "n_3": "Der Router hat die Freigabe abgelehnt.", "n_4": "Der Router lässt keine Freigabe per Programm zu oder wurde nicht gefunden.", "n_5": "Router oder Firewall blockiert den Port.", "n_9": "Nimm den Weg über deinen eigenen VPS (Schritte 2 und 3).", "u_t": "Prüfung hier nicht möglich", "u_1": "Dieses Gerät kann die Erreichbarkeit nicht selbst messen (zum Beispiel am Handy). Wenn du am Router keine Freigabe einrichten kannst, nimm den Weg über den VPS.", "s_br": "Brücke:", "s_c": "mit der Brücke verbunden", "s_v": "verbinde …", "s_srv": "Dieser Node läuft selbst als Brücke", "s_off": "aus", "s_sp": "Speicher:", "s_miss": "nicht erreichbar, Laufwerk prüfen", "s_id": "Eigene ID", "s_blobs": "Blobs", "s_seed": "Seeder verbunden"};
-const c=document.createElement('div');c.className='card';c.id='rt_card';c.dataset.cpc='rt';
-c.innerHTML="<h2>Inhalte von Odysee sichern</h2><div class=\"sm mut\" style=\"margin-top:6px\">Ein Video bleibt nur im Netz, solange jemand es anbietet. Wenn Odysee wegfällt, tragen die Nodes der Creator selbst. So bringst du deinen Kanal zuverlässig ins Netz, ohne öffentliche Brücken und ohne fremde Server.</div><div id=\"rt_chk\" class=\"rt-box\"></div><div id=\"rt_st\" class=\"sm\" style=\"margin-top:8px\"></div><div class='rt-dg'><div class='sm' style='font-weight:600'>So kommt dein Pi mit Speicher ins Netz</div><div class='rt-nd'><b>Raspberry Pi mit Speicher</b><small>Seeder zu Hause, USB-Platte oder SSD</small></div><div class='rt-ar'>baut die Verbindung selbst nach außen auf (iroh)</div><div class='rt-nd'><b>VPS oder Heim-Anschluss mit Portfreigabe</b><small>Brücke, nur eine Tür, speichert nichts</small></div><div class='rt-ar'>holt Blobs nur bei Bedarf</div><div class='rt-nd'><b>LBRY-Apps und Zuschauer</b><small>finden deine Videos wie gewohnt</small></div><div class='inl' style='margin-top:8px'><button type='button' class='alt' data-rt='br'>Zur iroh-Karte</button></div></div><details class='mdet' style='margin-top:10px'><summary class='sm'><b>Wie komme ich an meinen Schlüssel von Odysee?</b></summary><div class='sm mut' style='margin-top:6px;line-height:1.6'>Die Odysee-App bietet keinen Schlüssel-Export. Ob die Anmeldung in der LBRY-Desktop-App mit derselben E-Mail dein Konto lädt, ist nicht bestätigt. Neuere Konten mit Wander haben eine Wiederherstellungsphrase, sichere sie. Ohne Schlüssel kannst du den Kanal nicht übernehmen, deine Videos bleiben aber im Netz, solange jemand sie anbietet. Alles Weitere klärt der Odysee-Support. Bewahre Schlüssel und Phrase nur auf deinem eigenen Gerät auf.</div></details><ol class=\"rt-steps\"><li><b>Prüfen, ob du einen VPS brauchst</b><div class=\"sm mut\">Die Prüfung oben läuft automatisch. Steht dort „Von außen erreichbar“, kannst du direkt von zuhause anbieten und gleich zu Schritt 4 springen. Sonst brauchst du Schritt 2 und 3.</div></li><li><b>Eigenen VPS einrichten (nur ohne Portfreigabe)</b><div class=\"sm mut\">Miete einen kleinen Linux-Server (Debian oder Ubuntu) mit öffentlicher IPv4-Adresse. Er leitet nur Verbindungen weiter, dein Speicher bleibt zuhause. Installiere dort den Node und öffne in der Firewall den UDP-Port 7843 sowie die Ports, die dir die Brücken-Karte nennt. Öffne die Oberfläche des VPS nur per SSH-Tunnel, nie offen im Internet. Wähle im Reiter „iroh“ die Rolle „Brücke“ und stelle unter „Brücke“ den Zugang auf „Nur Eingeladene“, dann nutzt nur dein Heim-Node die Brücke. Kopiere dort deine Brücken-ID.</div><div class=\"inl\" style=\"margin-top:6px\"><button type=\"button\" class=\"alt\" data-rt=\"br\">Zur iroh-Karte</button></div></li><li><b>Node zuhause installieren (PC oder Pi)</b><div class=\"sm mut\">Installiere denselben Node auf deinem PC oder Pi und wähle im Reiter „iroh“ die Rolle „Seeder“. Trage unter der Szene bei „Fest eintragen“ die Brücken-ID deines VPS ein. Sobald die Szene eine Verbindung zeigt, erreicht dich das Netz auch hinter Mobilfunk, CGNAT oder einem Router ohne Freigabe. Kopiere deine „Seeder-ID“ und trage sie beim VPS unter „Nur Eingeladene“ ein.</div><div class=\"inl\" style=\"margin-top:6px\"><button type=\"button\" class=\"alt\" data-rt=\"br\">Zur iroh-Karte</button></div></li><li><b>Speicher anschließen</b><div class=\"sm mut\">Schließe eine USB-Platte oder SSD an den PC oder Pi an und binde sie unter „Node → Speicher → Externe Speicher“ ein. Plane Platz ein: Ein durchschnittliches Video ist etwa 216 MB groß, 1 TB reicht für rund 4.600 davon.</div><div class=\"inl\" style=\"margin-top:6px\"><button type=\"button\" class=\"alt\" data-rt=\"sp\">Zum Speicher</button></div></li><li><b>Inhalte bereitstellen</b><div class=\"sm mut\">Veröffentliche neue Videos über „Hochladen“ und „Veröffentlichen“. Für bestehende Videos deines Kanals öffne das Kanalmenü und wähle „Alle Videos laden“, lass die Sichtbarkeit an und den Node laufen. Jedes Video, das du vollständig hast und anbietest, bleibt im Netz.</div></li></ol><div class=\"sm mut\" style=\"margin-top:8px\">Bis die Veröffentlichung steht, bekommst du das Programm und die Anleitung für den VPS im LBRY-Discord. Rechtliches zur Brücke (Sitzungsprotokoll, Haftung) findest du bei „Brücke“. Das ist keine Rechtsberatung.</div>";
+const s=document.querySelector('section[data-tab=upload]'),bar=$('ntb_cr');if(!s||!bar||!window.crSet)return;
+const T=T0,DOCS='https://github.com/donpacko-source/lbry-oxide/blob/main/docs/';
+const c=el('div','card');c.id='rt_card';c.dataset.cpc='rt';c.appendChild(el('h2',null,'Odysee'));
+c.appendChild(el('div','rtp',T('Sichere deinen Kanal auf diesem Node. Dann bleiben deine Videos im LBRY-Netz, auch wenn Odysee sie einmal nicht mehr anbietet. Ein Schlüssel ist dafür nicht nötig.')));
+const f=el('form','rtf'),i=el('input'),go=el('button',null,T('Suchen')),hit=el('div'),own=el('div');
+i.type='text';i.placeholder=T('@Kanal oder Link von Odysee');i.setAttribute('aria-label',i.placeholder);i.autocomplete='off';i.spellcheck=false;i.enterKeyHint='search';f.append(i,go);c.append(f,hit,own);
+/*Zeilen zum Aufklappen*/
+const more=(t,text,label,fn)=>{const d=el('details','srd srb'),u=el('summary');u.appendChild(el('span',null,T(t)));d.append(u,el('div','sm mut',T(text)));if(label){const b=el('button','alt',T(label)),l=el('div','inl');b.type='button';b.onclick=fn;l.appendChild(b);d.appendChild(l)}c.appendChild(d)};
+const box=el('div');box.style.height='18px';c.appendChild(box);
+more('Kommen andere zu mir durch?','Andere Nodes mit LBRY Oxide holen deine Videos direkt bei dir ab, meist auch ohne offenen Port am Router. Ältere LBRY-Apps erreichen dich über einen offenen Port oder eine Brücke. Unter „Netzwerk“ siehst du, was bei dir gerade geht.','Zum Netzwerk',()=>{showTab('netz');window.scrollTo(0,0)});
+more('Welches Gerät eignet sich?','Eines, das immer läuft: ein NAS, ein Raspberry Pi oder ein PC mit großer Platte. Ein durchschnittliches Video belegt etwa 216 MB, auf 1 TB passen rund 4.600.','Anleitung für NAS und Raspberry Pi',()=>window.open(DOCS+(LANG==='de'?'DOCKER.de.md':'DOCKER.md'),'_blank','noopener'));
+more('Unter dem Kanal weiter veröffentlichen','Dafür brauchst du den Schlüssel des Kanals, und Odysee bietet keinen Export dafür an. Hast du den Kanal auch in LBRY Desktop, übernimmst du dort die Wallet-Datei. Ob ein Konto von Odysee sich in LBRY Desktop laden lässt, ist nicht sicher.','Datei oder Schlüssel einlesen',()=>{showTab('wallet');setTimeout(()=>window.keyFileOpen&&window.keyFileOpen(),300)});
 s.appendChild(c);
-const b=document.createElement('button');b.type='button';b.className='fc';b.dataset.k='rt';b.textContent=tr("Inhalte von Odysee sichern");b.onclick=()=>window.crSet('rt');bar.appendChild(b);
-c.querySelectorAll('[data-rt]').forEach(x=>x.onclick=()=>{
- if(x.dataset.rt==='br'){showTab('netz');const t=document.querySelector('#ntb_netz .fc[data-k=br]');if(t)t.click()}
- else showTab('speicher');
- window.scrollTo(0,0)});
-function paintChk(kind,title,parts){const e=$('rt_chk');e.className='rt-box rt-'+kind;e.textContent='';
- const h=document.createElement('b');h.textContent=title;e.appendChild(h);
- parts.forEach(p=>{const d=document.createElement('div');d.className='sm';d.style.marginTop='4px';d.textContent=p;e.appendChild(d)})}
-function sp(box,txt,mono){const x=document.createElement('span');x.textContent=txt;if(mono)x.style.fontFamily='monospace';box.appendChild(x);return x}
+const b=el('button','fc',T('Inhalte von Odysee sichern'));b.type='button';b.dataset.k='rt';b.onclick=()=>window.crSet('rt');bar.appendChild(b);
+/*Ein Kanal: schon gesichert (mit Stand) oder mit Knopf zum Sichern*/
+let found=null,mine=[],size={},timer=0;
+function row(x){if(pnChans.has(x.id)&&pnInfo[x.id])return pnChanRow(pnInfo[x.id],Math.floor(Date.now()/1000));
+ const d=el('div','pnrow'),t=el('div','pntx'),n=el('div','tt',x.name),z=size[x.id],p=z&&(z.cnt?z:z.part);n.translate=false;d.appendChild(avatar(x.name,'av',x.id));
+ t.append(n,el('div','pnsub',p&&p.cnt?(z.cnt?'':'≥ ')+nf(p.cnt)+' '+T(p.cnt===1?'Eintrag':'Einträge')+' · '+fmt(p.bytes):T('wird gezählt …')));
+ const k=el('button',null,T('Kanal sichern'));k.type='button';k.onclick=e=>{e.stopPropagation();pnChan(x.id,x.name,()=>load())};d.append(t,k);
+ d.onclick=()=>{showTab('suchen');window.scrollTo(0,0);loadChannel(x.id,0,x.name)};d.classList.add('rtr');return d}
+function paint(){hit.textContent='';own.textContent='';if(found)hit.appendChild(row(found));
+ if(mine.length){own.appendChild(el('div','rth',T(mine.length===1?'Dein Kanal':'Deine Kanäle')));mine.forEach(x=>own.appendChild(row(x)))}
+ if(pnChans.size){const a=el('button','alt',T('Alles Gesicherte ansehen'));a.type='button';a.style.marginTop='10px';a.onclick=()=>{showTab('videos');libSetTab('pn');window.scrollTo(0,0)};own.appendChild(a)}}
+async function load(){clearTimeout(timer);if(document.hidden||s.hidden||s.dataset.cp!=='rt')return;
+ try{const j=await (await fetch('/api/channel/list')).json();mine=(j.ok&&j.channels||[]).filter(x=>x.claim_id).map(x=>({id:x.claim_id,name:cleanName(x.name)||x.name}))}catch(e){}
+ await pnChanLoad(0);const ids=[...mine,...(found?[found]:[])].map(x=>x.id);
+ if(ids.length)try{size=(await (await fetch('/api/chansize?ids='+ids.join(',')+'&want=1')).json()).sizes||{}}catch(e){}
+ if(!found||hit.firstChild||!busy)paint();timer=setTimeout(load,ids.some(x=>!(size[x]&&size[x].cnt))?4000:20000)}
 let busy=false;
-async function chk(){if(busy||!$('rt_chk'))return;busy=true;
- try{
-  let pm=null,st=null,vo=null;
-  try{pm=await (await fetch('/api/portmap')).json()}catch(e){}
-  try{st=await (await fetch('/api/bridge')).json()}catch(e){}
-  try{vo=await (await fetch('/api/volumes')).json()}catch(e){}
-  const reach=st&&st.reach;
-  const okDirect=(reach&&reach.ok===true)||(pm&&(pm.v4==='ok'||pm.v6==='ok'));
-  if(st&&st.mode==='serve')paintChk('ok',V.sv_t,[V.sv_1,V.sv_2]);
-  else if(okDirect)paintChk('ok',V.ok_t,[V.ok_1]);
-  else if(pm&&(pm.v4==='suche'||pm.v6==='suche'))paintChk('wait',V.w_t,[V.w_1]);
-  else if(pm||reach){
-   let why=V.n_1;
-   if(pm&&(pm.ext_kind==='cgnat'||pm.ext_kind==='dslite'))why=V.n_2;
-   else if(pm&&pm.v4==='abgelehnt')why=V.n_3;
-   else if(pm&&pm.v4==='kein_router')why=V.n_4;
-   else if(reach&&reach.why==='zu')why=V.n_5;
-   paintChk('no',V.n_t,[V.n_0,why,V.n_9])}
-  else paintChk('unk',V.u_t,[V.u_1]);
-  const box=$('rt_st'),n=document.createDocumentFragment();
-  const add=(t,mono)=>sp(n,t,mono);
-  const gap=()=>add('   ·   ');
-  add(V.s_br);add(' ');
-  if(st&&st.mode==='seed'){add(st.connected?V.s_c:V.s_v);if(st.id){add(' · ');add(V.s_id);add(' ');add(st.id.slice(0,16)+'…',1)}}
-  else if(st&&st.mode==='serve'){add(V.s_srv);add(' · ');add(String(st.seeders||0));add(' ');add(V.s_seed)}
-  else add(V.s_off);
-  if(vo&&vo.ok&&vo.current){const cu=vo.current;gap();add(V.s_sp);add(' ');
-   if(cu.missing)add(V.s_miss);else{add(cu.path||'blobs',1);add(' · ');add(String(cu.files||0));add(' ');add(V.s_blobs)}}
-  box.textContent='';box.appendChild(n);
- }finally{busy=false}}
+f.onsubmit=async e=>{e.preventDefault();let v=i.value.trim();if(!v||busy)return;if(!/^(@|https?:|lbry:)/.test(v))v='@'+v;/*Link zu einem Video: der Kanal davor genügt*/v=v.replace(/^((?:https?:\/\/(?:www\.)?odysee\.com\/|lbry:\/\/)?@[^\/?]+).*$/,'$1');busy=true;go.disabled=true;found=null;hit.textContent='';hit.appendChild(el('div','sm mut rtm',T('wird gesucht …')));let m='';
+ try{const j=await (await fetch('/api/resolve?u='+encodeURIComponent(v))).json(),x=j.ok&&(j.items||[])[0];if(!j.ok)m=j.error||'Fehler';else if(!x)m='Diesen Kanal gibt es nicht.';
+  else if(x.kind==='channel')found={id:x.claim_id,name:cleanName(x.name)||x.name};else if(x.channel_id)found={id:x.channel_id,name:cleanName((/@[^#:\/]+/.exec(x.url||'')||[''])[0])||x.channel_id.slice(0,8)};else m='Das gehört zu keinem Kanal.'}catch(x){m='Der Node antwortet nicht.'}
+ busy=false;go.disabled=false;if(found){paint();load()}else{hit.textContent='';hit.appendChild(el('div','sm rtm',T(m)))}};
 const cs=window.crSet;
-window.crSet=function(k,load){const r=cs.apply(this,arguments);if(k==='rt')chk();return r};
-setInterval(()=>{if(document.hidden||s.hidden||s.dataset.cp!=='rt')return;chk()},15000);
+window.crSet=function(k){const r=cs.apply(this,arguments);if(k==='rt'){paint();load()}return r};
+document.addEventListener('visibilitychange',load);
 })();

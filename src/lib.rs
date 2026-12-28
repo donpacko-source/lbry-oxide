@@ -134,6 +134,8 @@ mod meta_store;
 mod settings;
 #[path = "content/guest.rs"]
 mod guest;
+#[path = "net/homeui.rs"]
+mod homeui;
 #[path = "blobs/blobtrack.rs"]
 mod blobtrack;
 #[path = "blobs/progressive.rs"]
@@ -166,6 +168,8 @@ mod served;
 mod viewcount;
 #[path = "stats/census.rs"]
 mod census;
+#[path = "stats/census_days.rs"]
+mod census_days;
 #[path = "content/getall.rs"]
 mod getall;
 #[path = "content/lists.rs"]

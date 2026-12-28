@@ -1,0 +1,22 @@
+name: Docker
+
+# Wird ein Release veröffentlicht, heißt sein Image ab dann auch "latest". Gebaut und geprüft hat es schon der Release-Lauf (release.yml).
+on:
+  release:
+    types: [published]
+
+permissions:
+  packages: write
+
+jobs:
+  latest:
+    if: "!github.event.release.prerelease"
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          I="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr A-Z a-z)"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$I:latest" "$I:${TAG#v}"

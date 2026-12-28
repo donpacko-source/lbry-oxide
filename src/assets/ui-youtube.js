@@ -5,7 +5,8 @@ const T=x=>window.tr?window.tr(x):x,N=n=>(typeof nf==='function'?nf(n):String(n)
 const mk=(t,c,x,st)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=T(x);if(st)e.style.cssText=st;return e};
 const raw=(x,css)=>window.rawEl(x,css||'');
 const post=async(u,o)=>{const j=await (await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:o===undefined?'':JSON.stringify(o)})).json();if(!j.ok)throw new Error(j.error||T('Fehler'));return j};
-const size=b=>b>=1e9?(b/1e9).toFixed(1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
+const dec=(v,d)=>v.toFixed(d).replace('.',DEC);
+const size=b=>b>=1e9?dec(b/1e9,1)+' GB':Math.max(1,Math.round(b/1e6))+' MB';
 const VID=/\.(mp4|m4v|mov|webm|mkv|avi|mpe?g|3gp|wmv|flv)$/i;
 
 /* ---------- ZIP vom Gerät lesen. zipList (Inhaltsverzeichnis) steht in 24p ---------- */
@@ -84,11 +85,11 @@ async function paintPick(){pick.textContent='';if(!L.length||feeding)return;
  L.forEach(x=>{const r=mk('label',null,undefined,'display:flex;gap:12px;align-items:center;padding:11px 2px;border-top:1px solid var(--bd)'+(x.done?';opacity:.55':''));
   const c=document.createElement('input');c.type='checkbox';c.checked=!!SEL[x.id]&&!x.done;c.disabled=x.done;c.onchange=()=>{if(c.checked)SEL[x.id]=1;else delete SEL[x.id];sum()};r.appendChild(c);
   const t=mk('div',null,undefined,'flex:1;min-width:0'),n=mk('div',null,undefined,'overflow:hidden;text-overflow:ellipsis;white-space:nowrap');n.appendChild(raw(x.title,'white-space:nowrap'));
-  const s=mk('div','sm mut');s.textContent=[x.date?new Date(x.date).toLocaleDateString():'',size(x.size),x.done?T('übernommen'):x.note?T(x.note):''].filter(Boolean).join(' · ');t.append(n,s);r.appendChild(t);li.appendChild(r)});
+  const s=mk('div','sm mut');s.textContent=[x.date?new Date(x.date).toLocaleDateString(LOC):'',size(x.size),x.done?T('übernommen'):x.note?T(x.note):''].filter(Boolean).join(' · ');t.append(n,s);r.appendChild(t);li.appendChild(r)});
  pick.appendChild(li);
  const kb=mk('div',null,undefined,'margin-top:16px;padding:14px 0;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);display:grid;gap:6px');kb.id='yt_cost';pick.appendChild(kb);
  const kr=(l,v,big,css)=>{const r=mk('div',null,undefined,'display:flex;justify-content:space-between;gap:12px;align-items:baseline'+(css?';'+css:''));r.append(mk('span',big?'':'sm mut',l),mk(big?'b':'span',big?'':'sm',v));kb.appendChild(r)};
- const lbc=n=>n.toFixed(4)+' LBC';
+ const lbc=n=>dec(n,4)+' LBC';
  const f=mk('div',null,undefined,'margin-top:16px;display:grid;gap:12px'),css='width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);margin-top:4px';
  const row=(l,e)=>{const w=mk('label','sm',l);e.style.cssText=css;w.appendChild(e);f.appendChild(w);return e};
  const ch=row('Kanal',document.createElement('select'));ch.id='yt_ch';
@@ -154,7 +155,7 @@ function paintFeed(){const e=document.getElementById('yt_feed');if(!e)return;con
 function paintRun(){run.textContent='';const it=J.items;if(!it.length&&!J.on)return;
  const n=it.filter(i=>i.state==='fertig').length,open=it.filter(i=>i.state!=='fertig'&&i.state!=='fehler').length;
  const h=mk('div',null,undefined,'margin-top:16px;padding-top:14px;border-top:1px solid var(--bd)'),t=mk('div',null,undefined,'display:flex;justify-content:space-between;align-items:baseline;gap:12px');
- t.append(mk('b',null,N(n)+' '+T('von')+' '+N(it.length)+' '+T('übernommen')),mk('span','sm mut',J.on?(J.spent/1e8).toFixed(3)+' / '+(J.limit/1e8).toFixed(3)+' LBC':''));h.appendChild(t);
+ t.append(mk('b',null,N(n)+' '+T('von')+' '+N(it.length)+' '+T('übernommen')),mk('span','sm mut',J.on?dec(J.spent/1e8,3)+' / '+dec(J.limit/1e8,3)+' LBC':''));h.appendChild(t);
  const pb=mk('div',null,undefined,'height:4px;border-radius:2px;background:var(--bd);margin:10px 0;overflow:hidden'),pi=mk('i',null,undefined,'display:block;height:100%;background:#2e9e5b;width:'+(it.length?n/it.length*100:0)+'%');pb.appendChild(pi);h.appendChild(pb);
  const fe=mk('div','sm');fe.id='yt_feed';h.appendChild(fe);if(J.msg)h.appendChild(mk('div','sm mut',J.msg,'margin-top:4px'));if(err){const er=mk('div','sm',undefined,'margin-top:4px;color:var(--bad)');er.appendChild(raw(err));h.appendChild(er)}
  if(J.on){const b=mk('button','alt',J.stopping?'hält an …':'Anhalten',undefined);b.type='button';b.id='yt_stop';b.disabled=J.stopping;b.style.marginTop='10px';b.onclick=async()=>{quit=true;try{J=await post('/api/yt/stop')}catch(e){}paintRun()};h.appendChild(b)}

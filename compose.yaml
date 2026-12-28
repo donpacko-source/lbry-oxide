@@ -1,0 +1,22 @@
+# LBRY Oxide in Docker, for a NAS, a Raspberry Pi (64-bit) or a home server.
+#
+#   docker compose up -d
+#   docker compose logs | grep -i password      (if you left the password empty)
+#
+# Then open http://<address of the device>:5582 in your browser.
+# Guide: docs/DOCKER.md, auf Deutsch: docs/DOCKER.de.md
+services:
+  lbry-oxide:
+    image: ghcr.io/donpacko-source/lbry-oxide:latest
+    container_name: lbry-oxide
+    restart: unless-stopped
+    # Needed: only this way the node sees who is in your home network, and others can reach it
+    network_mode: host
+    environment:
+      # Password for the interface, at least 8 characters. Empty: the node makes one up and writes it to the log
+      LBRY_UI_PASSWORD: ""
+      # Owner of the files in ./data. "id" shows your numbers
+      PUID: "1000"
+      PGID: "1000"
+    volumes:
+      - ./data:/data

@@ -308,9 +308,11 @@ fun Thumb(x: Item, modifier: Modifier, radius: Dp, small: Boolean, mark: Boolean
                 Modifier.align(Alignment.BottomStart).padding(8.dp).background(Color(0xb8000000), RoundedCornerShape(6.dp)).padding(7.dp, 3.dp), ls = .02f,
             )
         }
-        if (!small) {
+        // Ein Dreieck nur, wo es etwas abzuspielen gibt. Artikel tragen stattdessen Textzeilen
+        val plays = x.media.isEmpty() || x.media.startsWith("video/") || x.media.startsWith("audio/")
+        if (!small && (plays || x.isText)) {
             Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).size(38.dp).background(Color(0xb3041014), CircleShape), Alignment.Center) {
-                Ic(Icons.play, 16.dp, Color.White, Modifier.padding(start = 2.dp), fill = true)
+                if (plays) Ic(Icons.play, 16.dp, Color.White, Modifier.padding(start = 2.dp), fill = true) else Ic(Icons.lines, 18.dp, Color.White)
             }
         }
         if (x.fee) {

@@ -121,7 +121,7 @@ const BAND_KEYS=['price','blobs','used','req','dht','net','hash'];
 function bandBuild(){const t=$('btrk');t.textContent='';
  for(let r=0;r<1;r++)BAND_KEYS.forEach(k=>{if(GUEST&&k!=='price')return;const d=el('span','bi');d.dataset.k=k;d.hidden=true;t.appendChild(d)})}
 function bandSet(k,html){document.querySelectorAll('#btrk .bi[data-k='+k+']').forEach(d=>{if(d._h!==html){d._h=html;d.innerHTML=html}const h=!html;if(d.hidden!==h)d.hidden=h})}
-const nf=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const nf=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,DEC===','?'.':',');
 function numPaint(s){if(GUEST)return;
  if(s.blobs!=null)bandSet('blobs','<b>'+nf(s.blobs)+'</b> Blobs');
  if(s.used_bytes!=null)bandSet('used','<b>'+fmt(s.used_bytes)+'</b> belegt');
@@ -905,7 +905,7 @@ async function claimGo(path,v){
  lastQ=v;chanCtx=null;const no=++lstNo,key=path+v,old=lstGet(key);
  if(old){showClaims(old.j);if(Date.now()-old.t<60000)return}else{claimMsg('frage Server …');$('cres-list').textContent='';skel($('cres-list'))}
  try{const j=await (await fetch(path+encodeURIComponent(v))).json();if(j.ok&&j.items.length)lstPut(key,j);if(no!==lstNo||old&&(!j.ok||lstSame(old.j,j)))return;showClaims(j)}catch(e){if(!old&&no===lstNo)claimMsg('nicht erreichbar')}}
-function qKind(v){v=v.trim();return /^(lbry:\/\/|@)/.test(v)?'resolve':'stream'}
+function qKind(v){v=v.trim();return /^(lbry:\/\/|@|https?:\/\/(www\.)?odysee\.com\/[^$])/.test(v)?'resolve':'stream'}
 function doSearch(v,mode){v=(v||'').trim();if(!v)return;mode=mode||qKind(v);lastQ=v;lastMode=mode;
  showTab('suchen');window.scrollTo(0,0);$('chead').textContent='Ergebnisse für „'+v+'“';$('rq').value=v;cmodePaint();
  const o=$('csort').value;
@@ -3202,7 +3202,7 @@ async function loadRes(){
   $('rs_sram').textContent=fmt(j.mem_total-j.mem_avail)+' von '+fmt(j.mem_total);$('rs_thr').textContent=String(j.threads);$('rs_load').textContent=j.load1;
   $('rs_bar').style.width=(j.disk_total?Math.min(100,100*j.disk_used/j.disk_total):0)+'%';
   $('rs_bar').style.background=j.disk_warning?'var(--bad)':'var(--ac)';
-  $('rs_blobs').textContent=(j.blob_files||0).toLocaleString('de-DE');$('rs_refl').textContent=j.reflector_gb?j.reflector_gb+' GB':'aus';
+  $('rs_blobs').textContent=(j.blob_files||0).toLocaleString(LOC);$('rs_refl').textContent=j.reflector_gb?j.reflector_gb+' GB':'aus';
   if(!limDirty&&document.activeElement!==$('lim_in'))$('lim_in').value=j.limit_gb;
   {const G=1073741824,other=Math.max(0,j.disk_used-j.blobs),res=j.reserve||0,usable=Math.max(0,Math.floor((j.disk_total-other-res)/G));
    const S=$('lim_sug');const sig=usable+'|'+j.limit_gb;if(S._sig!==sig){S._sig=sig;S.textContent='';

@@ -1,0 +1,13 @@
+<!doctype html><html lang="{{LANG}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="dark light"><title>{{APP}}</title><link rel="icon" href="/icon-192.png"><link rel="manifest" href="/manifest.webmanifest">
+<style>
+:root{--bg:#0c0d10;--fg:#ececee;--mut:#8b8d96;--bd:rgba(255,255,255,.12);--soft:#16181d;--ac:#6fb8a8;--on:#0c0d10}
+@media(prefers-color-scheme:light){:root{--bg:#fff;--fg:#0a0b0d;--mut:#555a64;--bd:rgba(0,0,0,.16);--soft:#f3f5f7;--ac:#0e8574;--on:#fff}}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:24px}
+form{width:100%;max-width:340px}img{width:64px;height:64px;clip-path:inset(1.5%);display:block;margin:0 0 18px}h1{font-size:23px;line-height:1.2;margin:0 0 22px;font-weight:650;letter-spacing:-.01em}
+label{display:block;font-size:13.5px;color:var(--mut);margin:0 0 7px}input{width:100%;font:inherit;color:var(--fg);background:var(--soft);border:1px solid var(--bd);border-radius:12px;padding:13px 14px;outline:0}input:focus{border-color:var(--ac)}
+button{width:100%;margin-top:14px;font:inherit;font-weight:600;border:0;border-radius:12px;padding:13px;background:var(--ac);color:var(--on);cursor:pointer}button:disabled{opacity:.55;cursor:default}
+#m{min-height:22px;margin-top:12px;font-size:14px;color:#ff8a7d}@media(prefers-color-scheme:light){#m{color:#b3261e}}.h{font-size:13px;color:var(--mut);margin-top:6px}
+</style></head><body><form id="f"><img src="/icon-192.png" alt=""><h1>{{APP}}</h1><label for="k">{{PW}}</label><input id="k" type="password" autocomplete="current-password" autofocus required><button id="b">{{GO}}</button><div id="m" role="alert"></div><div class="h">{{HINT}}</div></form>
+<script>(function(){const f=document.getElementById('f'),k=document.getElementById('k'),b=document.getElementById('b'),m=document.getElementById('m');let t=0;
+function wait(n){clearInterval(t);b.disabled=true;const w=()=>{if(n<=0){clearInterval(t);b.disabled=false;m.textContent='';return}m.textContent='{{WAIT}}'.replace('{n}',n--)};w();t=setInterval(w,1000)}
+f.onsubmit=async e=>{e.preventDefault();b.disabled=true;m.textContent='';try{const j=await (await fetch('/login',{method:'POST',body:JSON.stringify({key:k.value})})).json();if(j.ok){location.replace('/');return}b.disabled=false;k.select();if(j.wait)wait(j.wait);else m.textContent='{{WRONG}}'}catch(x){b.disabled=false;m.textContent='{{GONE}}'}}})()</script></body></html>

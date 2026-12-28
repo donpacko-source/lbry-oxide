@@ -504,9 +504,26 @@ pub fn hubs() -> Vec<String> {
         .collect()
 }
 
-/// Macht aus Eingaben wie `name`, `@kanal/name` oder `lbry://…` eine gültige URL.
+/// `https://odysee.com/@kanal:a/video:b` als `@kanal#a/video#b`. Nach dem Doppelpunkt steht dort der Anfang der Claim-ID.
+fn odysee_path(t: &str) -> Option<String> {
+    let r = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://"))?;
+    let p = r.strip_prefix("www.").unwrap_or(r).strip_prefix("odysee.com/")?;
+    let p = p.split(['?', '#']).next()?.trim_end_matches('/');
+    let p = crate::ui::percent_decode(p)?;
+    if p.is_empty() || p.starts_with('$') {
+        return None;
+    }
+    let part = |s: &str| match s.rsplit_once(':') {
+        Some((n, id)) if !n.is_empty() && !id.is_empty() && id.len() <= 40 && id.bytes().all(|b| b.is_ascii_hexdigit()) => format!("{n}#{id}"),
+        _ => s.to_string(),
+    };
+    Some(p.split('/').map(part).collect::<Vec<_>>().join("/"))
+}
+
+/// Macht aus Eingaben wie `name`, `@kanal/name`, `lbry://…` oder einem Link von Odysee eine gültige URL.
 pub fn clean_url(input: &str) -> Result<String, String> {
-    let t = input.trim();
+    let link = odysee_path(input.trim());
+    let t = link.as_deref().unwrap_or(input.trim());
     let t = t.strip_prefix("lbry://").unwrap_or(t);
     if t.is_empty() || t.len() > 300 {
         return Err("URL leer oder zu lang".to_string());
@@ -1730,12 +1747,19 @@ pub fn kind_filter(kind: &str) -> (&'static str, &'static [&'static str]) {
 /// Wie weit ein Veröffentlichungsdatum in der Zukunft liegen darf (Ankündigung): eine Woche.
 pub const FUTURE_SLACK: u64 = 7 * 86400;
 
+/// So alt darf ein Video in den Trends höchstens sein.
+const TREND_DAYS: u64 = 365;
+
 pub fn discover_params_k(kind: &str, order: &str, lang: &str, tags: &[String], days: u64, offset: u64, n: usize, now: u64) -> String {
     let (types, default_tags) = kind_filter(kind);
     let tags: Vec<String> = if tags.is_empty() { default_tags.iter().map(|t| t.to_string()).collect() } else { tags.to_vec() };
     let tags = &tags[..];
+    // Trends unter allen Videos: Was gerade läuft, ist fast immer jünger als ein Jahr, und die kürzere Liste sortiert der Suchserver mehr als
+    // doppelt so schnell. Bei seltenen Inhalten und Themen bliebe dagegen zu wenig übrig.
+    let recent = order == "trend" && tags.is_empty() && types == "\"video\"";
     let mut p = format!("{{\"claim_type\":\"stream\",\"stream_types\":[{types}],\"has_source\":true,\"has_channel_signature\":true,\"valid_channel_signature\":true,\"limit_claims_per_channel\":2");
     match order {
+        "trend" if recent => p.push_str(&format!(",\"order_by\":[\"trending_group\",\"trending_mixed\"],\"release_time\":[\">{}\",\"<{}\"]", now.saturating_sub(TREND_DAYS * 86400), now + FUTURE_SLACK)),
         "trend" => p.push_str(&format!(",\"order_by\":[\"trending_group\",\"trending_mixed\"],\"release_time\":\"<{}\"", now + FUTURE_SLACK)),
         "top" => {
             p.push_str(",\"order_by\":[\"effective_amount\"]");

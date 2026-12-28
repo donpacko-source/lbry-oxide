@@ -38,3 +38,6 @@ mirrors.tsv
 /dht_*.txt
 /hubs_found.tsv
 __pycache__/
+home_ui.txt*
+home_ui_login.tsv*
+census_days.tsv
