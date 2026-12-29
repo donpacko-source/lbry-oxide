@@ -55,7 +55,7 @@ def wallet(path):
     if path == '/api/wallet/history':
         return dict(ok=True, server='hub', items=[
             dict(kind='Empfangen', net=1000000000, fee=None, height=1700000, time=now - 86400, conf=540, proof='nohdr', txid='ab' * 32),
-            dict(kind='Tip gesendet', net=-5012300, fee=12300, height=1700100, time=now - 40000, conf=250, proof='nohdr', txid='cd' * 32),
+            dict(kind='Trinkgeld', net=-5012300, fee=12300, height=1700100, time=now - 40000, conf=250, proof='nohdr', txid='cd' * 32),
             dict(kind='Gesendet', net=-200012300, fee=12300, height=0, time=0, conf=0, proof='', txid='ef' * 32)])
     if path == '/api/wallet/sent':
         return dict(ok=True, sent=[dict(time=now - 90000, amount=200000000, fee=12300, to='bQxT7mPd3kLs9VnYw2RzHc8uJe5fAg4KtN', txid='ef' * 32)])

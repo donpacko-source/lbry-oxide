@@ -152,7 +152,10 @@ object Bell {
             }
             (k == "video" || k == "comment") && to.isNotEmpty() -> work { Item.list(Api.get("/api/claims?ids=$to").optJSONArray("items")).firstOrNull()?.let { Play.open(it) } ?: Store.say(tr("Das Video lässt sich gerade nicht öffnen")) }
             chan.isNotEmpty() && k == "video" -> Chan.open(chan, name)
-            k == "comment" -> Make.go("km")
+            k == "comment" -> {
+                openArea("upload")
+                Make.go("km")
+            }
             else -> {
                 openArea("feed")
                 if (to.isNotEmpty()) work {

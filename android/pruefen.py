@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 PKG = "org.lbryoxide.app"
 PORT = "5780"
 # Der Prüflauf ist auf drei Rechner verteilt (siehe android.yml). NUR: von Hand gewählte Teile, dann nur auf einem
-TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("tempo", "bereiche", "studio", "kdf", "laden", "sichern", "klassisch"), "drei": ("system", "creator", "artikel", "live", "passwort", "konten", "zeichen", "melden")}
+TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal", "melden"), "zwei": ("tempo", "bereiche", "studio", "kdf", "laden", "sichern", "klassisch"), "drei": ("system", "creator", "artikel", "live", "passwort", "konten", "zeichen")}
 NUR = os.environ.get("NUR", "").strip()
 MEINE = tuple(NUR.split()) if NUR else TEILE.get(os.environ.get("TEIL", ""), sum(TEILE.values(), ()))
 
@@ -638,7 +638,8 @@ def creator():
             shot("n3_lizenz")
             direkt("CC BY 4.0.*", 2)
         if press("Or take a prepared file", 2):
-            direkt("urlaub.mp4.*", 4)
+            # Die Datei gibt es nicht wirklich. Nach zehn Sekunden geht es ohne Länge und Größe des Bildes weiter
+            direkt("urlaub.mp4.*", 15)
         press("Check cost", 4)
         shot("n3_kosten")
         print("  Ändern", texts(60))
@@ -1508,6 +1509,7 @@ def sichern():
 def glocke(l):
     """Antwortet wie die Glocke des Nodes. `l`: Nachrichten, die neueste zuletzt. Was gesehen und gelesen ist, merkt sie sich wie der Node."""
     s = dict(rev=1, seen=0, off="")
+    art = {"mention": "reply", "repost": "like", "quote": "like", "alarm": "swap"}
 
     def stand(q=None, b=None):
         rev = s["rev"] * 1000 + len(l)
@@ -1516,7 +1518,7 @@ def glocke(l):
         if q and q.get("look"):
             s["seen"] = len(l)
         return dict(ok=True, n=len(l), seen=s["seen"], new=sum(i >= s["seen"] and not x.get("read") for i, x in enumerate(l)), off=[], version=True, rev=rev,
-                    items=[dict(dict(g="", about="", to="", thumb="", num=0, read=False, on=False), **x, n=i + 1, new=i >= s["seen"]) for i, x in reversed(list(enumerate(l)))])
+                    items=[dict(dict(about="", to="", thumb="", num=0, read=False, on=False), **x, g=art.get(x["k"], x["k"]), n=i + 1, new=i >= s["seen"]) for i, x in reversed(list(enumerate(l)))])
 
     def seen(q, b):
         s["seen"], s["rev"] = max(s["seen"], json.loads(b)["n"]), s["rev"] + 1
@@ -1545,7 +1547,7 @@ def melden():
     t = int(time.time())
     note = lambda i, k, n, x, **z: dict(id=i, t=t + 5, ch="d1" * 20, name=n, text=x, k=k, **z)
     MELD["/api/channel"] = dict(ok=True, total=2, items=[dict(kind="stream", claim_id="c%d" % i * 20, name="v%d" % i, title=x, url="lbry://@technikkanal#d/v%d" % i, channel_id="d5" * 20, sd_hash="ab" * 48, size=9 ** 8, media_type="video/mp4", duration=300, release_time=t - i * 86400 * 9) for i, x in enumerate(("Neuer Akku im Test", "Älteres Video"))])
-    l.append(note("a0", "reply", "@anna", "Kam schon an, während die App offen ist", g="f"))
+    l.append(note("a0", "reply", "@anna", "Kam schon an, während die App offen ist"))
     time.sleep(65)
     meldungen("App offen, etwas Neues ist da (erwartet: keine)")
     shot("x0_offen")
@@ -1553,11 +1555,11 @@ def melden():
     time.sleep(3)
     print("WECKER", [z.strip()[:200] for z in adb("shell", "dumpsys", "alarm").splitlines() if "TICK" in z][:4])
     m = pruef_daten.CL[0]["claim_id"]
-    l += [note("a1", "reply", "@ben", "Bei mir läuft es seit gestern ohne Probleme.", g="f", about="Neue Version", to="51" * 32), note("a2", "mention", "@werk", "Frag am besten @donpacko", g="f", to="52" * 32),
-          note("a3", "like", "@anna", "", g="f", about="Neue Version", to="51" * 32), note("a4", "repost", "@ben", "", g="f", about="Neue Version", to="51" * 32),
-          note("a5", "comment", "@ben", "Läuft das auch auf dem Pi 5?", g="v", about="Mein erstes Video über den Node", to=m, on=True), note("a6", "lbc", "", "tip", g="v", num=500000000, about="Mein erstes Video über den Node", to="ab" * 32),
-          note("a7", "lbc", "", "", g="v", num=100000000000, to="ac" * 32), note("a8", "video", "@technikkanal", "Neuer Akku im Test", g="a", to="c0" * 20, on=True), note("a9", "live", "@garten", "Werkstatt am Abend", g="a", to="s1"),
-          note("b1", "swap", "LTC", "1840.50000000 LBC", g="h", num=0, about="0.04400000 LTC", to="u1")]
+    l += [note("a1", "reply", "@ben", "Bei mir läuft es seit gestern ohne Probleme.", about="Neue Version", to="51" * 32), note("a2", "mention", "@werk", "Frag am besten @donpacko", to="52" * 32),
+          note("a3", "like", "@anna", "", about="Neue Version", to="51" * 32), note("a4", "repost", "@ben", "", about="Neue Version", to="51" * 32),
+          note("a5", "comment", "@ben", "Läuft das auch auf dem Pi 5?", about="Mein erstes Video über den Node", to=m, on=True), note("a6", "lbc", "", "tip", num=500000000, about="Mein erstes Video über den Node", to="ab" * 32),
+          note("a7", "lbc", "", "", num=100000000000, to="ac" * 32), note("a8", "video", "@technikkanal", "Neuer Akku im Test", to="c0" * 20, on=True), note("a9", "live", "@garten", "Werkstatt am Abend", to="s1"),
+          note("b1", "swap", "LTC", "1840.50000000 LBC", num=0, about="0.04400000 LTC", to="u1")]
     # Bildschirm aus, Handy in Ruhe, dann der Wecker, den sonst Android alle 15 Minuten schickt
     adb("shell", "input", "keyevent", "223")
     adb("shell", "dumpsys", "deviceidle", "force-idle")
@@ -1680,7 +1682,7 @@ def kanal():
     neu(16)
     adb("shell", "input", "keyevent", "3")
     time.sleep(3)
-    l.append(dict(id="u" + nxt, k="update", g="n", t=int(time.time()), ch="", name=nxt, text=own, to=""))
+    l.append(dict(id="u" + nxt, k="update", t=int(time.time()), ch="", name=nxt, text=own, to=""))
     time.sleep(75)
     print("MITTEILUNG", [z.strip() for z in adb("shell", "dumpsys", "notification", "--noredact").splitlines() if "android.title=" in z or "android.text=" in z][:8])
     adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
@@ -1775,8 +1777,11 @@ def konten():
     roll("WALLETS ON THIS NODE|Wallets on this node")
     shot("k2_liste")
     print("  Liste", texts(60))
-    if press("Rename", 1.5):
+    if press("Rename", 1.5) and direkt("Wallet 1", 1.5):
         langsam("Zweitkonto")
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1.5)
+        shot("k2_umbenennen")
         press("Save", 4)
         print("  umbenannt", stand())
     if press("Switch", 6):

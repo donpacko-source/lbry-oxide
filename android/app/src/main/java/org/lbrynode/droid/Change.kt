@@ -34,8 +34,10 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 
@@ -229,8 +231,10 @@ object Edit {
         take(n)
         if (Up.isVideo(n.name)) hold({ }) { here ->
             val u = Api.BASE + "/file/" + n.sd + "?live=1&size=" + n.size
-            val d = dim { it.setDataSource(u, Api.auth(u)) }
-            if (here()) file = N(n.sd, n.name, n.size, d)
+            // Fehlt ein Stück der Datei, wartet das Lesen auf andere Nodes. Das Formular soll daran nicht hängen
+            val d = Store.scope.async { dim { it.setDataSource(u, Api.auth(u)) } }
+            val m = withTimeoutOrNull(10_000) { d.await() }
+            if (here()) file = N(n.sd, n.name, n.size, m)
         }
     }
 
