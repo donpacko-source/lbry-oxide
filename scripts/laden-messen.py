@@ -199,68 +199,113 @@ def main():
         print(f"  je {k} Verbindungen{', eins voraus' if voraus > 1 else '             '} {m:6.0f} Mbit/s   ({b / 1e6:.0f} MB in {t:.1f} s)", flush=True)
 
 
-def ganz(servers, vorrat, hashes):
-    """Lädt alle Stücke. Zurück: Sekunden, bis 90 % da sind, bis alles da ist, und die Menge in MB."""
-    lock, reihe, zeiten, menge = threading.Lock(), list(reversed(hashes)), [], [0]
-    t0 = time.perf_counter()
+def lader(je, hashes, neu=False, sd=None):
+    """Lädt alle Stücke von beiden Servern, `je` Verbindungen pro Server, nach denselben Regeln wie `fetch_stream` in src/net/network.rs:
+    Wer nichts mehr zu bestellen hat, holt ein Stück zusätzlich, das schon 6 s unterwegs ist. Wer 8 s nichts hört, gibt sein Stück zurück.
+    Fertig ist der Auftrag, wenn alle Verbindungen fertig sind. `neu`: zusätzlich geholt wird, was doppelt so lange braucht wie üblich
+    (mindestens 0,5 s), und fertig ist er mit dem letzten Stück. Zurück: Sekunden, bis 90 % da sind, bis zum Ende, MB."""
+    lock, reihe, da, unterwegs, dauer = threading.Lock(), list(reversed(hashes)), {}, {}, []
+    t0, menge, leitungen = time.perf_counter(), [0], []
+
+    def waehle(wer):
+        with lock:
+            if reihe:
+                h = reihe.pop()
+                unterwegs[h] = [time.perf_counter(), [wer]]
+                return h
+            grenze = max(0.5, 2 * statistics.median(dauer)) if neu and dauer else 6.0
+            for h, x in unterwegs.items():
+                if h not in da and len(x[1]) < 3 and time.perf_counter() - x[0] >= grenze and not (neu and wer in x[1]):
+                    x[0] = time.perf_counter()
+                    x[1].append(wer)
+                    return h
+            return None
 
     def lauf(a):
-        offen = []
+        h = None
         try:
             l = Leitung(a)
-            while True:
-                while len(offen) < vorrat:
-                    with lock:
-                        if not reihe:
-                            break
-                        h = reihe.pop()
-                    l.bestelle(h)
-                    offen.append(h)
-                if not offen:
-                    return
+            l.s.settimeout(8)
+            leitungen.append(l.s)
+            while len(da) < len(hashes):
+                h = waehle(a)
+                if h is None:
+                    time.sleep(0.05 if neu else 0.25)
+                    continue
+                t = time.perf_counter()
+                l.bestelle(h)
                 n = l.nimm()[1]
-                offen.pop(0)
                 with lock:
                     if n:
-                        zeiten.append(time.perf_counter() - t0)
+                        da.setdefault(h, time.perf_counter() - t0)
+                        dauer.append(time.perf_counter() - t)
                         menge[0] += n
-        except (OSError, TimeoutError):
+                    elif h not in da:
+                        reihe.append(h)
+        except (OSError, TimeoutError, ValueError):
             with lock:
-                reihe.extend(offen)
+                if h and h not in da:
+                    reihe.append(h)
 
-    fs = [threading.Thread(target=lauf, args=(a,), daemon=True) for a in servers]
+    if sd:  # erst die Beschreibung, von beiden um die Wette
+        fs = [threading.Thread(target=lambda a=a: stuecke(a, [sd]), daemon=True) for a in SERVER]
+        for f in fs:
+            f.start()
+        while all(f.is_alive() for f in fs):
+            time.sleep(0.005)
+    fs = [threading.Thread(target=lauf, args=(a,), daemon=True) for a in SERVER * je]
     for f in fs:
         f.start()
-    for f in fs:
-        f.join(60)
-    z = sorted(zeiten)
-    return (z[int(len(z) * .9) - 1], z[-1], menge[0] / 1e6) if len(z) > 9 else (0, 0, 0)
+    while time.perf_counter() - t0 < 40 and any(f.is_alive() for f in fs) and not (neu and len(da) == len(hashes)):
+        time.sleep(0.01)
+    ende = time.perf_counter() - t0
+    for c in leitungen:
+        c.close()
+    z = sorted(da.values())
+    return z[int(len(z) * .9) - 1] if len(z) > 9 else ende, ende, menge[0] / 1e6, len(z)
 
 
 def vergleich(runden=5, je=32):
-    """Heute gegen andere Zahlen von Verbindungen, reihum und jedes Mal mit Stücken, die in diesem Lauf noch niemand geholt hat."""
+    """Reihum und jedes Mal mit Stücken, die in diesem Lauf noch niemand geholt hat: sonst antwortet der Zwischenspeicher der Server."""
     jahr, jetzt = 365 * 86400, int(time.time())
-    art = [("wie heute: je Server 2", 2, 1), ("je Server 4", 4, 1), ("je Server 4, eins voraus", 4, 2), ("je Server 8", 8, 1), ("je Server 2, eins voraus", 2, 2)]
-    for name, spannen in (("neue Videos", [(0, .02), (.02, .04), (.04, .06), (.06, .08), (.08, .1), (.1, .12)]), ("alte Videos", [(3 + k * .15, 3.15 + k * .15) for k in range(6)])):
+    art = [("heute (je Server 2)", lambda t: lader(2, t)), ("je Server 4", lambda t: lader(4, t)), ("je Server 2, neues Ende", lambda t: lader(2, t, True)),
+           ("je Server 4, neues Ende", lambda t: lader(4, t, True)), ("je Server 8, neues Ende", lambda t: lader(8, t, True))]
+    for name, spannen in (("neue Videos", [k * .02 for k in range(8)]), ("alte Videos", [3 + k * .15 for k in range(8)])):
         v = []
-        for a, b in spannen:
+        for a in spannen:
+            b = a + (.02 if a < 1 else .15)
             sds = videos(dict(order_by=["effective_amount"], release_time=[f">{int(jetzt - b * jahr)}", f"<{int(jetzt - a * jahr)}"]))
-            v += [x for x in stuecke(SERVER[1], sds) if len(x) > 7]
-        # Von jedem Video höchstens 16 Stücke, damit in jedem Durchgang mehrere vorkommen
-        h = [y for x in v for y in x[:16]]
-        print(f"\n== {name}: {len(v)} Videos, {len(h)} Stücke, je Durchgang {je} Stücke von beiden Servern")
+            v += [(sd, x) for sd in sds for x in stuecke(SERVER[1], [sd]) if len(x) > 7]
+        kurz, lang = v[: 6 * runden], v[6 * runden :]
+        h = [y for _, x in lang for y in x[:16]]  # höchstens 16 je Video, damit in jedem Durchgang mehrere vorkommen
+        print(f"\n== {name}: {len(v)} Videos, je Durchgang {je} Stücke (64 MB) von beiden Servern")
         erg = {}
         for r in range(runden):
             for k in range(len(art)):
-                n, c, voraus = art[(k + r) % len(art)]
+                n, f = art[(k + r) % len(art)]
                 teil, h = h[:je], h[je:]
                 if len(teil) == je:
-                    erg.setdefault(n, []).append(ganz(SERVER * c, voraus, teil))
-        for n, _, _ in art:
-            e = [x for x in erg.get(n, []) if x[2]]
-            if e:
-                m = lambda i: statistics.median(x[i] for x in e)
-                print(f"  {n:26} alles da nach {m(1):5.1f} s, 90 % nach {m(0):5.1f} s, {statistics.median(x[2] * 8 / x[1] for x in e):4.0f} Mbit/s   einzeln: {' '.join('%.1f' % x[1] for x in e)}", flush=True)
+                    erg.setdefault(n, []).append(f(teil))
+        for n, _ in art:
+            if n in erg:
+                m = lambda i: statistics.median(x[i] for x in erg[n])
+                print(f"  {n:26} fertig nach {m(1):5.1f} s, 90 % nach {m(0):5.1f} s, {64 * 8.39 / m(1):4.0f} Mbit/s   einzeln: {' '.join('%.1f' % x[1] for x in erg[n])}   geladen {m(2):.0f} MB, da {min(x[3] for x in erg[n])} von {je}", flush=True)
+        # Ein Kanal: drei Videos zu je höchstens 8 Stücken, eins nach dem anderen oder aus einer gemeinsamen Schlange
+        erg = {}
+        for r in range(runden):
+            for k in range(2):
+                drei, kurz = kurz[:3], kurz[3:]
+                if len(drei) < 3:
+                    continue
+                art2 = (k + r) % 2
+                if art2:
+                    t = sum(lader(2, x[:8], sd=sd)[1] for sd, x in drei)
+                else:
+                    t = lader(4, [y for _, x in drei for y in x[:8]], True, sd=drei[0][0])[1]
+                erg.setdefault(art2, []).append(t)
+        for k, n in ((1, "Kanal heute, nacheinander"), (0, "Kanal, je Server 4, gemeinsam")):
+            if k in erg:
+                print(f"  {n:30} 3 Videos, 48 MB: {statistics.median(erg[k]):5.1f} s   einzeln: {' '.join('%.1f' % x for x in erg[k])}", flush=True)
 
 
 if sys.argv[1:] == ["vergleich"]:

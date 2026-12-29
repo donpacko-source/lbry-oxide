@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       nur:
-        description: "Nur messen: suchserver (Antwortzeit der Wallet-Server) oder laden (Tempo der festen Blob-Server). Leer: der direkte Weg"
+        description: "Nur messen: suchserver (Antwortzeit der Wallet-Server), laden (Tempo der festen Blob-Server, heute gegen Abwandlungen) oder laden-einzeln (je Server und Zahl der Verbindungen). Leer: der direkte Weg"
         type: string
         default: ""
 
@@ -89,10 +89,9 @@ jobs:
 
   laden:
     name: Blob-Server messen
-    if: inputs.nur == 'laden'
+    if: startsWith(inputs.nur, 'laden')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/laden-messen.py vergleich
-      - run: python3 scripts/laden-messen.py
+      - run: python3 scripts/laden-messen.py ${{ inputs.nur == 'laden' && 'vergleich' || '' }}
