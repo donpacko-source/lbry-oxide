@@ -64,7 +64,7 @@ function profilePanel(c){
  w.appendChild(ld);
  [A.row,B.row,ti,de,web,mail,tags,sum,pw].forEach(x=>w.appendChild(x));
  const bar=el('div','inl');bar.style.marginTop='8px';bar.appendChild(go);w.appendChild(bar);w.appendChild(msg);w.appendChild(info);
- chanProfile(c.claim_id,c.name).then(p=>{ld.remove();if(!p)return;ti.value=p.title||'';de.value=p.description||'';web.value=p.website||'';mail.value=p.email||'';tags.value=(p.tags||[]).join(', ');
+ chanProfile(c.claim_id,c.name).then(p=>{ld.remove();if(!p)return;meText0(ti,p.title,ti.maxLength);meText0(de,p.description,1500);web.value=p.website||'';mail.value=p.email||'';tags.value=(p.tags||[]).join(', ');
   P.thumb=p.thumbnail||'';P.cover=p.cover||'';A.show(P.thumb);B.show(P.cover)});
  return w}
 function followPanel(c){
@@ -99,7 +99,7 @@ function mychSoft(){const s=JSON.stringify([(chans||[]).map(c=>[c.claim_id,c.nam
  if(s===mySig&&$('mych').childElementCount&&Date.now()-myAt<180000)return;mychSoft.now()}
 mychSoft.now=()=>{mySig=JSON.stringify([(chans||[]).map(c=>[c.claim_id,c.name,c.bid]),mySel,LANG]);myAt=Date.now();mychPaint()};
 async function mychPaint(){
- const box=$('mych');if(!box)return;const tok=++myTok;box.textContent='';
+ const box=$('mych');if(!box)return;const tok=++myTok;/*Das Formular zum Löschen gehört zu „Meine Inhalte“ und muss die Seite überleben*/['mcbox','mcdone'].forEach(i=>{const e=$(i);if(e&&box.contains(e))$('mycontent').appendChild(e)});box.textContent='';
  if(CHM&&!GUEST&&(!chans||!chans.length)){CHM.classList.add('card');const h=CHM.querySelector('h2');if(h)h.hidden=false;CHM.hidden=false;box.appendChild(CHM)}
  if(!chans||!chans.length)return;
  const c=chans.find(x=>x.claim_id===mySel)||chans[0];
@@ -114,7 +114,7 @@ async function mychPaint(){
  chanProfile(c.claim_id,c.name).then(p=>{if(tok!==myTok||!p)return;paintBanner(ban,p.cover);profInfo(isec,p)});
  if(chans.length>1){const w=el('div','msw');chans.forEach(x=>{const b=el('button','fc'+(x.claim_id===c.claim_id?' on':''),x.name);b.type='button';b.onclick=()=>{mySel=x.claim_id;try{localStorage.setItem('mych',mySel)}catch(e){}mychPaint()};w.appendChild(b)});card.appendChild(w)}
  if(!GUEST){const mm=el('div','mmenu ed');card.appendChild(mm);
-  const IC={up:'<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>',pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',yt:'<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',pl:'<rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',coin:'<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.6-1 1.4-2.5 1.4-2.5.5-2.5 1.5 1 1.6 2.5 1.6 2.5-.6 2.5-1.6"/>',star:'<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>'};
+  const IC={up:'<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>',pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',yt:'<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',pl:'<rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',coin:'<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.6-1 1.4-2.5 1.4-2.5.5-2.5 1.5 1 1.6 2.5 1.6 2.5-.6 2.5-1.6"/>',del:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',star:'<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>'};
   const grp=t=>mm.appendChild(el('div','mgh',t));
   const row=(ic,t,sub,fn)=>{const r=el('div','mm'+(fn?'':' soon'));r.innerHTML='<span class="ic"><svg viewBox="0 0 24 24">'+IC[ic]+'</svg></span>';
    const b=el('div');b.style.cssText='flex:1;min-width:0';b.appendChild(el('div','mt',t));if(sub)b.appendChild(el('small',null,sub));r.appendChild(b);
@@ -130,6 +130,7 @@ async function mychPaint(){
   row('pl','Listen','Später ansehen und Playlists',()=>lsOpen());
   row('gear','Kanal bearbeiten','Bild, Banner, Links, Einsatz',cfg(()=>pfs));
   row('up','Kanal verwalten','Kanäle suchen, importieren oder neu anlegen',cfg(()=>msec));
+  row('del','Kanal löschen','Einsatz zurückholen, der Kanal verschwindet',cfg(()=>{if(!dsec.classList.contains('open'))delAsk();return dsec}));
   grp('Community & Auswertung');
   row('msg','Kommentare','Neueste Kommentare ansehen',cfg(()=>cs));
   row('star','Reposts','Empfehlungen auf deinem Kanal',jump(()=>rs));
@@ -155,6 +156,7 @@ async function mychPaint(){
  const cs=sec('Community');cs.classList.add('ed','cfg');const cbox=el('div');cbox.textContent='lade …';cbox.className='sm mut';cs.appendChild(cbox);
  const fs=sec('Follower');fs.classList.add('ed','cfg');
  if(CHM&&!GUEST){msec=sec('Kanal verwalten');const ms=msec;ms.classList.add('ed','cfg');CHM.classList.remove('card');const h=CHM.querySelector('h2');if(h)h.hidden=true;CHM.hidden=false;CHM.style.padding='0';ms.appendChild(CHM)}
+ /*Das Formular dafür ist dasselbe wie bei „Meine Inhalte“*/const dsec=sec('Kanal löschen');dsec.classList.add('ed','cfg');const delAsk=async()=>{const m=$('mcdone');if(!GUEST){dsec.append($('mcbox'),m);const w=el('div','sm mut','prüfe …');dsec.appendChild(w);try{await mcPreview({channel:c.claim_id},w)}finally{w.remove()}}};
  const pfs=sec('Kanal bearbeiten');pfs.classList.add('ed','cfg');pfs.appendChild(profilePanel(c));fs.appendChild(followPanel(c));
  box.appendChild(card);picksPaint();
  chanInfo(c.claim_id,cleanName(c.name),i=>{if(tok!==myTok)return;const am=chanAmt(i);if(am){sv.textContent='';sv.appendChild(document.createTextNode(am.join('')))}});

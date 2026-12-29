@@ -7,10 +7,10 @@ function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t
  const tryP=()=>lazyPoster(th,x.sd,x.complete?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';i.onload=()=>{th._done=true;const p=th.querySelector('.ph');if(p)p.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryP;i.src=thumbSrc(m.th)}else tryP();
  const sm=seenMap[x.sd];if(sm&&sm.d>0&&seenState(x.sd)==='part'){const left=Math.max(1,Math.round((sm.d-sm.p)/60));th.appendChild(el('span','lb','noch '+left+' Min'));const p=el('i','lp');p.style.width=Math.min(100,100*sm.p/sm.d)+'%';th.appendChild(p)}
- else if(!x.complete){th.appendChild(el('span','lb','lädt '+(x.total?Math.round(100*x.have/x.total):0)+' %'))}
+ else if(!x.complete){const p=(x.total?Math.round(100*x.have/x.total):0)+' %';th.appendChild(el('span','lb',ldIs(x.sd,'hold')?ldW('angehalten','paused')+' · '+p:ldIs(x.sd,'run')?'lädt '+p:T0('unvollständig')+' · '+p))}
  else if(seenState(x.sd)==='done')th.appendChild(el('span','lb','✓ gesehen'));
  c.appendChild(th);c.appendChild(el('div','ltt',title));c.appendChild(el('div','lss',[m.ch,fmt(x.size)].filter(Boolean).join(' · ')));
- c.onclick=()=>{if(x.complete)libOpenItem(x,title,m);else start(x.sd)};return c}
+ c.onclick=()=>{if(x.complete)libOpenItem(x,title,m);else if(ldIs(x.sd,'run'))ldHold(x.sd);else start(x.sd)};if(!x.complete)c.title=ldIs(x.sd,'run')?ldAn():ldAuf();return c}
 function libShelf(title,list,more){if(!list.length)return null;const w=el('div');const h=el('div','lsec');h.appendChild(el('b',null,title));
  if(more){const b=el('button',null,more[0]);b.onclick=more[1];h.appendChild(b)}w.appendChild(h);const r=el('div','lsh');list.forEach(x=>r.appendChild(libCard(x)));w.appendChild(r);return w}
 function libChanStats(){const cc={};allStreams.forEach(x=>{const m=metaMap[x.sd]||{};if(!m.ch)return;const c=cc[m.ch]||(cc[m.ch]={n:m.ch,id:m.cid||'',k:0,b:0});c.k++;c.b+=x.size||0;if(!c.id&&m.cid)c.id=m.cid});
@@ -27,7 +27,7 @@ function libHead(all,inc,bytes,chs){
  for(let k=0;k<4;k++){const x=top[k],m=x?(metaMap[x.sd]||{}):{},c=el('i');const u=(thumbs&&m.th&&thumbSrc(m.th))||(x&&posterGet(x.sd))||'';
   if(u)c.style.backgroundImage='url("'+u+'")';else c.style.background='linear-gradient(135deg,'+avColor(m.ch||String(k))+'55,#0b1118)';mo.appendChild(c)}}
 function libExtra(){
- const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs]);
+ const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs,all.filter(x=>!x.complete).map(x=>(libTab==='dl'?x.have:'')+((LD.get(x.sd)||{}).s||'')).join()]);
  if(sig===libExSig)return;libExSig=sig;
  const inc=all.filter(x=>!x.complete),bytes=all.reduce((a,x)=>a+(x.size||0),0),chs=libChanStats();
  libHead(all,inc,bytes,chs);
@@ -43,7 +43,10 @@ function libExtra(){
   if(!all.length)sh.appendChild(el('div','sm mut','Noch nichts in der Bibliothek.'))}
  if(libTab==='ch'){const b=$('libch');b.textContent='';const g=el('div','lchg');chs.forEach(c=>{const d=el('div','lchc');d.appendChild(avatar(c.n,'av',c.id));const t=el('div');t.style.minWidth='0';t.appendChild(el('b',null,c.n));t.appendChild(el('span',null,c.k+' · '+fmt(c.b)));d.appendChild(t);d.onclick=()=>libGoChan(c.n);g.appendChild(d)});
   b.appendChild(chs.length?g:el('div','sm mut','Noch keine Kanäle erkannt.'))}
- if(libTab==='dl'){const b=$('libdl');b.textContent='';if(!inc.length)b.appendChild(el('div','sm mut','Nichts in Arbeit. Alles ist vollständig geladen.'));else{const r=el('div','lchg');inc.forEach(x=>r.appendChild(libCard(x)));b.appendChild(r)}
+ if(libTab==='dl'){const b=$('libdl');b.textContent='';if(!inc.length)b.appendChild(el('div','sm mut','Nichts in Arbeit. Alles ist vollständig geladen.'));else{const run=inc.filter(x=>ldIs(x.sd,'run')),hold=inc.filter(x=>ldIs(x.sd,'hold')),w=el('div','inl');w.style.cssText='gap:8px;flex-wrap:wrap;margin-bottom:12px';
+   const k=(t,f)=>{const q=el('button','alt',t);q.type='button';q.onclick=async()=>{q.disabled=true;await f();load();loadStreams()};w.appendChild(q)};
+   if(run.length>1)k(ldW('Alle anhalten','Pause all'),()=>fetch('/api/pause/all',{method:'POST'}).catch(()=>{}));if(hold.length>1)k(ldW('Alle fortsetzen','Resume all'),async()=>{for(const x of hold)await start(x.sd)});if(w.children.length)b.appendChild(w);
+   const r=el('div','lchg');inc.forEach(x=>r.appendChild(libCard(x)));b.appendChild(r)}
   const jb=$('jobs');if(jb&&jb.parentNode!==b)b.appendChild(jb)}
  else{const jb=$('jobs');if(jb&&$('libal')&&jb.parentNode!==$('libal'))$('libal').insertBefore(jb,$('streams'))}}
 {const _ss=showStreams;showStreams=function(l){_ss(l);try{libExtra()}catch(e){}}}

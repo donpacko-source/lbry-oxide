@@ -54,6 +54,7 @@ impl Node {
         crate::viewcount::start();
         crate::spv_run::start();
         crate::newver::start();
+        crate::notes::start();
 
         // Auch ohne festen Peer bestellen, wenn ein Hash gegeben ist: die Peers kommen dann aus der DHT.
         if connect_to.is_some() || get_hash.is_some() {

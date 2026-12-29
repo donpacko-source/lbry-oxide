@@ -238,7 +238,7 @@ fn work() {
                 continue;
             }
             if !crate::stats::job_start(&r[0]) {
-                wait("Lädt schon", 5);
+                wait(if crate::pause::is(&r[0]) { "Angehalten" } else { "Lädt schon" }, 5);
                 continue;
             }
             run(|x| (x.current, x.note) = (r[2].clone(), "Lädt".into()));

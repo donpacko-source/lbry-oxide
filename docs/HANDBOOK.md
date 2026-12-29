@@ -142,6 +142,8 @@ straight from your phone, but only on Wi-Fi and at most 2 GB a day. If you choos
 - **Plays while loading:** the video starts as soon as the first piece is there. If you jump, the node fetches the part you want to see first.
 - **Keep a video:** watching alone does not keep it. **Load** under a video fetches all of it to your node. The button shows how far it is, and **Done** at the end. If a part is missing
   right now, **Try again** continues where it stopped.
+- **Pause [in test]:** tap the button while it is loading and the download pauses. Tap again and it continues where it stopped, even after a restart. Under
+  **Library → Loading** you pause all of them at once.
 - **Preserve long-term [in test]:** tap the shield under a video. The node downloads all of it, never deletes it automatically, checks it every 30 days and shows
   how many other nodes still have it. Everything is listed under **Library → Preserved**, the rarest first. The count covers nodes that announce themselves in the
   LBRY network. Servers such as Odysee's do not.
@@ -164,7 +166,11 @@ payment needs your password.
 
 - **Premiere:** a release date up to 7 days ahead. The video is already in the network then, it only appears in the lists later.
 - **Price:** offer videos for a price in LBC **[in test]**. This is no copy protection: in the LBRY network the key is always in the stream description.
-- **Reposts, playlists, calendar, bulk editing:** also under **Creator** **[in test]**. Playlists can be created and read, but not edited yet.
+- **Change it later [in test]:** under **Creator → My content** you change title, description, tags, price, license, thumbnail and the file itself, with
+  articles also the text. Address, channel and date stay. It costs only the small network fee. Whoever has already downloaded the old file keeps it.
+- **Delete:** in the same place, the deposit comes back. A whole channel is deleted under **My channel → Edit → Delete channel** **[in test]**. The node tells
+  you beforehand how many of your entries would be left without a channel, and you confirm with its name. This cannot be undone.
+- **Playlists, reposts, calendar, bulk editing:** also under **Creator** **[in test]**. You change and delete your own playlists under **Creator → Playlists**.
 - **Large files** from about 20 GB are split into parts that belong together.
 - **Folder:** a whole folder at once. Titles come from the file names, tags from the folder names; a CSV file gives you more control. Photos often contain the
   place they were taken, the node does not remove it.
@@ -301,7 +307,16 @@ Under **Node → Storage**. Everything is stored as files in the `blobs` folder,
 ## 10. Wallet, wallet servers and your own blockchain
 
 The wallet is stored on the device, encrypted with your password. The 12 words exist only once, so write them down. The node asks a **wallet server** (hub) for
-balance, search and channels. It verifies transactions and history itself.
+balance, search and channels. It verifies transactions and history itself. When LBC arrives you see it after about half a minute, first as unconfirmed.
+
+**Where does the rest go?** A payment always spends whole coins. What is left over comes back as change to a new address of your wallet. An explorer shows that like a
+payment to a stranger, but the money is still yours. All your addresses are listed under **Receive**.
+
+**History.** It shows all payments. **Save as table** puts them into a CSV file, with amount, fee and free balance after each payment, for example for your tax return.
+
+**Several wallets [in test].** One node can hold several, each with its own password, balance and channels. **Another wallet** is in the menu at your name at the top, and
+that is also where you switch. One is always active: it decides whose channels you see and what you pay with. Each has its own 12 words. A wallet file from LBRY Desktop
+with several accounts brings all of them along.
 
 **Spare servers [in test].** Two hubs are preset, one of them belongs to Odysee. Once a day the node looks for others, checks them and uses one of them if none of the
 preset ones answers. That server then sees your searches and addresses, like any wallet server. The switch is under **Settings → Server**. With your own server list the
@@ -330,6 +345,8 @@ You can, for example, run a node at home, a server and a phone, all with the sam
   from it (number of videos, size, uptime, version) and a sample of up to 512 videos as short codes. Titles and names are not included, but whoever knows a
   video can work out its code. That is why only what your node offers to everyone anyway is named. Turn it off under
   **Network → Census** at the very bottom or with `census_public` = 0.
+- **Notifications:** for the bell, the node asks the comment server about your videos and the wallet server about your addresses, about every ten minutes, on a phone about
+  every half hour. If you switch off “Comments and replies” and “LBC received” at the gear of the bell, it does not ask.
 - **New versions:** once a day the node checks at GitHub whether there is a newer version. GitHub sees your IP address then. It never downloads or installs anything by
   itself. Turn it off under **Settings → Appearance** or with `update_hint` = 0.
 - **Back up these files:** `bridge_key.bin`, your wallet and its `.chankeys` file.
@@ -361,7 +378,7 @@ All settings and environment variables are in [TECHNICAL.md](TECHNICAL.md#10-set
 | File in the data folder | Contents |
 |---|---|
 | `blobs/` | the videos and files, in encrypted pieces |
-| `wallet_vault.txt`, `wallet_vault.txt.chankeys` | **your wallet and old channel keys**, encrypted with your password |
+| `wallet_vault.txt`, `wallet_vault.txt.chankeys` | **your wallet and old channel keys**, encrypted with your password. Further wallets are called `wallet_vault-2.txt`, `wallet_vault-3.txt` and so on |
 | `bridge_key.bin` | **the secret key of your seeder or bridge** |
 | `kdf/konto.vault` | the trading account, encrypted |
 | `node_settings.tsv` | your settings |

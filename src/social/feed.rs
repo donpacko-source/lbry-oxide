@@ -190,6 +190,34 @@ pub fn clean_text(text: &str) -> Result<String, String> {
     Ok(t.to_string())
 }
 
+/// Zeichen, die in einem Kanalnamen vorkommen. Alles andere beendet eine Erwähnung.
+fn name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '-' || c == '_'
+}
+
+/// Steht „@name“ im Text? Ganze Namen: „@nord“ steckt nicht in „@nordlicht“ und nicht in „post@nord“.
+pub fn mentions(text: &str, name: &str) -> bool {
+    mentioned(text).iter().any(|n| n == name)
+}
+
+/// Erwähnte Kanäle, klein geschrieben und ohne „@“, jeder einmal, in der Reihenfolge des Textes.
+pub fn mentioned(text: &str) -> Vec<String> {
+    let c: Vec<char> = text.chars().collect();
+    let mut out: Vec<String> = Vec::new();
+    for i in 0..c.len() {
+        if c[i] != '@' || (i > 0 && name_char(c[i - 1])) {
+            continue;
+        }
+        // Ein Punkt gehört nur mitten im Namen dazu, nicht am Satzende
+        let end = (i + 1..c.len()).find(|&k| !(name_char(c[k]) || (c[k] == '.' && c.get(k + 1).is_some_and(|x| name_char(*x))))).unwrap_or(c.len());
+        let n: String = c[i + 1..end].iter().collect::<String>().to_lowercase();
+        if !n.is_empty() && n.chars().count() < 80 && !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    out
+}
+
 // ---------------------------------------------------------------- Speicher
 
 pub struct Store {
@@ -258,6 +286,9 @@ impl Store {
     /// Bereits geprüften Beitrag aufnehmen und anhängen.
     pub fn add_verified(&mut self, p: Post) -> Added {
         self.load();
+        if !self.by_ch.contains_key(&p.ch) && self.by_ch.len() >= MAX_CHANNELS {
+            self.make_room();
+        }
         let line = to_line(&p);
         let ch = p.ch.clone();
         if !self.insert(p) {
@@ -277,6 +308,19 @@ impl Store {
             }
         }
         Added::New
+    }
+
+    /// Seit Antworten auch von Kanälen kommen, denen man nicht folgt, kann der Platz für Kanäle voll werden: Dann geht der, von dem am
+    /// längsten nichts kam. Eigene und verfolgte Kanäle bleiben.
+    fn make_room(&mut self) {
+        let keep: HashSet<String> = crate::feed_net::wanted_channels().into_iter().collect();
+        let old = self.by_ch.iter().filter(|(c, _)| !keep.contains(*c)).min_by_key(|(_, v)| v.last().map(|p| p.ts).unwrap_or(0)).map(|(c, _)| c.clone());
+        if let Some(c) = old {
+            for p in self.by_ch.remove(&c).unwrap_or_default() {
+                self.ids.remove(&p.id);
+            }
+            let _ = std::fs::remove_file(self.file(&c));
+        }
     }
 
     fn rewrite(&self, ch: &str) {
@@ -302,18 +346,67 @@ impl Store {
         self.by_ch.values().flat_map(|v| v.iter()).find(|p| p.id == id).cloned()
     }
 
+    /// Themen, in die ein eigener Beitrag gehört: das des Kanals, und das des Kanals, auf dessen Beitrag er sich bezieht. Ohne das zweite
+    /// erfährt nur von einer Antwort, wer dem Antwortenden folgt. Wird ein Beitrag gelöscht, geht das dorthin, wo er hingegangen ist.
+    pub fn audience(&mut self, p: &Post) -> Vec<String> {
+        let mut out = vec![p.ch.clone()];
+        let about = if p.kind == "del" { self.get(&p.reference) } else { Some(p.clone()) };
+        if let Some(b) = about {
+            if !b.vid.is_empty() {
+                out.push(format!("v:{}", b.vid));
+            }
+            if let Some(t) = self.get(&b.reference) {
+                if !out.contains(&t.ch) {
+                    out.push(t.ch);
+                }
+            }
+        }
+        out
+    }
+
+    /// Die letzten `n` Beiträge anderer, die diesen Kanal betreffen (Antworten, Reaktionen, Erwähnungen), älteste zuerst. Zum Nachreichen:
+    /// Wer gerade nicht im Netz war, bekommt sie so von jedem, der dem Kanal folgt.
+    pub fn concerning(&mut self, ch: &str, n: usize) -> Vec<Post> {
+        self.load();
+        let name = self.name_of(ch).unwrap_or_default();
+        let gone: HashMap<&str, &Post> = self.by_ch.values().flat_map(|v| v.iter()).filter(|p| p.kind == "del").map(|p| (p.reference.as_str(), p)).collect();
+        let own: HashSet<&str> = self.by_ch.get(ch).map(|v| v.iter().map(|p| p.id.as_str()).collect()).unwrap_or_default();
+        let mut v: Vec<Post> = self
+            .by_ch
+            .iter()
+            .filter(|(c, _)| c.as_str() != ch)
+            .flat_map(|(_, v)| v.iter())
+            .filter(|p| p.kind != "del" && (own.contains(p.reference.as_str()) || (!name.is_empty() && mentions(&p.text, &name))))
+            .map(|p| gone.get(p.id.as_str()).filter(|d| d.ch == p.ch).map_or_else(|| p.clone(), |d| (*d).clone()))
+            .collect();
+        v.sort_by(|a, b| (a.ts, &a.id).cmp(&(b.ts, &b.id)));
+        v.split_off(v.len().saturating_sub(n))
+    }
+
+    /// Welche dieser Beiträge hat ihr Verfasser inzwischen gelöscht?
+    pub fn gone(&mut self, ids: &[String]) -> Vec<String> {
+        self.load();
+        let dels: HashSet<(&str, &str)> = self.by_ch.values().flat_map(|v| v.iter()).filter(|p| p.kind == "del").map(|p| (p.reference.as_str(), p.ch.as_str())).collect();
+        let ids: HashSet<&str> = ids.iter().map(|i| i.as_str()).collect();
+        self.by_ch.values().flat_map(|v| v.iter()).filter(|p| ids.contains(p.id.as_str()) && dels.contains(&(p.id.as_str(), p.ch.as_str()))).map(|p| p.id.clone()).collect()
+    }
+
+    /// Name eines Kanals aus seinem letzten Beitrag, ohne „@“.
+    fn name_of(&self, ch: &str) -> Option<String> {
+        self.by_ch.get(ch)?.last().map(|p| p.name.trim_start_matches('@').to_lowercase())
+    }
+
+    /// Bekannte Kanäle mit diesem Namen (ohne „@“).
+    pub fn named(&mut self, name: &str) -> Vec<String> {
+        self.load();
+        self.by_ch.keys().filter(|c| self.name_of(c).as_deref() == Some(name)).cloned().collect()
+    }
+
     /// Hinweise für die Glocke: Antworten, Likes, Weitergaben und Erwähnungen, die eigene Kanäle betreffen und nach `since` entstanden sind.
     /// Rückgabe: (Art, Beitrag, Bezugsbeitrag-Text). Eigene Beiträge, gelöschte und gesperrte Kanäle zählen nicht.
     pub fn notes(&mut self, mine: &[String], since: u64, limit: usize) -> Vec<(String, Post, String)> {
         self.load();
-        let mut mine_names: Vec<String> = Vec::new();
-        for m in mine {
-            if let Some(v) = self.by_ch.get(m) {
-                if let Some(p) = v.last() {
-                    mine_names.push(p.name.trim_start_matches('@').to_lowercase());
-                }
-            }
-        }
+        let mine_names: Vec<String> = mine.iter().filter_map(|m| self.name_of(m)).filter(|n| !n.is_empty()).collect();
         let mut deleted: HashSet<String> = HashSet::new();
         for v in self.by_ch.values() {
             for p in v.iter().filter(|p| p.kind == "del") {
@@ -327,21 +420,14 @@ impl Store {
                 if p.ts <= since || mine.contains(&p.ch) || deleted.contains(&p.id) || crate::modlist::is_blocked(&p.ch) {
                     continue;
                 }
-                match p.kind.as_str() {
-                    "reply" | "like" | "repost" | "quote" => {
-                        if let Some(t) = by_id.get(p.reference.as_str()) {
-                            if mine.contains(&t.ch) {
-                                out.push((p.kind.clone(), p.clone(), t.text.chars().take(80).collect()));
-                            }
-                        }
+                if p.kind != "post" {
+                    if let Some(t) = by_id.get(p.reference.as_str()).filter(|t| mine.contains(&t.ch)) {
+                        out.push((p.kind.clone(), p.clone(), t.text.chars().take(80).collect()));
+                        continue;
                     }
-                    "post" => {
-                        let low = p.text.to_lowercase();
-                        if mine_names.iter().any(|n| !n.is_empty() && low.contains(&format!("@{}", n))) {
-                            out.push(("mention".to_string(), p.clone(), String::new()));
-                        }
-                    }
-                    _ => {}
+                }
+                if mine_names.iter().any(|n| mentions(&p.text, n)) {
+                    out.push(("mention".to_string(), p.clone(), String::new()));
                 }
             }
         }
@@ -432,6 +518,17 @@ impl Store {
 
     /// Wie `timeline`; mit `vid` nur Beiträge zu diesem Video, aus allen bekannten Kanälen (nicht nur den verfolgten).
     pub fn timeline_v(&mut self, channels: &[String], limit: usize, before: u64, replies_of: &str, mine: &[String], query: &str, vid: &str) -> Vec<View> {
+        self.views(channels, limit, before, replies_of, mine, query, vid, "")
+    }
+
+    /// Ein einzelner Beitrag, gleich welcher Art, mit seinen Zählern.
+    pub fn one(&mut self, id: &str, mine: &[String]) -> Option<View> {
+        let p = self.get(id).filter(|p| p.kind != "del" && p.kind != "like")?;
+        self.views(&[p.ch], 1, 0, "", mine, "", "", id).pop()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn views(&mut self, channels: &[String], limit: usize, before: u64, replies_of: &str, mine: &[String], query: &str, vid: &str, only: &str) -> Vec<View> {
         self.load();
         let channels: Vec<String> = if vid.is_empty() { channels.to_vec() } else { self.by_ch.keys().cloned().collect() };
         let channels: Vec<String> = channels.into_iter().filter(|c| !crate::modlist::is_blocked(c)).collect();
@@ -476,7 +573,9 @@ impl Store {
         let by_id: HashMap<&str, &Post> = self.by_ch.values().flat_map(|v| v.iter()).map(|p| (p.id.as_str(), p)).collect();
         let mut out: Vec<View> = Vec::new();
         let want = |p: &Post| -> bool {
-            if !vid.is_empty() {
+            if !only.is_empty() {
+                p.id == only
+            } else if !vid.is_empty() {
                 p.kind == "post" && p.vid == vid
             } else if replies_of.is_empty() {
                 p.kind != "reply" && p.kind != "like" && p.kind != "del"
@@ -634,6 +733,13 @@ pub fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     f(g.get_or_insert_with(|| Store::new("feed")))
 }
 
+static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Zählt mit, sobald ein fremder Beitrag dazukommt. Wer auf Neues wartet, muss so nicht jedes Mal alles durchsehen.
+pub fn changes() -> u64 {
+    CHANGES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
@@ -651,12 +757,18 @@ pub(crate) fn debug_key() -> Option<(String, [u8; 32])> {
     Some((c, k))
 }
 
+/// Eigener Testkanal und weitere aus `LBRY_FEED_TEST_KEYS` („Kanal:Schlüssel,Kanal:Schlüssel“), damit mehrere Test-Nodes einander prüfen können.
+#[cfg(debug_assertions)]
+fn debug_keys() -> Vec<(String, [u8; 32])> {
+    let more = std::env::var("LBRY_FEED_TEST_KEYS").unwrap_or_default();
+    let more = more.split(',').filter_map(|e| e.split_once(':')).filter_map(|(c, k)| Some((c.to_string(), from_hex(k).ok()?.try_into().ok()?)));
+    debug_key().into_iter().chain(more).collect()
+}
+
 pub fn channel_pubkey(ch: &str, name: &str) -> Result<[u8; 33], String> {
     #[cfg(debug_assertions)]
-    if let Some((c, k)) = debug_key() {
-        if c == ch {
-            return crate::lbrykeys::public_from_private(&k);
-        }
+    if let Some(k) = debug_keys().into_iter().find(|(c, _)| c == ch) {
+        return crate::lbrykeys::public_from_private(&k.1);
     }
     let key = format!("{ch}{name}");
     if let Some(k) = KEYS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&key)) {
@@ -686,6 +798,9 @@ pub fn accept_line(line: &str) -> Result<bool, String> {
     verify(&p, &pk, now_secs())?;
     let (ch, text, kind) = (p.ch.clone(), p.text.clone(), p.kind.clone());
     let new = with_store(|s| s.add_verified(p)) == Added::New;
+    if new {
+        CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     if new && kind == "post" {
         crate::modlist::apply_mod_post(&ch, &text);
     }
@@ -711,9 +826,9 @@ pub fn create(channel: &str, kind: &str, reference: &str, text: &str, img: &str,
     if let Some((c, k)) = debug_key() {
         // Nur in Entwicklungs-Builds: Tests mit festem Schlüssel statt Wallet (LBRY_FEED_TEST_CH / LBRY_FEED_TEST_PRIV)
         let ts = now_secs();
-        let tmp = Post { vid: vid.clone(), id: String::new(), ch: c.clone(), name: "@testkanal".into(), ts, kind: kind.into(), reference: reference.clone(), text: text.clone(), sig: String::new(), img: img.clone() };
+        let tmp = Post { vid: vid.clone(), id: String::new(), ch: c.clone(), name: format!("@test{}", &c[..4]), ts, kind: kind.into(), reference: reference.clone(), text: text.clone(), sig: String::new(), img: img.clone() };
         let sig = crate::lbrykeys::ecdsa_sign_compact(&k, &digest_of(&tmp)?)?;
-        let p = build(&c, "@testkanal", ts, kind, &reference, &text, &img, &vid, &to_hex(&sig))?;
+        let p = build(&c, &format!("@test{}", &c[..4]), ts, kind, &reference, &text, &img, &vid, &to_hex(&sig))?;
         check_shape(&p, now_secs())?;
         with_store(|st| st.add_verified(p.clone()));
         return Ok(p);
@@ -779,6 +894,78 @@ mod tests {
         assert_eq!(st.notes(&[CH.to_string()], NOW + 5, 50).len(), 2);
         // eigene Beiträge lösen nichts aus
         assert!(st.notes(&[other], NOW, 50).iter().all(|x| x.0 != "reply" || x.2.is_empty() == false));
+    }
+
+    #[test]
+    fn erwaehnungen_sind_ganze_namen() {
+        assert_eq!(mentioned("Hallo @Nord, frag @nord-licht. Und @a.b! @a.b."), vec!["nord", "nord-licht", "a.b"]);
+        assert!(mentioned("post@nord.de und @ allein, @").is_empty());
+        assert!(mentions("Hallo @nordlicht", "nordlicht") && !mentions("Hallo @nordlicht", "nord"));
+        assert_eq!(mentioned("@über_uns"), vec!["über_uns"]);
+    }
+
+    #[test]
+    fn antworten_gehen_auch_an_den_gemeinten() {
+        let k = [7u8; 32];
+        let fremd = "bb".repeat(20);
+        let von = |kind: &str, r: &str, text: &str, ts: u64, ch: &str, name: &str| {
+            let mut p = signed(kind, r, text, ts, &k);
+            p.ch = ch.into();
+            p.name = name.into();
+            p.id = to_hex(&sha256(format!("{kind}{r}{text}{ts}{ch}").as_bytes()));
+            p
+        };
+        let dir = tmpdir("audience");
+        let mut st = Store::new(&dir);
+        let mein = signed("post", "", "Mein Beitrag", NOW, &k);
+        st.add_verified(mein.clone());
+        let antwort = von("reply", &mein.id, "Gute Idee", NOW + 1, &fremd, "@fremd");
+        st.add_verified(antwort.clone());
+        // Antwort: in das Thema des Schreibers und in das des Gemeinten
+        assert_eq!(st.audience(&antwort), vec![fremd.clone(), CH.to_string()]);
+        // Der eigene Beitrag und eine Antwort auf sich selbst: nur einmal
+        assert_eq!(st.audience(&mein), vec![CH.to_string()]);
+        assert_eq!(st.audience(&signed("reply", &mein.id, "Nachtrag", NOW + 2, &k)), vec![CH.to_string()]);
+        // Ein Beitrag zu einem Video geht auch in dessen Thema
+        let mut zum_video = von("post", "", "Schön", NOW + 2, &fremd, "@fremd");
+        zum_video.vid = "ab".repeat(20);
+        assert_eq!(st.audience(&zum_video), vec![fremd.clone(), format!("v:{}", "ab".repeat(20))]);
+
+        // Nachreichen an jemanden, der nicht im Netz war: was andere zum Kanal geschrieben haben, älteste zuerst
+        st.add_verified(von("post", "", "Nichts besonderes", NOW + 3, &fremd, "@fremd"));
+        let ruf = von("post", "", "Schaut bei @test vorbei", NOW + 4, &fremd, "@fremd");
+        st.add_verified(ruf.clone());
+        let ids = |v: Vec<Post>| v.into_iter().map(|p| p.id).collect::<Vec<_>>();
+        assert_eq!(ids(st.concerning(CH, 20)), vec![antwort.id.clone(), ruf.id.clone()]);
+        assert_eq!(ids(st.concerning(CH, 1)), vec![ruf.id.clone()]);
+        // Gelöscht: Statt der Antwort kommt die Löschung, und sie geht dorthin, wo die Antwort war
+        let weg = von("del", &antwort.id, "", NOW + 5, &fremd, "@fremd");
+        st.add_verified(weg.clone());
+        assert_eq!(st.audience(&weg), vec![fremd.clone(), CH.to_string()]);
+        assert_eq!(ids(st.concerning(CH, 20)), vec![ruf.id.clone(), weg.id.clone()]);
+        // Ein Fremder kann eine Antwort nicht löschen
+        st.add_verified(von("del", &ruf.id, "", NOW + 6, &"cc".repeat(20), "@boese"));
+        assert_eq!(ids(st.concerning(CH, 20)), vec![ruf.id, weg.id]);
+        assert_eq!(st.named("test"), vec![CH.to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn volle_kanalliste_macht_platz() {
+        let k = [7u8; 32];
+        let dir = tmpdir("platz");
+        let mut st = Store::new(&dir);
+        for i in 0..MAX_CHANNELS + 3 {
+            let mut p = signed("post", "", "x", NOW + ((i * 7) % 600) as u64, &k);
+            p.ch = format!("{i:040x}");
+            p.id = format!("{i:064x}");
+            assert_eq!(st.add_verified(p), Added::New);
+        }
+        assert_eq!(st.channels().len(), MAX_CHANNELS);
+        // Gegangen ist, von wem am längsten nichts kam, samt Datei
+        assert!(!st.by_ch.contains_key(&format!("{:040x}", 0)) && !dir.join(format!("{:040x}.log", 0)).exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), MAX_CHANNELS);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

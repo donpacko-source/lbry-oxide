@@ -40,7 +40,13 @@ def zensus():
 XP = 'xpub' + '6' * 107
 
 
+def konto(nr, name, kan=(), an=True, own=''):
+    return dict(nr=nr, name=name, own=own, xpub=XP, active=an, unlocked=an, channels=[dict(name=n, claim_id=c) for n, c in kan])
+
+
 def wallet(path):
+    if path == '/api/wallet/list':
+        return dict(ok=True, active=1, wallets=[konto(1, 'Wallet 1')])
     if path == '/api/wallet/state':
         return dict(ok=True, exists=True, unlocked=True, expires=99999999999, wait=0, xpub=XP, explorer='https://explorer.lbry.com')
     if path == '/api/wallet/view':
@@ -78,7 +84,8 @@ _T = [('Mein erstes Video über den Node', 'video/mp4', 'node.mp4', 214e6, 754, 
 def _claims():
     out = []
     for i, (t, m, f, z, d, ago) in enumerate(_T):
-        out.append(dict(name=f.rsplit('.', 1)[0], claim_id=('%02x' % (160 + i)) * 20, txid=('%02x' % (80 + i)) * 32, vout=0, bid=100000 if i else 5000000, height=1700000 - 300 * i, title=t, description='Beschreibung zu ' + t,
+        out.append(dict(thumbnail='', channel_id=CH, unsigned=i == 2, license='Creative Commons Attribution 4.0 International' if i == 1 else 'Eigene Worte' if i == 3 else '', lic='by' if i == 1 else '',
+                        name=f.rsplit('.', 1)[0], claim_id=('%02x' % (160 + i)) * 20, txid=('%02x' % (80 + i)) * 32, vout=0, bid=100000 if i else 5000000, height=1700000 - 300 * i, title=t, description='Beschreibung zu ' + t,
                         tags='lbry, node', media_type=m, size=int(z), release_time=now - 86400 * ago, fee=dict(cur='LBC', amount=250000000) if i == 6 else None))
     return out
 
@@ -92,10 +99,18 @@ def _item(i, c):
                 file_name=_T[i][2], duration=_T[i][4], release_time=c['release_time'], thumbnail='', fee=c['fee'], local=i != 1, amount=c['bid'], effective_amount=c['bid'])
 
 
+LISTE = dict(name='node-selbst-gebaut', claim_id='5a' * 20, txid='5b' * 32, vout=0, bid=100000, height=1699500, title='Node selbst gebaut', description='Alle Teile in Reihenfolge', tags='lbry', thumbnail='', channel_id=CH, unsigned=False,
+             ids=','.join((CL[0]['claim_id'], CL[1]['claim_id'], 'a7' * 20)))
 SENT = dict(ok=True, txid='be' * 32)
 
 
 def maker(path, q, b):
+    if path == '/api/wallet/list':
+        return dict(ok=True, active=1, wallets=[konto(1, '@donpacko', (('@donpacko', CH), ('@werkstatt', CH2))), konto(2, 'Für die KI', an=False, own='Für die KI')])
+    if path == '/file/' + sha(3):
+        return ('roh', '# Notizen zum LBRY-Netz\n\nErster Absatz mit etwas Text.\n'.encode(), 'text/markdown')
+    if path == '/api/get/' + sha(3):
+        return dict(ok=True)
     if path == '/api/wallet/state':
         return dict(ok=True, exists=True, unlocked=True, expires=99999999999, wait=0, xpub=XP)
     if path == '/api/channel/list':
@@ -112,7 +127,7 @@ def maker(path, q, b):
     if path == '/api/followers/vis':
         return dict(ok=True, vis=1, count=3, items=[])
     if path == '/api/claims/mine':
-        return dict(ok=True, claims=CL, reposts=[dict(name='fremdes-video', claim_id='b7' * 20, txid='b8' * 32, vout=0, bid=100000, height=1699000, of='a7' * 20)],
+        return dict(ok=True, claims=CL, reposts=[dict(name='fremdes-video', claim_id='b7' * 20, txid='b8' * 32, vout=0, bid=100000, height=1699000, of='a7' * 20)], lists=[LISTE],
                     pending=[dict(name='neu', claim_id='ee' * 20, txid='ed' * 32, vout=0, bid=100000, height=0, title='Gerade veröffentlicht', description='', tags='', media_type='video/mp4', size=42000000, release_time=now - 60, fee=None, of='', update=False, sent=now, sd_hash='ec' * 48, file_name='neu.mp4', duration=125, thumbnail='', channel_id=CH)],
                     age=0, note='', stale=False)
     if path == '/api/claims':
@@ -144,8 +159,10 @@ def maker(path, q, b):
         return dict(ok=True, url='lbry://@donpacko/' + b.get('name', ''), size=88000000, media_type='video/mp4', bid=100000, fee=41200, rate=50, fee_source='Wallet-Server', change=1234426090, inputs=1)
     if path == '/api/update/preview':
         return dict(ok=True, name='node', bid=5000000, fee=39800, rate=50, fee_source='Wallet-Server')
+    if path == '/api/abandon/preview' and b.get('channel'):
+        return dict(ok=True, kind='channel', entries=9, txid='ce' * 32, vout=0, name='@donpacko' if b['channel'] == CH else '@werkstatt', title='', amount=9987700, fee=12300, rate=50, fee_source='Wallet-Server')
     if path == '/api/abandon/preview':
-        return dict(ok=True, name='node', title=CL[0]['title'], amount=5000000, fee=12300, rate=50, fee_source='Wallet-Server')
+        return dict(ok=True, kind='collection' if b.get('txid') == LISTE['txid'] else 'stream', entries=0, txid=b.get('txid', ''), vout=0, name='node', title=CL[0]['title'], amount=5000000, fee=12300, rate=50, fee_source='Wallet-Server')
     if path == '/api/channel/edit/preview':
         return dict(ok=True, name='@donpacko', bid=10000000, fee=40100, rate=50, fee_source='Wallet-Server')
     if path == '/api/channel/preview':

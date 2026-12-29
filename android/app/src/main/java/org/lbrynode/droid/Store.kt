@@ -113,6 +113,8 @@ object Store {
         val j = Api.get("/api/status", 4_000)
         val n = j.optInt("dht_contacts")
         dht = if (!j.optBoolean("dht_running")) "warn" else if (n >= 5) "ok" else if (n > 0) "warn" else "bad"
+        Loads.seen(j.optJSONArray("jobs"))
+        Acc.status(j.optJSONArray("wal"))
     }
 
     fun put(k: String, v: String) = sp.edit().putString(k, v).apply()

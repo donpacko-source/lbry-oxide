@@ -47,18 +47,7 @@ function postComposer(sec,c){
  w.appendChild(f);sec.appendChild(w);return()=>{f.style.display='';ti.scrollIntoView({block:'center',behavior:'smooth'});ti.focus()}}
 async function postPrepare(c,title,text,msg){
  const suf=Date.now().toString(36).slice(-4),base=(slugify(title)||'beitrag').slice(0,60),file=base+'-'+suf+'.md';
- msg.textContent='lege Datei an …';
- const put=await (await fetch('/api/upload/put?name='+encodeURIComponent(file),{method:'POST',body:new Blob([text],{type:'text/markdown'})})).json();
- if(!put.ok)throw new Error(put.error||'Datei konnte nicht angelegt werden');
- const name=put.name||file;
- msg.textContent='bereite vor …';
- const pr=await upPost('/api/upload/prepare?name='+encodeURIComponent(name)+'&del=1');
- if(pr&&pr.ok===false)throw new Error(pr.error||'Vorbereitung fehlgeschlagen');
- let sd='';
- for(let i=0;i<40&&!sd;i++){await new Promise(r=>setTimeout(r,750));
-  const j=await (await fetch('/api/upload')).json();const job=(j.jobs||[]).find(x=>x.name===name);
-  if(job&&job.state==='fertig')sd=job.sd_hash;else if(job&&job.state==='Fehler')throw new Error(job.error||'Vorbereitung fehlgeschlagen')}
- if(!sd)throw new Error('Das dauert zu lange, bitte später unter „Hochladen" weitermachen');
+ const r=await fileReady(new Blob([text],{type:'text/markdown'}),file,x=>{msg.textContent=x}),sd=r.sd_hash,name=r.name;
  msg.textContent='';
  crUp();window.scrollTo(0,0);
  await pubOpen({sd_hash:sd,name:name,size:new Blob([text]).size});

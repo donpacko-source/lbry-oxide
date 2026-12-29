@@ -47,7 +47,8 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Einträge (Claim-ID, JSON) einer gesendeten Transaktion: Videos, Dateien, Beiträge und Reposts. Kanäle, Supports und Zahlungen nicht.
+/// Einträge (Claim-ID, JSON) einer gesendeten Transaktion: Videos, Dateien, Beiträge, Reposts und Playlists (`list`). Kanäle, Supports und
+/// Zahlungen nicht.
 fn entries(raw: &[u8], now: u64) -> Vec<(String, String)> {
     let Ok(tx) = crate::tx::Tx::parse(raw) else { return Vec::new() };
     let txid = crate::tx::txid_of(raw);
@@ -59,7 +60,8 @@ fn entries(raw: &[u8], now: u64) -> Vec<(String, String)> {
         }
         let Ok(cs) = crate::claim::parse_claim_script(&o.script) else { continue };
         let Ok(i) = crate::claim::decode_value(&cs.value) else { continue };
-        if i.kind != "stream" && i.reposted_claim_id.is_none() {
+        let list = i.kind == "collection";
+        if i.kind != "stream" && !list && i.reposted_claim_id.is_none() {
             continue;
         }
         let update = cs.claim_id.is_some();
@@ -71,7 +73,7 @@ fn entries(raw: &[u8], now: u64) -> Vec<(String, String)> {
             None => crate::claim::claim_id_hex(&own, n as u32),
         };
         let json = format!(
-            "{{\"name\":{},\"claim_id\":{},\"txid\":{},\"vout\":{n},\"bid\":{},\"height\":0,\"title\":{},\"description\":{},\"tags\":{},\"media_type\":{},\"size\":{},\"release_time\":{},\"fee\":{},\"of\":{},\"update\":{update},\"sent\":{now},\"sd_hash\":{},\"file_name\":{},\"duration\":{},\"thumbnail\":{},\"channel_id\":{}}}",
+            "{{\"name\":{},\"claim_id\":{},\"txid\":{},\"vout\":{n},\"bid\":{},\"height\":0,\"title\":{},\"description\":{},\"tags\":{},\"media_type\":{},\"size\":{},\"release_time\":{},\"fee\":{},\"of\":{},\"update\":{update},\"sent\":{now},\"sd_hash\":{},\"file_name\":{},\"duration\":{},\"thumbnail\":{},\"channel_id\":{},\"license\":{},\"lic\":{},\"list\":{list},\"ids\":{}}}",
             json_str(&cs.name),
             json_str(&cid),
             json_str(&txid),
@@ -88,7 +90,10 @@ fn entries(raw: &[u8], now: u64) -> Vec<(String, String)> {
             json_str(&i.file_name),
             i.duration,
             json_str(&i.thumbnail_url),
-            json_str(i.channel_id.as_deref().unwrap_or(""))
+            json_str(i.channel_id.as_deref().unwrap_or("")),
+            json_str(&i.license),
+            json_str(crate::publish::license_key(&i.license)),
+            json_str(&i.collection_ids.join(","))
         );
         v.push((cid, json));
     }
@@ -249,6 +254,10 @@ mod tests {
         let g = |i: usize, k: &str| j[i].get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         assert_eq!((g(0, "title"), g(0, "sd_hash"), g(0, "of")), ("Mein \"Film\"".into(), "02".repeat(48), String::new()));
         assert_eq!((g(1, "name"), g(1, "of")), ("geteilt".into(), "ab".repeat(20)));
+        let pl = crate::publish::collection_message(&["ab".repeat(20), "cd".repeat(20)], &crate::publish::Meta { title: "Liste", description: "", thumbnail_url: "", tags: vec![] }).unwrap();
+        let tx = Tx { outputs: vec![TxOut { value: 7, script: crate::channel::claim_name_script("liste", &val(&pl), &[0x76, 0xa9]) }], ..tx };
+        let l = entries(&tx.serialize(), 9);
+        assert!(l.len() == 1 && l[0].1.contains("\"list\":true") && l[0].1.contains(&format!("\"ids\":\"{},{}\"", "ab".repeat(20), "cd".repeat(20))) && e[0].1.contains("\"list\":false"), "{l:?}");
         assert!(e[0].1.contains("\"height\":0") && e[0].1.contains("\"update\":false") && e[2].1.contains("\"update\":true"));
     }
 

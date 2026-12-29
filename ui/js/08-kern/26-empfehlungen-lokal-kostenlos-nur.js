@@ -80,6 +80,7 @@ async function lsMenu(x){
  const m=el('div','lmenu');m.id='lmenu';const bg=el('div','lmbg');bg.onclick=lsClose;const box=el('div','lmbox');m.appendChild(bg);m.appendChild(box);document.body.appendChild(m);
  function item(svg,txt,fn,on){const b=el('button','lmi'+(on?' on':''));b.type='button';b.innerHTML=svg;b.appendChild(el('span',null,txt));if(on)b.appendChild(el('span','ck','✓'));b.onclick=fn;return b}
  function main(){box.textContent='';box.appendChild(el('div','lmt',x.title||x.name||''));
+  if(ldIs(x.sd_hash,'run')||ldIs(x.sd_hash,'hold')){const r=ldIs(x.sd_hash,'run');box.appendChild(item(r?'<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>':LDI.neu,r?ldAn():ldAuf(),()=>{lsClose();r?ldHold(x.sd_hash):start(x.sd_hash)}))}
   const on=pickIds.has(x.claim_id);
   box.appendChild(item(LSI.rp,on?'Auf meiner Seite empfohlen':'Auf meiner Seite empfehlen',async()=>{await pickToggle({kind:'stream',id:x.claim_id,claim_id:x.claim_id,name:x.name||'',author:chanOfUrl(x.url)||cleanName(x._chan)||'',title:x.title||x.name||''});main()},on));
   if(!GUEST&&x.sd_hash&&/^[0-9a-f]{40}$/i.test(x.claim_id||''))box.appendChild(item(LSI.rp,'Reposten (LBRY-Netz) …',()=>{lsClose();window.repostOpen(x)}));

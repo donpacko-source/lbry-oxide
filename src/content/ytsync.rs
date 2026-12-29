@@ -603,6 +603,11 @@ pub fn counts_json() -> String {
     })
 }
 
+/// Läuft gerade ein Auftrag? Er veröffentlicht mit dem Wallet, das beim Start aktiv war.
+pub fn running() -> bool {
+    with(|s| s.run.is_some() || s.busy)
+}
+
 /// Art des laufenden Auftrags.
 pub fn run_kind() -> &'static str {
     with(|s| s.run.as_ref().map(|r| r.kind).unwrap_or("yt"))

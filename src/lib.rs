@@ -29,6 +29,8 @@ mod feed_img;
 mod feed_meet;
 #[path = "social/feed_net.rs"]
 mod feed_net;
+#[path = "social/notes.rs"]
+mod notes;
 #[path = "content/modlist.rs"]
 mod modlist;
 #[path = "net/anon.rs"]
@@ -212,6 +214,8 @@ mod relbatch;
 mod keeper;
 #[path = "content/pins.rs"]
 mod pins;
+#[path = "content/pause.rs"]
+mod pause;
 #[path = "content/filecheck.rs"]
 mod filecheck;
 #[path = "blobs/dellog.rs"]

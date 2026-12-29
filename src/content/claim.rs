@@ -631,7 +631,7 @@ pub fn decode_value(value: &[u8]) -> Result<ClaimInfo, String> {
     info.languages = cl
         .iter()
         .filter_map(|f| match (&f.val, f.num == 12) {
-            (Val::Bytes(b), true) => fields(b).ok().map(|l| text_of(&l, 1)),
+            (Val::Bytes(b), true) => fields(b).ok().and_then(|l| crate::publish::lang_code(num_of(&l, 1)?)).map(|c| c.to_string()),
             _ => None,
         })
         .collect();

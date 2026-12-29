@@ -98,6 +98,29 @@ object Chap {
     fun clock(s: Int): String = if (s >= 3600) String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60)
 }
 
+/** Breite, Höhe und Länge eines Videos, so wie man es sieht: Hochkant gefilmte Aufnahmen sind höher als breit. */
+class Dim(val w: Int, val h: Int, val dur: Long)
+
+/** null: Dieses Handy kann die Datei nicht lesen */
+suspend fun dim(open: (MediaMetadataRetriever) -> Unit): Dim? = withContext(Dispatchers.IO) {
+    val r = MediaMetadataRetriever()
+    try {
+        open(r)
+        fun g(k: Int) = r.extractMetadata(k)?.toLongOrNull() ?: 0
+        val a = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH).toInt()
+        val b = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT).toInt()
+        val turn = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0L
+        Dim(if (turn) b else a, if (turn) a else b, Math.round(g(MediaMetadataRetriever.METADATA_KEY_DURATION) / 1000.0))
+    } catch (e: Exception) {
+        null
+    } finally {
+        try {
+            r.release()
+        } catch (e: Exception) {
+        }
+    }
+}
+
 /** Bilder für andere sichtbar ablegen: Der Node speichert sie, die Adresse ist die öffentliche des Nodes. */
 object PicHost {
     private var https: String? = null
@@ -174,6 +197,9 @@ object PicHost {
         }
         if (turn == 0f) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { postRotate(turn) }, true)
     }
+
+    /** Höchstens so breit, wie ein Vorschaubild sein muss */
+    fun small(b: Bitmap): Bitmap = if (b.width <= 1280) b else Bitmap.createScaledBitmap(b, 1280, max(1, b.height * 1280 / b.width), true)
 
     /** Mittig auf ein Seitenverhältnis zuschneiden und verkleinern */
     fun crop(b: Bitmap, w: Int, h: Int): Bitmap {
@@ -479,32 +505,11 @@ object Pub {
         probe = Store.scope.launch {
             var bad = false
             val b = if (vid && Regex("\\.(mp4|m4v|mov)$", RegexOption.IGNORE_CASE).containsMatchIn(name)) withContext(Dispatchers.IO) { head() } else null
-            withContext(Dispatchers.IO) {
-                val r = MediaMetadataRetriever()
-                try {
-                    r.setDataSource(source, Api.auth(source))
-                    fun g(k: Int) = r.extractMetadata(k)?.toLongOrNull() ?: 0
-                    val turn = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0L
-                    val a = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH).toInt()
-                    val c = g(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT).toInt()
-                    val d = Math.round(g(MediaMetadataRetriever.METADATA_KEY_DURATION) / 1000.0)
-                    withContext(Dispatchers.Main) {
-                        if (sd == id) {
-                            w = if (turn) c else a
-                            h = if (turn) a else c
-                            dur = d
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    bad = true
-                } finally {
-                    try {
-                        r.release()
-                    } catch (e: Exception) {
-                    }
-                }
+            val m = dim { it.setDataSource(source, Api.auth(source)) }
+            if (m == null) bad = true else if (sd == id) {
+                w = m.w
+                h = m.h
+                dur = m.dur
             }
             if (sd != id || !vid) return@launch
             probing = false
@@ -761,7 +766,7 @@ object Cover {
         work {
             try {
                 val o = withContext(Dispatchers.Default) {
-                    if (!plain) paint(b, s, W, H) else if (b.width <= 1280) b else Bitmap.createScaledBitmap(b, 1280, max(1, b.height * 1280 / b.width), true)
+                    if (!plain) paint(b, s, W, H) else PicHost.small(b)
                 }
                 val (u, m) = PicHost.send(o)
                 Pub.thumb = u

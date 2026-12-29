@@ -285,6 +285,7 @@
 <div class="sm mut" style="margin-top:8px">Der Einsatz bleibt auf dem Eintrag liegen und kommt zur&uuml;ck, wenn du ihn aufgibst. Nach einer Best&auml;tigung (ca. 5 Minuten) ist der Eintrag im Netz sichtbar. Dein Node muss danach online bleiben, solange sonst niemand die Datei hat.</div></div>
 </section>
 <section data-tab="wallet">
+<div class="card" id="wmoreinfo" hidden><h2>Weiteres Wallet</h2><div class="sm">Dein bisheriges Wallet bleibt, wie es ist. Das neue bekommt ein eigenes Passwort, eigenes Guthaben und eigene Kanäle. Danach ist es aktiv, umschalten kannst du oben am Namen.</div><div class="inl"><button class="alt" id="wmoreno" type="button">Abbrechen</button></div></div>
 <div class="card" id="wnone" style="display:none"><h2>Neues Wallet anlegen</h2>
 <div class="sm">Ein kleines Wallet für den Betrieb dieses Nodes. Die Wörter werden hier auf dem Server erzeugt und mit deinem Passwort verschlüsselt gespeichert. Lege <b>nur Kleingeld</b> darauf, nie dein Haupt-Guthaben.</div>
 <input type="password" id="wpw1" placeholder="Passwort (mindestens 12 Zeichen)" autocomplete="new-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
@@ -315,6 +316,11 @@
 <div class="mut sm" id="whmsg" style="margin-top:6px"></div>
 </div>
 
+<div class="card acc" id="wlist2" style="display:none"><h2>Wallets auf diesem Node</h2>
+<div class="sm mut">Immer eins ist aktiv. Es bestimmt Guthaben, Kanäle und womit du zahlst.</div>
+<div id="wl2"></div>
+<div class="inl"><button class="alt" id="wlmore" type="button">Weiteres Wallet hinzufügen</button></div></div>
+
 <div class="card acc" id="wsend" style="display:none"><h2>Senden</h2>
 <input type="text" id="sto" placeholder="Empfangsadresse (beginnt mit b)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
 <div class="inl"><input type="text" id="samt" placeholder="Betrag in LBC" autocomplete="off" inputmode="decimal" style="padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><label class="sm" style="align-self:center;white-space:nowrap"><input type="checkbox" id="smax"> alles senden</label></div>
@@ -327,9 +333,10 @@
 <div id="shist" class="sm" style="margin-top:8px"></div></div>
 
 <div class="card acc open" id="whist" style="display:none"><h2>Verlauf</h2>
-<div class="inl" style="margin-top:0"><button id="hrefresh" class="alt">Aktualisieren</button><span class="mut sm" id="hmsg" style="align-self:center"></span></div>
+<div class="inl" style="margin-top:0"><button id="hrefresh" class="alt">Aktualisieren</button><button id="hcsv" class="alt" type="button" hidden>Als Tabelle speichern</button><span class="mut sm" id="hmsg" style="align-self:center"></span></div>
 <div id="spvline" class="sm mut" style="margin-top:8px"></div>
 <div id="hlist" style="margin-top:8px"></div>
+<button id="hmore" class="alt" type="button" style="margin-top:10px" hidden></button>
 <div class="sm mut" style="margin-top:8px">Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, prüft er mit einem Merkle-Beweis gegen seine eigene Header-Kette. Der Server könnte dir aber Transaktionen verschweigen; das lässt sich erst mit einem eigenen Vollknoten ausschließen.</div></div>
 
 <div class="card acc" id="wrecv" style="display:none"><h2>Empfangen</h2>
@@ -521,11 +528,24 @@
 <input type="text" id="meta" placeholder="Tags, durch Komma getrennt (höchstens 5)" autocomplete="off" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
 <div class="inl" style="margin-top:6px"><select id="mecur" aria-label="Preis" style="flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="">Kostenlos</option><option value="lbc">Preis in LBC</option></select><input type="text" id="meamt" hidden inputmode="decimal" autocomplete="off" placeholder="Betrag" aria-label="Preis" style="width:110px;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></div>
 <div class="sm mut" id="mepnote" hidden style="margin-top:6px;line-height:1.5">Käufer zahlen in LBC direkt an deine Wallet. Bezahlen ist Vertrauenssache: Die Daten liegen offen im Netz, wer technisch versiert ist, kommt auch ohne Kauf daran.</div>
+<select id="melic" aria-label="Lizenz" class="pf"></select>
+<div class="pubth"><div class="pubthbox"><img id="methimg" alt="" hidden><span id="methph">Kein Bild</span></div>
+<div class="pubthbtn"><button type="button" class="alt" id="methfile">Bild wählen …</button><button type="button" class="alt" id="methdel" hidden>Entfernen</button></div></div>
+<input type="file" id="methin" accept="image/jpeg,image/png,image/webp" hidden>
+<div class="sm mut" id="methmsg" style="margin-top:6px;word-break:break-all"></div>
+<details class="sm" id="methad" style="margin-top:4px"><summary class="mut">Oder eine Bild-Adresse eintragen</summary><input type="text" id="methumb" placeholder="Vorschaubild-Adresse (optional, https://…)" autocomplete="off" autocapitalize="none" spellcheck="false" class="pf"></details>
+<div class="sm" style="margin-top:12px"><b>Datei</b> <span class="mut" id="mefn" translate="no"></span></div>
+<div class="inl" style="margin-top:6px"><button type="button" class="alt" id="metxt" hidden>Text ändern</button><button type="button" class="alt" id="mefpick">Datei austauschen …</button><button type="button" class="alt" id="mefno" hidden>Alte Datei behalten</button></div>
+<select id="mefsel" aria-label="Vorbereitete Datei" class="pf" hidden></select>
+<input type="file" id="mefin" hidden><video id="mefv" muted playsinline preload="metadata" hidden></video>
+<textarea id="metx" rows="14" aria-label="Text" class="pf" style="font:inherit" hidden></textarea>
+<div class="sm mut" id="mefmsg" style="margin-top:6px;line-height:1.5"></div>
 <div id="mesum" class="sm" style="line-height:1.6;margin-top:8px;display:none"></div>
 <input type="password" id="mepw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);display:none">
 <div class="inl"><button id="mego" type="button">Kosten prüfen</button><button id="mecancel" class="alt" type="button">Abbrechen</button><span class="mut sm" id="memsg" style="align-self:center"></span></div></div>
 <div id="mcbox" style="display:none;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--bd)"><b id="mct">Löschen</b>
 <div id="mcsum" class="sm" style="line-height:1.6;margin-top:6px;word-break:break-word"></div>
+<input type="text" id="mcname" class="pf" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" hidden>
 <input type="password" id="mcpw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
 <div class="inl"><button id="mcgo" type="button" style="background:var(--bad);color:#fff">Endgültig löschen</button><button id="mccancel" class="alt" type="button">Abbrechen</button><span class="mut sm" id="mcmsg" style="align-self:center"></span></div></div>
 <div id="mcdone" class="sm" style="margin-top:10px;word-break:break-all"></div></div>
@@ -891,7 +911,6 @@
 <div class="sr"><label class="srl" for="set_ff">Schriftart</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_ff"><option value="">Standard (Jakarta)</option><option value="inter">Inter</option><option value="system">Gerätestandard</option><option value="oxanium">Oxanium (technisch)</option><option value="serif">Serifen (Georgia)</option><option value="mono">Monospace</option></select></div><div class="srt sm mut" hidden>Gilt nur auf diesem Gerät und für die ganze Oberfläche.</div>
 <div class="sr"><label class="srl" for="set_lang" translate="no">Sprache / Language</label><select id="set_lang"><option value="de">Deutsch</option><option value="en">English</option></select></div>
 <div class="sr"><label class="srl" for="set_appname">Name der App</label><input type="text" id="set_appname" maxlength="40" autocomplete="off"></div>
-<div class="sr" id="nv_set" hidden><label class="srl" for="set_new">Auf neue Versionen hinweisen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_new"></div><div class="srt sm mut" hidden>Der Node sieht einmal am Tag bei GitHub nach. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.</div>
 <div class="sm mut" id="set_appmsg"></div>
 <details class="srm"><summary>Seltener gebraucht</summary>
 <div class="sr"><label class="srl" for="lay_mw">Breite des Inhalts</label><select id="lay_mw"></select></div>
@@ -915,6 +934,22 @@
 <div class="sr"><label class="srl" for="set_lgst">Stil des Logos</label><select id="set_lgst"><option value="gemc">Edelstein (beidseitig)</option><option value="gemb">Edelstein mit Spitze</option><option value="klass">Klassisch (flach)</option></select></div>
 <div class="sm" id="set_lgnote"></div>
 </details>
+</div>
+<div class="card" data-sc="nt">
+<div class="srg">Deine Videos</div>
+<div class="sr"><label class="srl" for="nt_comment">Kommentare und Antworten</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="nt_comment"></div><div class="srt sm mut" hidden>Dein Node fragt dafür alle zehn Minuten den Kommentar-Server (voreingestellt Odysee), auch wenn keine Seite offen ist. Abgewählt fragt er nicht.</div>
+<div class="sr"><label class="srl" for="nt_lbc">LBC bekommen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="nt_lbc"></div><div class="srt sm mut" hidden>Trinkgeld, Unterstützung, Verkäufe und Überweisungen. Dein Node fragt dafür alle zehn Minuten einen Suchserver nach deinen Adressen. Abgewählt fragt er nicht.</div>
+<div class="srg">Feed</div>
+<div class="sr"><label class="srl" for="nt_reply">Antworten und Erwähnungen</label><input type="checkbox" class="sw" id="nt_reply"></div>
+<div class="sr"><label class="srl" for="nt_like">Likes, Zitate und Weitergaben</label><input type="checkbox" class="sw" id="nt_like"></div>
+<div class="srg">Abos</div>
+<div class="sr"><label class="srl" for="nt_video">Neue Videos</label><input type="checkbox" class="sw" id="nt_video"></div>
+<div class="sr"><label class="srl" for="nt_live">Live-Streams</label><input type="checkbox" class="sw" id="nt_live"></div>
+<div class="srg">Handel</div>
+<div class="sr"><label class="srl" for="nt_swap">Fertige Swaps und Preisalarme</label><input type="checkbox" class="sw" id="nt_swap"></div>
+<div id="nv_set" hidden><div class="srg">Node</div>
+<div class="sr"><label class="srl" for="set_new">Neue Version</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_new"></div><div class="srt sm mut" hidden>Der Node sieht einmal am Tag bei GitHub nach. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.</div>
+</div>
 </div>
 <div class="card" data-sc="play">
 <div class="sr"><label class="srl" for="set_askm">Vor dem Laden fragen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_askm"><option value="0">Nie</option><option value="1">Beim Knopf „Laden“</option><option value="2">Auch beim Antippen</option></select></div><div class="srt sm mut" hidden>Videos aus deinen Abos lädst du immer direkt.</div>

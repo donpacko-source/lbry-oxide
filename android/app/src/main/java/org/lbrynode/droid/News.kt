@@ -17,8 +17,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Was in der Glocke neu ist, meldet auch Android, solange die App nicht auf dem Bildschirm ist. Dieselben Arten wie in der Glocke, dort
- * abgewählte kommen nicht. Damit das auch bei ausgeschaltetem Bildschirm geht, weckt Android die App alle 15 Minuten für ein paar Sekunden.
+ * Was in der Glocke neu ist, meldet auch Android, solange die App nicht auf dem Bildschirm ist. Abgewähltes kommt nicht. Damit das auch bei
+ * ausgeschaltetem Bildschirm geht, weckt Android die App alle 15 Minuten für ein paar Sekunden.
  */
 object News {
     private const val TICK = "org.lbrynode.TICK"
@@ -62,21 +62,22 @@ object News {
 
     /** Neue Einträge der Glocke. Reaktionen kommen zusammen in einer Mitteilung. */
     fun tell(l: List<Bell.N>) {
-        if (Store.visible) return
+        if (Store.visible || l.isEmpty()) return
         val c = app ?: return
-        val (likes, rest) = l.partition { Bell.like(it) }
-        for (x in rest.sortedBy { it.t }.takeLast(8)) {
-            val who = x.name.ifEmpty { tr("anonym") }
-            val head = when (x.k) {
-                "swap" -> tr("Handel")
-                "live" -> who + " " + tr("ist live")
-                else -> who + " · " + tr(Bell.KINDS.firstOrNull { it.first == x.k }?.second ?: if (x.reply) "Antwort" else "Kommentar")
-            }
-            post(c, x.id, head, x.text.ifEmpty { x.about }, Intent().putExtra("bell", x.k.ifEmpty { "comment" }).apply { if (x.id.startsWith("vc:")) putExtra("chan", x.cid).putExtra("title", x.name) })
+        val (likes, rest) = l.partition { Bell.pair(it) }
+        for (x in rest.sortedBy { it.n }.takeLast(8)) {
+            val (a, b, s) = Bell.words(x)
+            val i = Intent().putExtra("bell", x.k).putExtra("to", x.to).putExtra("note", x.id)
+            // Der Titel eines eigenen Videos kommt mit, ein Punkt trennt ihn vom Namen
+            post(c, x.id, if (x.k == "comment" || x.k == "video") "$a · $b" else "$a $b".trim(), s, if (x.k == "video") i.putExtra("chan", x.ch).putExtra("title", x.name) else i)
         }
         if (likes.isNotEmpty()) {
-            val n = Bell.items.count { Bell.like(it) && it.t > Bell.seen }.coerceAtLeast(1)
-            post(c, "like", "$n " + tr(if (n == 1) "neue Reaktion auf deine Beiträge" else "neue Reaktionen auf deine Beiträge"), likes.joinToString(", ") { it.name }.take(120), Intent().putExtra("bell", "like"))
+            val n = Bell.items.count { Bell.pair(it) && !it.read }.coerceAtLeast(1)
+            val x = likes.first()
+            post(
+                c, "like", "$n " + tr(if (n == 1) "neue Reaktion auf deine Beiträge" else "neue Reaktionen auf deine Beiträge"), likes.map { Item.clean(it.name) }.distinct().joinToString(", ").take(120),
+                Intent().putExtra("bell", if (likes.map { it.to }.distinct().size == 1) "like" else "bell").putExtra("to", x.to).putExtra("note", x.id),
+            )
         }
         // Android braucht einen Moment, bis die neuen Mitteilungen gezählt werden
         Store.scope.launch {
@@ -124,19 +125,8 @@ object News {
         }
     }
 
-    /** Auf eine Mitteilung getippt: dorthin, wo auch ein Tipp in der Glocke führt */
-    fun go(k: String, chan: String, name: String) {
-        if (k != "bell") Bell.show = false
-        when {
-            k == "bell" -> Bell.open()
-            k == "comment" -> Make.go("km")
-            k == "update" -> app?.let { Fresh.go(it) }
-            k == "swap" -> {
-                openArea("wallet")
-                Wal.tab = "trade"
-            }
-            chan.isNotEmpty() -> Chan.open(chan, name)
-            else -> openArea("feed")
-        }
+    /** Dorthin, wo es die neue Version gibt */
+    fun version() {
+        app?.let { Fresh.go(it) }
     }
 }

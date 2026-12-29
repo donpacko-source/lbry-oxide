@@ -1594,6 +1594,15 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
                 "watch=pre" => crate::seen::watch(&hash, false),
                 _ => crate::seen::forget(&hash),
             }
+            // „Fortsetzen“ nach einer Pause. Wer nur vorlädt, hebt sie nicht auf, und ein Gast auch nicht
+            if crate::pause::is(&hash) {
+                if guest {
+                    return respond(&mut s, "200 OK", "application/json", "{\"ok\":false,\"error\":\"Dieser Download ist gerade angehalten\"}");
+                }
+                if query != "watch=pre" {
+                    crate::pause::forget(&hash);
+                }
+            }
             // Ohne Platz sucht der Auftrag minutenlang nach Peers und scheitert dann still: lieber gleich sagen, woran es liegt
             if !matches!(crate::streams::info(&hash), Some(i) if i.complete()) {
                 if let Some(e) = crate::network::Network::no_room() {
@@ -1606,6 +1615,18 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             }
             crate::thr::spawn(move || crate::network::download_job(tcp_port, hash));
             respond(&mut s, "200 OK", "application/json", &format!("{{\"ok\":true{seen}}}"));
+        }
+        ("POST", p) if p.starts_with("/api/pause/") => {
+            let h = p["/api/pause/".len()..].trim().to_ascii_lowercase();
+            // „all“: alles, was gerade lädt
+            let r = if h == "all" {
+                // Was in diesem Moment fertig wird, darf fertig sein
+                crate::stats::running_hashes().iter().for_each(|h| drop(crate::pause::pause(h)));
+                Ok(())
+            } else {
+                crate::pause::pause(&h)
+            };
+            respond(&mut s, "200 OK", "application/json", &r.map_or_else(|e| crate::hub::error_json(&e), |_| "{\"ok\":true}".to_string()))
         }
         ("GET", "/api/sysinfo") => respond(&mut s, "200 OK", "application/json", &crate::limits::sysinfo_json()),
         ("GET", p) if p.starts_with("/api/served") => {
@@ -1851,7 +1872,12 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
                 }
             }
             let text = match crate::settings::set_many(&pairs) {
-                Ok(()) => crate::settings::json(),
+                Ok(()) => {
+                    if pairs.iter().any(|x| x.0 == "notes_off" || x.0 == "update_hint") {
+                        crate::notes::recount();
+                    }
+                    crate::settings::json()
+                }
                 Err(e) => crate::hub::error_json(&e),
             };
             respond(&mut s, "200 OK", "application/json", &text)
@@ -1866,6 +1892,22 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             respond(&mut s, "200 OK", "application/json", &text)
         }
         ("GET", "/api/wallet/state") => respond(&mut s, "200 OK", "application/json", &crate::wallet_run::state_json()),
+        // Mehrere Wallets auf einem Node: Liste, Umschalten, Umbenennen
+        ("GET", "/api/wallet/list") => respond(&mut s, "200 OK", "application/json", &crate::wallet_run::list_json()),
+        ("POST", p) if p == "/api/wallet/switch" || p == "/api/wallet/name" => {
+            let j = crate::hub::parse_json(&body).ok();
+            let nr = j.as_ref().and_then(|j| j.get("nr").and_then(|x| x.as_f64())).filter(|v| *v >= 1.0 && *v < 1e6).map(|v| v as u32).unwrap_or(0);
+            let out = if p == "/api/wallet/switch" {
+                crate::wallet_run::switch(nr)
+            } else {
+                crate::wallet_run::rename(nr, &j.as_ref().and_then(|j| j.get("name").and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default())
+            };
+            let text = match out {
+                Ok(()) => crate::wallet_run::list_json(),
+                Err(e) => crate::hub::error_json(&e),
+            };
+            respond(&mut s, "200 OK", "application/json", &text)
+        }
         ("POST", "/api/wallet/lock") => {
             crate::wallet_run::lock();
             respond(&mut s, "200 OK", "application/json", &crate::wallet_run::state_json())
@@ -1879,10 +1921,17 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             respond(&mut s, "200 OK", "application/json", &text)
         }
         ("POST", p) if p.starts_with("/api/wallet/") && matches!(&p["/api/wallet/".len()..], "create" | "unlock" | "reveal") => {
-            let pw = crate::hub::parse_json(&body).ok().and_then(|j| j.get("pw").and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
+            let j = crate::hub::parse_json(&body).ok();
+            let pw = j.as_ref().and_then(|j| j.get("pw").and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
+            // Mit `more` kommt ein weiteres Wallet dazu, ohne bleibt es beim ersten
+            let more = j.as_ref().and_then(|j| j.get("more").and_then(|x| x.as_f64())) == Some(1.0);
             let out = match &p["/api/wallet/".len()..] {
-                "create" => crate::wallet_run::create(&pw).map(|ph| format!("{{\"ok\":true,\"phrase\":{}}}", crate::stats::json_str(&ph))),
-                "unlock" => crate::wallet_run::unlock(&pw).map(|_| crate::wallet_run::state_json()),
+                "create" => crate::wallet_run::create(&pw, more).map(|ph| format!("{{\"ok\":true,\"phrase\":{}}}", crate::stats::json_str(&ph))),
+                // `nr`: das Wallet, das entsperrt werden soll, sonst das aktive
+                "unlock" => {
+                    let nr = j.as_ref().and_then(|j| j.get("nr").and_then(|x| x.as_f64())).filter(|v| *v >= 1.0 && *v < 1e6).map(|v| v as u32);
+                    crate::wallet_run::unlock_at(nr, &pw).map(|_| crate::wallet_run::state_json())
+                }
                 _ => Err("Die 12 Wörter lassen sich nicht mehr anzeigen. Sie erscheinen nur einmal beim Erstellen des Wallets.".to_string()),
             };
             let text = match out {
@@ -1906,7 +1955,8 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let pw = j.as_ref().and_then(|j| j.get("pw").and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
             let src = j.as_ref().and_then(|j| j.get("src").and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
             let old = j.as_ref().and_then(|j| j.get("oldpw").and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
-            let text = match crate::wallet_run::restore(&pw, &src, &old) {
+            let more = j.as_ref().and_then(|j| j.get("more").and_then(|x| x.as_f64())) == Some(1.0);
+            let text = match crate::wallet_run::restore(&pw, &src, &old, more) {
                 Ok(n) => format!("{{\"ok\":true,\"notes\":[{}]}}", n.iter().map(|x| crate::stats::json_str(x)).collect::<Vec<_>>().join(",")),
                 Err(e) => crate::hub::error_json(&e),
             };
@@ -1949,8 +1999,10 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let body = if x.len() > 150 {
                 crate::hub::error_json("xpub zu lang")
             } else {
-                match crate::hub::wallet_history(&x) {
-                    Ok((srv, items)) => crate::hub::history_json(&srv, &items),
+                // Immer eine Seite. Die Oberfläche holt weitere auf Wunsch, für die Tabelle alle
+                let from = query_param(p, "from").and_then(|v| v.parse().ok()).unwrap_or(0usize);
+                match crate::hub::wallet_history(&x, from, crate::hub::HISTORY_PAGE) {
+                    Ok((srv, total, items)) => crate::hub::history_json(&srv, total, &items),
                     Err(e) => crate::hub::error_json(&e),
                 }
             };
@@ -2270,15 +2322,27 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let j = crate::hub::parse_json(&body).ok();
             let gs = |k: &str| j.as_ref().and_then(|j| j.get(k).and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
             let gn = |k: &str| j.as_ref().and_then(|j| j.get(k).and_then(|x| x.as_f64())).filter(|v| *v >= 0.0 && *v < 9e15).map(|v| v as u64);
-            let (title, desc, tags) = (gs("title"), gs("description"), gs("tags"));
-            // Ohne Angabe bleibt der Preis unverändert
-            let price = if j.as_ref().and_then(|j| j.get("fee_cur")).is_some() { crate::publish::parse_fee(&gs("fee_cur"), &gs("fee_amt")).map(Some) } else { Ok(None) };
-            let req = crate::wallet_run::EditReq { title: &title, description: &desc, tags: &tags, fee: price.clone().unwrap_or(None) };
-            let out = match gn("vout") {
-                _ if price.is_err() => Err(price.unwrap_err()),
-                None => Err("Ausgang fehlt".to_string()),
-                Some(v) if p == "/api/update/preview" => crate::wallet_run::update_preview(&gs("txid"), v as u32, &req),
-                Some(v) => match gn("expect_fee") {
+            let (title, desc, tags, thumb, lic) = (gs("title"), gs("description"), gs("tags"), gs("thumb"), gs("license"));
+            // Was nicht dabei ist, bleibt unverändert
+            let has = |k: &str| j.as_ref().is_some_and(|j| j.get(k).is_some());
+            let gu = |k: &str| gn(k).map(|v| v.min(u32::MAX as u64) as u32).unwrap_or(0);
+            let req = (|| {
+                Ok::<_, String>(crate::wallet_run::EditReq {
+                    title: &title,
+                    description: &desc,
+                    tags: &tags,
+                    fee: if has("fee_cur") { Some(crate::publish::parse_fee(&gs("fee_cur"), &gs("fee_amt"))?) } else { None },
+                    thumb: has("thumb").then_some(thumb.as_str()),
+                    license: has("license").then_some(lic.trim()),
+                    file: if has("sd_hash") { Some(crate::wallet_run::new_file(&gs("sd_hash"), gu("w"), gu("h"), gu("dur"))?) } else { None },
+                    ids: has("ids").then(|| gs("ids").split(',').map(|x| x.trim().to_ascii_lowercase()).filter(|x| !x.is_empty()).collect()),
+                })
+            })();
+            let out = match (req, gn("vout")) {
+                (Err(e), _) => Err(e),
+                (_, None) => Err("Ausgang fehlt".to_string()),
+                (Ok(req), Some(v)) if p == "/api/update/preview" => crate::wallet_run::update_preview(&gs("txid"), v as u32, &req),
+                (Ok(req), Some(v)) => match gn("expect_fee") {
                     Some(f) => crate::wallet_run::update_send(&gs("pw"), &gs("txid"), v as u32, &req, f),
                     None => Err("Vorschau fehlt, bitte zuerst prüfen".to_string()),
                 },
@@ -2313,7 +2377,10 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let j = crate::hub::parse_json(&body).ok();
             let gs = |k: &str| j.as_ref().and_then(|j| j.get(k).and_then(|x| x.as_str().map(|v| v.to_string()))).unwrap_or_default();
             let gn = |k: &str| j.as_ref().and_then(|j| j.get(k).and_then(|x| x.as_f64())).filter(|v| *v >= 0.0 && *v < 9e15).map(|v| v as u64);
+            // Einen Kanal nennt die Oberfläche beim Namen (Claim-ID), den Ausgang sucht der Node
+            let at = if p == "/api/abandon/preview" && !gs("channel").is_empty() { Some(crate::wallet_run::channel_output(&gs("channel"))) } else { None };
             let out = match gn("vout") {
+                _ if at.is_some() => at.unwrap_or(Err(String::new())).and_then(|(txid, vout)| crate::wallet_run::abandon_preview(&txid, vout)),
                 None => Err("Ausgang fehlt".to_string()),
                 Some(v) if p == "/api/abandon/preview" => crate::wallet_run::abandon_preview(&gs("txid"), v as u32),
                 Some(v) => match (gn("expect_amount"), gn("expect_fee")) {
@@ -2487,26 +2554,31 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             respond(&mut s, "200 OK", "application/json", &text)
         }
         ("GET", "/api/feed/status") => respond(&mut s, "200 OK", "application/json", &crate::feed_net::status_json()),
-        ("GET", p) if p.starts_with("/api/feed/notes?") => {
-            let since = query_param(p, "since").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
-            let mine = crate::feed_net::own_channel_ids();
-            let notes = crate::feed::with_store(|st| st.notes(&mine, since, 50));
-            let v: Vec<String> = notes
-                .iter()
-                .map(|(k, p, t)| {
-                    format!(
-                        "{{\"k\":{},\"id\":\"{}\",\"ts\":{},\"ch\":\"{}\",\"name\":{},\"t\":{},\"on\":{}}}",
-                        crate::stats::json_str(k),
-                        p.id,
-                        p.ts,
-                        p.ch,
-                        crate::stats::json_str(&p.name),
-                        crate::stats::json_str(&p.text.chars().take(160).collect::<String>()),
-                        crate::stats::json_str(t)
-                    )
-                })
-                .collect();
-            respond(&mut s, "200 OK", "application/json", &format!("{{\"ok\":true,\"notes\":[{}]}}", v.join(",")))
+        ("GET", p) if p == "/api/notes" || p.starts_with("/api/notes?") => {
+            if query_param(p, "round").is_some() {
+                // Das Handy ist kurz aufgewacht: jetzt nachsehen, dann antworten
+                crate::notes::round(true);
+            } else if query_param(p, "look").is_some() {
+                // Die Glocke wurde geöffnet: Was da ist, kommt sofort, Neues meldet der Zähler in `/api/status`
+                crate::thr::spawn(|| crate::notes::round(true));
+            }
+            // Kennt der Fragende den Stand schon, reicht das zu wissen
+            let rev = crate::notes::status().1;
+            if query_param(p, "rev").and_then(|v| v.parse().ok()) == Some(rev) {
+                respond(&mut s, "200 OK", "application/json", &format!("{{\"ok\":true,\"same\":true,\"rev\":{rev}}}"))
+            } else {
+                respond(&mut s, "200 OK", "application/json", &crate::notes::list_json())
+            }
+        }
+        ("POST", p) if p == "/api/notes/seen" || p == "/api/notes/read" => {
+            let j = crate::hub::parse_json(&body).ok();
+            let n = j.as_ref().and_then(|j| j.get("n")).and_then(|x| x.as_f64()).unwrap_or(0.0).max(0.0) as u64;
+            if p.ends_with("/seen") {
+                crate::notes::seen(n);
+            } else {
+                crate::notes::read(j.as_ref().and_then(|j| j.get("id")).and_then(|x| x.as_str()).unwrap_or(""), n);
+            }
+            respond(&mut s, "200 OK", "application/json", &crate::notes::list_json())
         }
         ("GET", p) if p.starts_with("/api/feed/reacts?") => {
             let id = query_param(p, "id").unwrap_or_default().to_ascii_lowercase();
@@ -2562,7 +2634,10 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let ch = query_param(p, "ch").unwrap_or_default().to_ascii_lowercase();
             let q: String = query_param(p, "q").unwrap_or_default().chars().filter(|c| !c.is_control()).take(60).collect();
             let vid = query_param(p, "vid").unwrap_or_default().to_ascii_lowercase();
-            let text = if !vid.is_empty() && !crate::subs::is_hex40(&vid) {
+            let text = if let Some(id) = query_param(p, "id") {
+                let v = crate::feed::with_store(|st| st.one(&id.to_ascii_lowercase(), &crate::feed_net::own_channel_ids()));
+                format!("{{\"ok\":true,\"posts\":[{}]}}", v.iter().map(crate::feed::view_json).collect::<String>())
+            } else if !vid.is_empty() && !crate::subs::is_hex40(&vid) {
                 crate::hub::error_json("vid: Claim-ID (40 Hex-Zeichen) erwartet")
             } else if !reply.is_empty() && reply.len() != 64 {
                 crate::hub::error_json("reply: Beitrags-ID (64 Hex-Zeichen) erwartet")
@@ -2576,7 +2651,8 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
                 let items = crate::feed::with_store(|st| {
                     let chans: Vec<String> = if !ch.is_empty() {
                         vec![ch.clone()]
-                    } else if query_param(p, "all").is_some() {
+                    } else if query_param(p, "all").is_some() || !reply.is_empty() {
+                        // Antworten auf einen Beitrag zeigt der Node von allen, nicht nur von verfolgten Kanälen
                         st.channels()
                     } else {
                         crate::feed_net::wanted_channels()
@@ -2761,12 +2837,7 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let kind = { let k = gs("kind"); if k.is_empty() { "post".to_string() } else { k } };
             let text = match crate::feed::create(&gs("channel"), &kind, &gs("ref"), &gs("text"), &gs("img"), &gs("vid")) {
                 Ok(p) => {
-                    let line = crate::feed::to_line(&p);
-                    if !p.vid.is_empty() {
-                        crate::feed_net::open_video(&p.vid);
-                        crate::feed_net::publish(&format!("v:{}", p.vid), &line);
-                    }
-                    crate::feed_net::publish(&p.ch, &line);
+                    crate::feed_net::deliver(&p);
                     format!("{{\"ok\":true,\"id\":{}}}", crate::hub::jstr(&p.id))
                 }
                 Err(e) => crate::hub::error_json(&e),
@@ -3046,12 +3117,18 @@ fn status_json(tcp_port: u16) -> String {
     let (contacts, running) = crate::dht::stats();
     let (blobs, bytes) = crate::dht::local_usage();
     let limit = c.storage_limit_gb.saturating_mul(1024 * 1024 * 1024);
+    let bell = crate::notes::status();
+    let wal = crate::wallet_run::status();
     format!(
-        "{{\"uiv\":\"{}\",\"dht_running\":{running},\"dht_contacts\":{contacts},{},\"tcp_port\":{tcp_port},\"way\":{},\"visible\":{},\"blobs\":{blobs},\"used_bytes\":{bytes},\"limit_bytes\":{limit},\"reflector\":{},{}}}",
+        "{{\"uiv\":\"{}\",\"dht_running\":{running},\"dht_contacts\":{contacts},{},\"tcp_port\":{tcp_port},\"way\":{},\"visible\":{},\"blobs\":{blobs},\"used_bytes\":{bytes},\"limit_bytes\":{limit},\"bell\":[{},{}],\"wal\":[{},{}],\"reflector\":{},{}}}",
         ui_version(),
         crate::dht::netsize_fields(),
         crate::way::json(),
         c.visible,
+        bell.0,
+        bell.1,
+        wal.0,
+        wal.1,
         crate::reflector_run::json(),
         crate::stats::snapshot_fields()
     )

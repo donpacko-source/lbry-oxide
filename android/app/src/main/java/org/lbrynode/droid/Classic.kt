@@ -167,7 +167,7 @@ fun KMenu() {
                     T(e.name, 17.5f, 400, modifier = Modifier.weight(1f).padding(start = 16.dp))
                     when (k) {
                         "kanal" -> Row(Modifier.tap { Store.side = false; Acc.menu = true }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            T(Acc.channel?.let { Item.clean(it.name) } ?: "Kanal wählen", 14.5f, 400, p.mut, max = 1, raw = Acc.channel != null)
+                            T(Acc.title ?: "Kanal wählen", 14.5f, 400, p.mut, max = 1, raw = Acc.title != null)
                             Ic(Icons.down, 14.dp, p.mut, Modifier.padding(start = 6.dp), stroke = 2f)
                         }
                         "subs" -> if (Subs.all.isNotEmpty()) T("${Subs.all.size}", 14.5f, 400, p.mut, raw = true)

@@ -84,7 +84,7 @@ fun Head() {
                 T(hello.second, 12f, 400, p.mut)
             }
             Row(Modifier.padding(top = 2.dp).tap { Acc.menu = !Acc.menu }, verticalAlignment = Alignment.CenterVertically) {
-                T(Acc.channel?.let { Item.clean(it.name) } ?: appName, 23f, 600, ls = -.02f, max = 1, raw = true, modifier = Modifier.weight(1f, false))
+                T(Acc.title ?: appName, 23f, 600, ls = -.02f, max = 1, raw = true, modifier = Modifier.weight(1f, false))
                 T(" ▾", 17f, 400, p.mut)
             }
             Row(Modifier.padding(top = 3.dp).height(24.dp).tap { openArea("node") }, verticalAlignment = Alignment.CenterVertically) {
@@ -326,7 +326,7 @@ fun Thumb(x: Item, modifier: Modifier, radius: Dp, small: Boolean, mark: Boolean
         val load = if (mark) Loads.of[x.sd] else null
         if (load != null && !load.bad) {
             T(
-                if (load.end) "✓" else "${load.pct} %", 11f, 700, Color.White,
+                if (load.end) "✓" else (if (load.hold) "‖ " else "") + "${load.pct} %", 11f, 700, Color.White,
                 Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0xc7041014), CircleShape).padding(8.dp, 4.dp), raw = true,
             )
         }
@@ -361,7 +361,7 @@ private fun Act(s: String, icon: List<String>?, c: Color, small: Boolean, on: ()
     }
 }
 
-/** „Laden“, dann ein Ring mit Prozent, am Ende „Fertig“. */
+/** „Laden“, dann ein Ring mit Prozent, am Ende „Fertig“. Antippen hält an und macht weiter. */
 @Composable
 private fun LoadAct(x: Item, small: Boolean) {
     val p = pal
@@ -369,9 +369,12 @@ private fun LoadAct(x: Item, small: Boolean) {
     if (s == null) {
         if (!x.local) Act("Laden", Icons.load, p.ac, small) { Store.load(x) }
     } else if (s.bad) Act("Nochmal", Icons.again, p.ac, small) { Loads.go(x) }
-    else Row(Modifier.padding(if (small) 9.dp else 11.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (s.end) Ic(Icons.ok, 14.dp, p.ac, stroke = 2f) else LoadRing(s.pct, 14.dp, p.ac)
-        T(if (s.end) "Fertig" else "${s.pct} %", if (small) 12f else 12.5f, 400, p.ac, Modifier.padding(start = 6.dp).widthIn(min = 30.dp), raw = !s.end)
+    else Row(
+        Modifier.clip(RoundedCornerShape(8.dp)).then(if (s.end) Modifier else Modifier.tap { if (s.hold) Loads.go(x) else Loads.pause(x.sd) }).padding(if (small) 9.dp else 11.dp, 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (s.end) Ic(Icons.ok, 14.dp, p.ac, stroke = 2f) else LoadRing(s.pct, 16.dp, p.ac, hold = s.hold)
+        T(if (s.end) "Fertig" else if (s.hold) Loads.on else "${s.pct} %", if (small) 12f else 12.5f, 400, p.ac, Modifier.padding(start = 6.dp).widthIn(min = 30.dp), raw = !s.end)
     }
 }
 

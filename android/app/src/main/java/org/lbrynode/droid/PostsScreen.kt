@@ -665,6 +665,7 @@ fun RoomView(room: Room, hint: String, list: Modifier) {
 fun WriteSheet(d: Posts.Draft) {
     val p = pal
     val ctx = LocalContext.current
+    var me by remember(d) { mutableStateOf(Posts.me()) }
     var t by remember(d) { mutableStateOf("") }
     var pic by remember(d) { mutableStateOf<ByteArray?>(null) }
     var uri by remember(d) { mutableStateOf<Uri?>(null) }
@@ -699,7 +700,7 @@ fun WriteSheet(d: Posts.Draft) {
                         }
                         hash = j.optString("hash")
                     }
-                    val e = Posts.send(d.kind, d.ref, t.trim(), hash, d.vid)
+                    val e = Posts.send(d.kind, d.ref, t.trim(), hash, d.vid, me)
                     if (e == null) {
                         Posts.write = null
                         if (Posts.stack.isNotEmpty()) Posts.fill() else if (Posts.mode == "all") Posts.load(true) else Posts.open("follow")
@@ -721,8 +722,7 @@ fun WriteSheet(d: Posts.Draft) {
             if (d.ctx.isNotEmpty()) T(d.ctx, 13f, 400, p.mut, Modifier.padding(top = 6.dp).fillMaxWidth().drawBehind { drawRect(p.bd, size = Size(2.dp.toPx(), size.height)) }.padding(start = 10.dp), max = 4, lh = 18f, raw = true)
             Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 T("Als", 13f, 400, p.mut, Modifier.padding(end = 9.dp))
-                var me by remember { mutableStateOf(Posts.me()) }
-                Choice(Acc.chans.map { it.name to it.name }, me, Modifier.weight(1f), true) { me = it; Store.put("fd_ch", it) }
+                Choice(Acc.chans.map { it.name to it.name }, me, Modifier.weight(1f), true) { me = it }
             }
             val q = RoundedCornerShape(12.dp)
             BasicTextField(

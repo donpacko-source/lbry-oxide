@@ -191,7 +191,7 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  // Jobs
  ldJobs(s.jobs||[]);
  const jb=$('jobs');jb.textContent='';
- (s.jobs||[]).filter(j=>j.running||j.state!=='fertig').forEach(j=>{const d=el('div','sm');d.appendChild(el('span','dot '+(j.running?'warn':j.state==='fertig'?'ok':'bad')));
+ (s.jobs||[]).filter(j=>j.running||j.state!=='fertig'&&j.state!=='angehalten').forEach(j=>{const d=el('div','sm');d.appendChild(el('span','dot '+(j.running?'warn':j.state==='fertig'?'ok':'bad')));
   d.appendChild(el('span',null,j.hash.slice(0,12)+'… '+j.state));jb.appendChild(d)});
 }
 /* ---- Bibliothek ---- */
@@ -306,7 +306,7 @@ function libTile(x){
  if(type!=='video'){const e=(fext(x.title)||({audio:'AUDIO',image:'FOTO',doc:'DOK',model:'3D',ai:'KI',app:'SOFTWARE'})[type]||'').toUpperCase();const tb=el('div','tb'+(type==='app'?' w':''),e);th.appendChild(tb)}
  {const ss=seenState(x.sd),sm=seenMap[x.sd];if(ss==='done'){d.classList.add('seen');th.appendChild(el('div','seenb','✓ gesehen'))}else if(ss==='part'&&sm&&sm.d>0){const w=el('div','wp'),i=el('i');i.style.width=Math.min(100,100*sm.p/sm.d)+'%';w.appendChild(i);th.appendChild(w)}}
  if(x.complete){const pl=el('div','play');pl.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';th.appendChild(pl)}
- else{const fb=el('button','fetch','Nachladen · '+pct+' %');fb.onclick=e=>{e.stopPropagation();start(x.sd)};th.appendChild(fb)}
+ else{const run=ldIs(x.sd,'run'),fb=el('button','fetch',(run?ldAn():ldIs(x.sd,'hold')?ldAuf():T0('Nachladen'))+' · '+pct+' %');fb.onclick=e=>{e.stopPropagation();run?ldHold(x.sd):start(x.sd)};th.appendChild(fb)}
  th.onclick=()=>{if(selMode){sel.has(x.sd)?sel.delete(x.sd):sel.add(x.sd);d.classList.toggle('picked',sel.has(x.sd));selInfo()}else if(x.complete)libOpenItem(x,title,m)};
  d.appendChild(th);
  const goCh=()=>{if(selMode||!m.ch)return;showTab('suchen');window.scrollTo(0,0);if(m.cid){$('chead').textContent='Kanal';loadChannel(m.cid,0,m.ch)}else doSearch('@'+m.ch,'channel')};
@@ -323,7 +323,7 @@ function libTile(x){
  meta.appendChild(tx);
  const dots=el('button','dots','⋯');dots.title='Mehr';
  dots.onclick=e=>{e.stopPropagation();const it=[];
-  if(x.complete)it.push([/\.(md|markdown|txt)$/i.test(x.title||'')?'Lesen':'Abspielen',()=>libOpenItem(x,title,m)]);else it.push(['Fehlende Blobs nachladen',()=>start(x.sd)]);
+  if(x.complete)it.push([/\.(md|markdown|txt)$/i.test(x.title||'')?'Lesen':'Abspielen',()=>libOpenItem(x,title,m)]);else if(ldIs(x.sd,'run'))it.push([ldAn(),()=>ldHold(x.sd)]);else it.push([ldIs(x.sd,'hold')?ldAuf():'Fehlende Blobs nachladen',()=>start(x.sd)]);
   if(x.seen)it.push([T0('Behalten'),()=>{delete x.seen;start(x.sd);libSig='';showStreams();rToast('<span class="x">'+T0('Bleibt auf deinem Node')+'</span>')}]);
   it.push(x.pin?[T0('Nicht mehr sichern'),()=>pnDel(x.sd)]:[T0('Langfristig sichern'),()=>pnAdd([x.sd])]);
   if(x.complete)it.push(['An Reflector senden',()=>reflectStart(x.sd,title)]);
@@ -335,7 +335,7 @@ function libTile(x){
 function showStreams(list){
  if(list){allStreams=list;ldKeep(list)}
  const q=$('q').value.trim().toLowerCase();
- const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')+(x.seen||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
+ const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')+(x.seen||'')+(x.complete?'':(LD.get(x.sd)||{}).s||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
  if(sig===libSig)return;libSig=sig;
  const box=$('streams');box.textContent='';box.classList.remove('mut');
  // Filterleiste mit Zahlen
@@ -386,10 +386,10 @@ function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t
  const tryP=()=>lazyPoster(th,x.sd,x.complete?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';i.onload=()=>{th._done=true;const p=th.querySelector('.ph');if(p)p.remove();th.insertBefore(i,th.firstChild)};i.onerror=tryP;i.src=thumbSrc(m.th)}else tryP();
  const sm=seenMap[x.sd];if(sm&&sm.d>0&&seenState(x.sd)==='part'){const left=Math.max(1,Math.round((sm.d-sm.p)/60));th.appendChild(el('span','lb','noch '+left+' Min'));const p=el('i','lp');p.style.width=Math.min(100,100*sm.p/sm.d)+'%';th.appendChild(p)}
- else if(!x.complete){th.appendChild(el('span','lb','lädt '+(x.total?Math.round(100*x.have/x.total):0)+' %'))}
+ else if(!x.complete){const p=(x.total?Math.round(100*x.have/x.total):0)+' %';th.appendChild(el('span','lb',ldIs(x.sd,'hold')?ldW('angehalten','paused')+' · '+p:ldIs(x.sd,'run')?'lädt '+p:T0('unvollständig')+' · '+p))}
  else if(seenState(x.sd)==='done')th.appendChild(el('span','lb','✓ gesehen'));
  c.appendChild(th);c.appendChild(el('div','ltt',title));c.appendChild(el('div','lss',[m.ch,fmt(x.size)].filter(Boolean).join(' · ')));
- c.onclick=()=>{if(x.complete)libOpenItem(x,title,m);else start(x.sd)};return c}
+ c.onclick=()=>{if(x.complete)libOpenItem(x,title,m);else if(ldIs(x.sd,'run'))ldHold(x.sd);else start(x.sd)};if(!x.complete)c.title=ldIs(x.sd,'run')?ldAn():ldAuf();return c}
 function libShelf(title,list,more){if(!list.length)return null;const w=el('div');const h=el('div','lsec');h.appendChild(el('b',null,title));
  if(more){const b=el('button',null,more[0]);b.onclick=more[1];h.appendChild(b)}w.appendChild(h);const r=el('div','lsh');list.forEach(x=>r.appendChild(libCard(x)));w.appendChild(r);return w}
 function libChanStats(){const cc={};allStreams.forEach(x=>{const m=metaMap[x.sd]||{};if(!m.ch)return;const c=cc[m.ch]||(cc[m.ch]={n:m.ch,id:m.cid||'',k:0,b:0});c.k++;c.b+=x.size||0;if(!c.id&&m.cid)c.id=m.cid});
@@ -406,7 +406,7 @@ function libHead(all,inc,bytes,chs){
  for(let k=0;k<4;k++){const x=top[k],m=x?(metaMap[x.sd]||{}):{},c=el('i');const u=(thumbs&&m.th&&thumbSrc(m.th))||(x&&posterGet(x.sd))||'';
   if(u)c.style.backgroundImage='url("'+u+'")';else c.style.background='linear-gradient(135deg,'+avColor(m.ch||String(k))+'55,#0b1118)';mo.appendChild(c)}}
 function libExtra(){
- const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs]);
+ const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs,all.filter(x=>!x.complete).map(x=>(libTab==='dl'?x.have:'')+((LD.get(x.sd)||{}).s||'')).join()]);
  if(sig===libExSig)return;libExSig=sig;
  const inc=all.filter(x=>!x.complete),bytes=all.reduce((a,x)=>a+(x.size||0),0),chs=libChanStats();
  libHead(all,inc,bytes,chs);
@@ -422,7 +422,10 @@ function libExtra(){
   if(!all.length)sh.appendChild(el('div','sm mut','Noch nichts in der Bibliothek.'))}
  if(libTab==='ch'){const b=$('libch');b.textContent='';const g=el('div','lchg');chs.forEach(c=>{const d=el('div','lchc');d.appendChild(avatar(c.n,'av',c.id));const t=el('div');t.style.minWidth='0';t.appendChild(el('b',null,c.n));t.appendChild(el('span',null,c.k+' · '+fmt(c.b)));d.appendChild(t);d.onclick=()=>libGoChan(c.n);g.appendChild(d)});
   b.appendChild(chs.length?g:el('div','sm mut','Noch keine Kanäle erkannt.'))}
- if(libTab==='dl'){const b=$('libdl');b.textContent='';if(!inc.length)b.appendChild(el('div','sm mut','Nichts in Arbeit. Alles ist vollständig geladen.'));else{const r=el('div','lchg');inc.forEach(x=>r.appendChild(libCard(x)));b.appendChild(r)}
+ if(libTab==='dl'){const b=$('libdl');b.textContent='';if(!inc.length)b.appendChild(el('div','sm mut','Nichts in Arbeit. Alles ist vollständig geladen.'));else{const run=inc.filter(x=>ldIs(x.sd,'run')),hold=inc.filter(x=>ldIs(x.sd,'hold')),w=el('div','inl');w.style.cssText='gap:8px;flex-wrap:wrap;margin-bottom:12px';
+   const k=(t,f)=>{const q=el('button','alt',t);q.type='button';q.onclick=async()=>{q.disabled=true;await f();load();loadStreams()};w.appendChild(q)};
+   if(run.length>1)k(ldW('Alle anhalten','Pause all'),()=>fetch('/api/pause/all',{method:'POST'}).catch(()=>{}));if(hold.length>1)k(ldW('Alle fortsetzen','Resume all'),async()=>{for(const x of hold)await start(x.sd)});if(w.children.length)b.appendChild(w);
+   const r=el('div','lchg');inc.forEach(x=>r.appendChild(libCard(x)));b.appendChild(r)}
   const jb=$('jobs');if(jb&&jb.parentNode!==b)b.appendChild(jb)}
  else{const jb=$('jobs');if(jb&&$('libal')&&jb.parentNode!==$('libal'))$('libal').insertBefore(jb,$('streams'))}}
 {const _ss=showStreams;showStreams=function(l){_ss(l);try{libExtra()}catch(e){}}}
@@ -579,40 +582,50 @@ function chTotSet(e,id,n){e.textContent=chTotText(id,n)+(e.dataset.srv||'')}
 function chTabPaint(id){const c=CHT[id];document.querySelectorAll('[data-chtab]').forEach(b=>{const k=b.dataset.chtab;if(k==='i'||k==='f'||k==='r')return;if(k==='sw'){/*nur fragen, wenn der Kanal mehr als Videos hat*/if(c&&c.total>c.video&&b.style.display==='none')relChan(id).then(a=>{if(b.isConnected&&chanCtx&&chanCtx.id===id&&a.some(relShow))b.style.display=''}).catch(()=>{});return}const n=c?(k==='p'?c.doc:c.video):0;if(k==='d')return;b.textContent=T0(k==='p'?'Artikel':'Videos')+(c&&c.total&&c.doc&&c.video?' '+chNum(id,n):'');if(k==='p')b.style.display=(c&&c.total&&!c.doc&&chanTab!=='p')?'none':''})}
 function chTypes(id){if(!CHTF[id])CHTF[id]=fetch('/api/chantypes?id='+encodeURIComponent(id)).then(r=>r.json()).then(j=>{if(j&&j.ok){CHT[id]=j;try{localStorage.setItem('chtyp',JSON.stringify(CHT))}catch(e){}}return j}).catch(()=>{delete CHTF[id];return null});
  return CHTF[id].then(j=>{if(j&&j.ok){document.querySelectorAll('[data-chtot="'+id+'"]').forEach(e=>{if(j.total)chTotSet(e,id,j.total)});chTabPaint(id);{const e=document.querySelector('#cres-list [data-pn]'),n=chTabNum(id);if(e&&!+e.dataset.last&&n&&chanCtx&&chanCtx.id===id)chPageNum(e,Math.ceil(n/PAGE))}if(chanCtx&&chanCtx.id===id&&chanLast&&chanLast._id===id&&chanLast._tab===chanTab&&chanLast.total&&$('cmsg').textContent.startsWith(chanCtx.name+': '))claimMsg(chanMsg(chanLast))}})}
-/* ---- Laden-Knopf der Kacheln: zeigt, wie weit ein Video ist, und wenn es fertig ist. Die Zahlen kommen mit den Aufträgen aus /api/status. ---- */
-const LD=new Map(); /* sd → {s:'run'|'ok'|'err', h, n: Stücke da und gesamt, t: seit wann} */
+/* ---- Laden-Knopf der Kacheln: zeigt, wie weit ein Video ist, und wenn es fertig ist. Antippen hält an und macht weiter. Die Zahlen kommen mit den
+   Aufträgen aus /api/status. ---- */
+const LD=new Map(); /* sd → {s:'run'|'hold'|'ok'|'err', h, n: Stücke da und gesamt, t: seit wann} */
+const ldW=(de,en)=>LANG==='de'?de:en,ldAn=()=>ldW('Anhalten','Pause'),ldAuf=()=>ldW('Fortsetzen','Resume'),ldIs=(sd,s)=>(LD.get(sd)||{}).s===s;
 const ldMine=new Set(),ldQuiet=new Set(),ldPend=new Set();let ldTimer=0; /* hier angetippt; nur vorgeladen, danach hat niemand gefragt; Anfrage unterwegs */
 const LDI={neu:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>',
- run:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="r" cx="12" cy="12" r="9.5"/><circle class="p" cx="12" cy="12" r="9.5" pathLength="100"/></svg>',
+ run:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="r" cx="12" cy="12" r="9.5"/><circle class="p" cx="12" cy="12" r="9.5" pathLength="100"/><path d="M9.700 9.300v5.400M14.300 9.300v5.400"/></svg>',
+ hold:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle class="r" cx="12" cy="12" r="9.5"/><circle class="p" cx="12" cy="12" r="9.5" pathLength="100"/><path d="M12 7.800v8M8.800 12.800l3.200 3.200 3.200-3.200"/></svg>',
  ok:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5"/></svg>',
  err:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a8 8 0 1 0-2.4 6.2"/><path d="M20 5.5v6h-6"/></svg>'};
 const ldPc=o=>o.n?Math.min(99,Math.floor(100*o.h/o.n)):0;
-function ldFace(b,o){const k=o?o.s:'neu',p=k==='run'?ldPc(o):0;
- if(b._k!==k){b._k=k;b.className='alt ld ld-'+k;b.innerHTML=LDI[k];b.appendChild(el('span'));b.disabled=k==='run'||k==='ok'}
- b.classList.toggle('wait',k==='run'&&!p);if(k==='run')b.querySelector('.p').style.strokeDasharray=(p||28)+' 100';
- const t=k==='run'?p+' %':k==='ok'?'Fertig':k==='err'?'Nochmal':'Laden';if(b._t!==t){b._t=t;b.lastChild.textContent=t}
- b.title=k==='run'&&o.n?o.h+' / '+o.n+' Blobs':''}
+function ldFace(b,o){const k=o?o.s:'neu',on=k==='run'||k==='hold',p=on?ldPc(o):0;
+ if(b._k!==k){b._k=k;b.className='alt ld ld-'+k;b.innerHTML=LDI[k];b.appendChild(el('span'));b.disabled=k==='ok'}
+ b.classList.toggle('wait',k==='run'&&!p);if(on)b.querySelector('.p').style.strokeDasharray=(p||(k==='run'?28:0))+' 100';
+ const t=k==='run'?p+' %':k==='hold'?ldAuf():k==='ok'?'Fertig':k==='err'?'Nochmal':'Laden';if(b._t!==t){b._t=t;b.lastChild.textContent=t}
+ b.title=on?(k==='run'?ldAn():ldW('Angehalten bei ','Paused at ')+p+' %')+(o.n?' ('+o.h+' / '+o.n+' Blobs)':''):'';if(k==='run')b.setAttribute('aria-label',ldAn()+', '+p+' %');else b.removeAttribute('aria-label')}
 function ldTile(d,o){const b=d.querySelector('.ld'),th=d.querySelector('.th');if(b)ldFace(b,o);if(!th)return;
- let g=th.querySelector('.ldb');if(o&&o.s==='run'){if(!g){g=el('div','badge g ldb');th.appendChild(g)}g.textContent=ldPc(o)+' %'}else if(g)g.remove();
+ let g=th.querySelector('.ldb');if(o&&(o.s==='run'||o.s==='hold')){if(!g){g=el('div','badge g ldb');th.appendChild(g)}g.classList.toggle('hold',o.s==='hold');g.textContent=ldPc(o)+' %'}else if(g)g.remove();
  g=th.querySelector('.badge.here');if(o&&o.s==='ok'){d.dataset.loc='1';if(!g&&!th.querySelector('.badge:not(.fee)'))th.appendChild(el('div','badge here','lokal'))}else if(g&&!o){g.remove();delete d.dataset.loc}}
-function ldSet(sd,o){const a=LD.get(sd);if(o){o.t=a&&a.s===o.s?a.t:Date.now();LD.set(sd,o)}else LD.delete(sd);
+let ldRt=0;/*die Bibliothek zeigt es auch, dort zeichnet sie selbst neu*/
+function ldSet(sd,o){const a=LD.get(sd);if((a&&a.s)!==(o&&o.s)&&tabNow==='videos'){clearTimeout(ldRt);ldRt=setTimeout(()=>showStreams(),60)}if(o){o.t=a&&a.s===o.s?a.t:Date.now();LD.set(sd,o)}else LD.delete(sd);
  document.querySelectorAll('.vc[data-sd="'+sd+'"]:not(.lib)').forEach(d=>ldTile(d,o))}
 /* Knopf für eine Kachel */
 function ldBtn(x){const sd=x.sd_hash,b=el('button');b.type='button';ldFace(b,LD.get(sd));
- b.onclick=()=>{const go=()=>{ldMine.add(sd);start(sd)},o=LD.get(sd);o&&o.s==='err'?go():askLoad(x.title||x.name,x.size,go,!!(x.channel_id&&subIds.has(x.channel_id)))};return b}
+ b.onclick=()=>{const go=()=>{ldMine.add(sd);start(sd)},o=LD.get(sd);o&&o.s==='run'?ldHold(sd):o&&(o.s==='err'||o.s==='hold')?go():askLoad(x.title||x.name,x.size,go,!!(x.channel_id&&subIds.has(x.channel_id)))};return b}
 function ldFail(sd,msg){ldSet(sd,{s:'err'});const m=msg.match(/^unvollständig: (\d+) von (\d+)/);
  rToast('<span class="x">'+T0('Nicht fertig geladen')+':</span> '+(m?T0('Ein Teil des Videos ist gerade nirgends zu finden')+' ('+m[1]+' / '+m[2]+'). '+T0('Mit „Nochmal“ geht es an derselben Stelle weiter.'):/^Fehler: |^keine Peers|^SD-Blob/.test(msg)&&!/speicher|space|denied/i.test(msg)?T0('Gerade bietet niemand dieses Video an. Versuch es später noch einmal.'):esc(T0(msg.replace(/^Fehler: /,'')))))}
+/* Anhalten: Was da ist, bleibt liegen, „Fortsetzen“ macht an derselben Stelle weiter */
+async function ldHold(sd){const o=LD.get(sd)||{};if(ldPend.has(sd))return;ldPend.add(sd);ldSet(sd,{s:'hold',h:o.h||0,n:o.n||0});
+ try{const j=await (await fetch('/api/pause/'+sd,{method:'POST'})).json();if(!j.ok)ldSet(sd,null)}catch(e){ldSet(sd,o.s?{s:o.s,h:o.h,n:o.n}:null);rToast(T0('nicht erreichbar'))}finally{ldPend.delete(sd);load();loadStreams()}}
 function ldJobs(l){let run=false;const seen=new Set(),now=Date.now();
  l.forEach(j=>{const sd=j.hash,o=LD.get(sd);seen.add(sd);
+  if(j.state==='angehalten'){if(!ldPend.has(sd)&&!(o&&o.s==='hold'&&o.h===j.have&&o.n===j.total))ldSet(sd,{s:'hold',h:j.have,n:j.total});return}
   if(!o&&(ldQuiet.has(sd)||window.tmpPlay&&tmpPlay(sd)))return;
   if(j.running){run=true;ldSet(sd,{s:'run',h:j.have,n:j.total})}
-  else if(!o||o.s!=='run'||ldPend.has(sd))return;
-  else if(j.state==='fertig')ldSet(sd,{s:'ok'});
+  else if(!o||o.s==='ok'||o.s==='err'||ldPend.has(sd))return;
+  else if(j.state==='fertig'){ldSet(sd,{s:'ok'});ldDone(allStreams||[])}
   else if(now-o.t>2500){if(ldMine.has(sd))ldFail(sd,j.state);else ldSet(sd,null)}});
- LD.forEach((o,sd)=>{if(o.s==='run'&&!seen.has(sd)&&!ldPend.has(sd)&&now-o.t>2500)ldSet(sd,null)}); /* gelöscht, oder der Node hat neu gestartet */
+ LD.forEach((o,sd)=>{if((o.s==='run'||o.s==='hold')&&!seen.has(sd)&&!ldPend.has(sd)&&now-o.t>2500)ldSet(sd,null)}); /* gelöscht, oder der Node hat neu gestartet */
  clearTimeout(ldTimer);if(run)ldTimer=setTimeout(()=>{if(!document.hidden)load()},idleSlow()?6000:1200)}
+/* Die Liste vom Node ist bis zu zehn Sekunden alt: Was eben fertig wurde, stünde in der Bibliothek noch als unvollständig */
+function ldDone(l){l.forEach(x=>{const o=x.complete?null:LD.get(x.sd);if(o&&o.s==='ok'&&Date.now()-o.t<25000){x.complete=true;x.have=x.total}})}
 /* Inzwischen wieder gelöscht? Dann gibt es wieder etwas zu laden */
-function ldKeep(l){let c=null;LD.forEach((o,sd)=>{if(o.s!=='ok'||Date.now()-o.t<25000)return;if(!c)c=new Set(l.filter(x=>x.complete).map(x=>x.sd));if(!c.has(sd))ldSet(sd,null)})}
+function ldKeep(l){ldDone(l);let c=null;LD.forEach((o,sd)=>{if(o.s!=='ok'||Date.now()-o.t<25000)return;if(!c)c=new Set(l.filter(x=>x.complete).map(x=>x.sd));if(!c.has(sd))ldSet(sd,null)})}
 /* ---- Livestream von Odysee (aus, bis man ihn je Kanal einschaltet) ---- */
 const liveOn=id=>lsGet('live:'+id,'0')==='1';let liveT=0;
 function liveStop(){clearInterval(liveT);liveT=0}
@@ -1574,11 +1587,15 @@ function lbc(n){const s=n<0?'-':'';n=Math.abs(n);return s+Math.floor(n/1e8)+'.'+
 // ---- Explorer-Links und Adress-Ansicht
 let wExplorer='https://explorer.lbry.com';
 function txLink(txid,short){const a=el('a',null,short?txid.slice(0,10)+'…'+txid.slice(-6):txid);a.href=wExplorer+'/tx/'+encodeURIComponent(txid);a.target='_blank';a.rel='noopener noreferrer';a.title='Im Explorer öffnen';return a}
+/*Art einer Zahlung, der Node nennt sie auf Deutsch*/
+const payKind=k=>LANG==='de'?k:({Empfangen:'Received',Gesendet:'Sent',Verkauf:'Sale',Kauf:'Purchase',Trinkgeld:'Tip','Zurückgeholt':'Taken back',Intern:'Internal','Claim-Update':'Claim update'}[k]||k);
 function histRows(items,b){
  if(!items.length){b.appendChild(el('div','mut sm','Noch keine Zahlungen.'));return}
  items.forEach(x=>{const d=el('div','stream');
-  const top=el('div','sm');top.appendChild(el('b',null,x.kind+' '));top.appendChild(el('span',null,(x.net>0?'+':'')+lbc(x.net)));
-  if(x.fee!==null&&x.net<0)top.appendChild(el('span','mut',' · Gebühr '+lbc(x.fee)));d.appendChild(top);
+  /*Trinkgeld gehört dir schon, ist aber noch am Eintrag gebunden. Zum freien Guthaben zählt es erst, wenn du es zurückholst*/
+  const top=el('div','sm');top.appendChild(el('b',null,payKind(x.kind)));top.appendChild(el('span',null,' '+(x.tip?'+'+lbc(x.tip):(x.net>0?'+':'')+lbc(x.net))));
+  if(x.fee!==null&&x.net<0)top.appendChild(el('span','mut',' · Gebühr '+lbc(x.fee)));if(x.tip)top.appendChild(el('span','mut',' · '+T0('noch am Eintrag gebunden')));d.appendChild(top);
+  if(x.name){const n=el('div','sm mut');n.appendChild(rawEl(x.name));d.appendChild(n)}
   const when=x.height<=0?'unbestätigt':(x.time?new Date(x.time*1000).toLocaleString()+' · ':'')+'Block '+x.height;
   d.appendChild(el('div','sm mut',when));
   if(x.height>0){const pr={ok:['✓ Beweis geprüft, '+x.conf+' Bestätigungen',''],fail:['⚠ Beweis passt NICHT zum Block – dieser Eintrag ist nicht vertrauenswürdig','color:#c0392b;font-weight:600'],nohdr:['Header werden noch geladen, noch nicht geprüft','opacity:.7'],none:['kein Beweis vom Server, ungeprüft','opacity:.7']}[x.proof]||['',''];
@@ -1596,20 +1613,30 @@ async function addrGo(a){
   box.appendChild(el('div','sm mut','Claims auf dieser Adresse und deren LBC werden hier nicht gezählt.'));
  }catch(e){wm.textContent='nicht erreichbar'}finally{$('wgo').disabled=false}
 }
-async function walletGo(xin,boxid,msgid){
- const x=(xin||$('wx').value).trim();const box=$(boxid||'wres');box.textContent='';const wm=$(msgid||'wmsg');
+/*Das eigene Guthaben sieht der Node von selbst wieder nach, solange die Seite offen ist: Eine Einzahlung muss erscheinen, ohne dass man neu lädt.
+Jede Abfrage geht an einen öffentlichen Server, bei vielen Adressen deshalb seltener*/
+let wNext=Infinity,wSeen='',wNews=false;
+/*Der klassische Look zeigt das Guthaben auf jeder Seite, dort reicht es seltener*/
+function walTick(){if(document.hidden||Date.now()<PQ||!wXpub||wXpub!==wShownXpub)return;if(Date.now()>=wNext+(tabNow==='wallet'||wNews?0:document.documentElement.classList.contains('kl')?27e4:Infinity))walletGo(wXpub,'wbal','whmsg',true)}
+setInterval(walTick,3000);
+async function walletGo(xin,boxid,msgid,still){
+ const x=(xin||$('wx').value).trim(),own=boxid==='wbal';const box=$(boxid||'wres');if(!still)box.textContent='';const wm=$(msgid||'wmsg');
  if(!xin&&x&&!/^xpub/i.test(x)){try{localStorage.removeItem('xpub')}catch(e){}return addrGo(x)}
  if(!/^xpub[1-9A-HJ-NP-Za-km-z]{100,120}$/.test(x)){wm.textContent='Das sieht weder nach Adresse noch nach xpub aus (xpub beginnt mit „xpub“).';return}
- wm.textContent='frage Server … (kann eine halbe Minute dauern)';$('wgo').disabled=true;
+ if(!still){wm.textContent='frage Server … (kann eine halbe Minute dauern)';$('wgo').disabled=true}
+ let warte=30;if(own){wNext=Infinity;wNews=false}
  try{const j=await (await fetch('/api/wallet/view?xpub='+encodeURIComponent(x))).json();
+  if(own&&x!==wXpub)return;/*inzwischen auf ein anderes Wallet umgeschaltet*/
   if(!j.ok){wm.textContent=j.error||'Fehler';return}
   wm.textContent='';
+  if(own){warte=Math.min(600,Math.max(30,j.scanned/4));const s=JSON.stringify([x,j.confirmed,j.unconfirmed,j.next_receive,j.addresses]);if(still&&s===wSeen)return;wSeen=s;if(still)loadHist('still')}
+  box.textContent='';
   if(!xin)try{localStorage.setItem('xpub',x)}catch(e){}
   const t=el('div','tile');t.appendChild(el('b',null,lbc(j.confirmed)));t.appendChild(el('span',null,'Guthaben'+(j.unconfirmed?' (unbestätigt '+lbc(j.unconfirmed)+')':'')));box.appendChild(t);
   const r=el('div','sm');r.style.marginTop='8px';r.appendChild(el('div','mut','Nächste freie Empfangsadresse'));const a=el('div',null,j.next_receive);if(boxid==='wbal')recvPaint(j.next_receive);a.style.cssText='font-family:ui-monospace,monospace;word-break:break-all';r.appendChild(a);{const qh=el('div');r.appendChild(qh);qrPut(qh,j.next_receive)}const cb=el('button','alt','Adresse kopieren');cb.style.marginTop='6px';cb.onclick=async()=>{try{await navigator.clipboard.writeText(j.next_receive);cb.textContent='kopiert'}catch(e){cb.textContent='bitte von Hand markieren'}};r.appendChild(cb);box.appendChild(r);
   const h=el('div','sm mut',j.addresses.length+' benutzte Adressen, '+j.scanned+' geprüft, Server '+j.server);h.style.marginTop='8px';box.appendChild(h);
   const l=el('div','slist');j.addresses.forEach(x=>{const d=el('div','stream');d.appendChild(el('div','sm',(x.chain?'Wechselgeld ':'Empfang ')+x.index+' · '+lbc(x.confirmed)));const q=el('div','sm mut',x.address);q.style.wordBreak='break-all';d.appendChild(q);l.appendChild(d)});box.appendChild(l);
- }catch(e){wm.textContent='nicht erreichbar'}finally{$('wgo').disabled=false}
+ }catch(e){wm.textContent='nicht erreichbar'}finally{if(own&&x===wXpub)wNext=Date.now()+warte*1000;if(!still)$('wgo').disabled=false}
 }
 $('wgo').onclick=()=>walletGo();
 $('wforget').onclick=()=>{$('wx').value='';$('wres').textContent='';$('wmsg').textContent='';try{localStorage.removeItem('xpub')}catch(e){}};
@@ -1618,20 +1645,25 @@ try{const sx=localStorage.getItem('xpub');if(sx)$('wx').value=sx}catch(e){}
 async function wpost(path,pw){const r=await fetch('/api/wallet/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pw===undefined?{}:{pw:pw})});return r.json()}
 let wShownXpub='';
 function showWords(phrase,box){box.textContent='';phrase.split(' ').forEach((w,i)=>{const d=el('div',null,(i+1)+'. '+w);d.style.cssText='padding:6px 8px;background:var(--soft);border-radius:8px';box.appendChild(d)})}
+/*Weiteres Wallet: dieselben Formulare wie beim ersten, das bisherige bleibt unberührt*/
+let wMore=false;
+function walMore(on){wMore=on;showTab('wallet');window.scrollTo(0,0);wstate()}
+$('wmoreno').onclick=()=>{$('wrcancel').onclick();['wpw1','wpw2'].forEach(i=>{$(i).value=''});$('wcmsg').textContent='';walMore(false)};
 async function wstate(){
  let j;try{j=await (await fetch('/api/wallet/state')).json()}catch(e){return}
  if(!j.ok)return;
  wiz.w=!!j.exists;renderWiz();
  const creating=$('wwords').style.display!=='none';
- $('wnone').style.display=(!j.exists&&!creating)?'':'none';
- $('whave').style.display=(j.exists&&!creating)?'':'none';
- $('wsec').style.display=(j.exists&&!creating)?'':'none';$('wrecv').style.display=(j.exists&&!creating)?'':'none';$('wsup').style.display=(j.exists&&!creating)?'':'none';$('wsend').style.display=(j.exists&&!creating)?'':'none';$('wrm').style.display=(j.exists&&!creating)?'':'none';$('whist').style.display=(j.exists&&!creating)?'':'none';
- if(!j.exists||creating)return;
+ const on=j.exists&&!creating&&!wMore;$('wnone').parentNode.classList.toggle('wadd',wMore);
+ $('wnone').style.display=(!j.exists||wMore)&&!creating?'':'none';$('wmoreinfo').hidden=!(wMore&&j.exists&&!creating);$('wrshow').parentNode.style.display=on||creating||$('wrest').style.display!=='none'?'none':'';
+ ['whave','wsec','wrecv','wsup','wsend','wrm','whist','wlist2'].forEach(i=>{$(i).style.display=on?'':'none'});{const a=$('wadr');if(a)a.hidden=!on||!$('wadrbox').childElementCount}
+ if(!on)return;
  const st=$('wstate');st.textContent=j.unlocked?'entsperrt':'gesperrt';st.className='tag'+(j.unlocked?' p':'');
  $('wexp').textContent=j.unlocked?(j.expires>86400*365?'bleibt offen bis zum Neustart oder Sperren':'sperrt automatisch in '+Math.ceil(j.expires/60)+' Min.'):'';
  $('wunlock').style.display=j.unlocked?'none':'';$('wlock').style.display=j.unlocked?'':'none';$('wpw').style.display=j.unlocked?'none':'';
  if(!j.unlocked)$('wrevbox').style.display=$('wrevbox').style.display;
  if(j.explorer)wExplorer=j.explorer;
+ walList();
  loadSpv();
  if(j.xpub&&j.xpub!==wShownXpub){wShownXpub=j.xpub;wXpub=j.xpub;walletGo(j.xpub,'wbal','whmsg');loadHist()}
 }
@@ -1640,7 +1672,7 @@ $('wcreate').onclick=async()=>{
  if(a.length<12){m.textContent='Mindestens 12 Zeichen';return}
  if(a!==b){m.textContent='Die Passwörter sind nicht gleich';return}
  m.textContent='erzeuge … (dauert einen Moment)';$('wcreate').disabled=true;
- try{const j=await wpost('create',a);
+ try{const j=await walPost('create',{pw:a,...(wMore?{more:1}:{})});
   if(!j.ok){m.textContent=j.error||'Fehler';return}
   m.textContent='';$('wpw1').value='';$('wpw2').value='';
   showWords(j.phrase,$('wlist'));$('wnone').style.display='none';$('wwords').style.display='';
@@ -1662,13 +1694,23 @@ $('wrgo').onclick=async()=>{
  if(a.length<12){m.textContent='Passwort: mindestens 12 Zeichen';return}
  if(a!==b){m.textContent='Die Passwörter sind nicht gleich';return}
  m.textContent='stelle her … (dauert einen Moment)';$('wrgo').disabled=true;
- try{const j=await (await fetch('/api/wallet/restore',{method:'POST',body:JSON.stringify({pw:a,src:src,oldpw:$('wrold').value})})).json();
+ try{const j=await (await fetch('/api/wallet/restore',{method:'POST',body:JSON.stringify({pw:a,src:src,oldpw:$('wrold').value,...(wMore?{more:1}:{})})})).json();
   if(!j.ok){m.textContent=j.error||'Fehler';return}
   $('wrsrc').value='';$('wrpw1').value='';$('wrpw2').value='';$('wrold').value='';$('wrfile').value='';
-  await chFind(m);if((j.notes||[]).length)m.textContent+=' · '+j.notes.join(' · ');toastWr(m.textContent);m.textContent='';$('wrest').style.display='none';$('wrshow').parentNode.style.display='';wShownXpub='';wstate()
+  await chFind(m);if((j.notes||[]).length)m.textContent+=' · '+j.notes.map(x=>T0(x)).join(' · ');toastWr(m.textContent);m.textContent='';$('wrest').style.display='none';$('wrshow').parentNode.style.display='';if(wMore){walFresh();return}wShownXpub='';wstate()
  }catch(e){m.textContent='nicht erreichbar'}finally{$('wrgo').disabled=false}};
+/*Ein neues Wallet ist da und aktiv*/
+async function walFresh(){wMore=false;try{const j=await (await fetch('/api/wallet/state')).json();walClear(j.nr)}catch(e){}try{localStorage.setItem('tab','wallet')}catch(e){}setTimeout(()=>location.reload(),$('wrdone')?3500:0)}
+/*Alle Wallets dieses Nodes*/
+async function walList(){const b=$('wl2');let j;try{j=await (await fetch('/api/wallet/list')).json()}catch(e){return}if(!j.ok||b.querySelector('input'))return;b.textContent='';
+ j.wallets.forEach(w=>{const r=el('div','wlr'),t=el('div','wlt'),n=el('b',null,w.name.replace(/^@/,'')),s=el('small','mut');t.translate=false;
+  const ch=w.channels.map(c=>c.name.replace(/^@/,'')).filter(x=>x!==n.textContent);s.textContent=[T0(w.active?'aktiv':w.unlocked?'entsperrt':'gesperrt'),ch.join(', ')].filter(Boolean).join(' · ');t.append(n,s);r.appendChild(t);
+  const k=(x,f)=>{const q=el('button','alt',x);q.type='button';q.onclick=()=>f(q);r.appendChild(q)};
+  k('Umbenennen',q=>{const i=el('input','pf');i.type='text';i.maxLength=40;i.value=w.own;i.placeholder=w.name;i.setAttribute('aria-label',T0('Name des Wallets'));const save=async()=>{const x=await walPost('name',{nr:w.nr,name:i.value.trim()});if(!x.ok)rToast(T0(x.error||'Fehler'));i.remove();walList();paintWho()};n.replaceWith(i);s.hidden=true;q.textContent=T0('Speichern');q.onclick=save;i.onkeydown=e=>{if(e.key==='Enter')save();if(e.key==='Escape'){i.remove();walList()}};i.focus()});
+  if(!w.active)k('Umschalten',q=>{q.disabled=true;walSwitch(w.nr).finally(()=>{q.disabled=false})});b.appendChild(r)})}
+$('wlmore').onclick=()=>walMore(true);
 $('wack').onchange=()=>{$('wdone').disabled=!$('wack').checked};
-$('wdone').onclick=()=>{$('wlist').textContent='';$('wack').checked=false;$('wdone').disabled=true;$('wwords').style.display='none';wShownXpub='';wstate()};
+$('wdone').onclick=()=>{$('wlist').textContent='';$('wack').checked=false;$('wdone').disabled=true;$('wwords').style.display='none';if(wMore){walFresh();return}wShownXpub='';wstate()};
 document.querySelectorAll('.acc>h2').forEach(h=>{h.tabIndex=0;h.setAttribute('role','button');
  const tg=()=>{const c=h.parentNode,was=c.classList.contains('open');document.querySelectorAll('.acc.open').forEach(x=>x.classList.remove('open'));if(!was){c.classList.add('open');c.scrollIntoView({behavior:'smooth',block:'nearest'})}};
  h.onclick=tg;h.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tg()}}});
@@ -1741,7 +1783,7 @@ $('wrmgo').onclick=async()=>{const m=$('wrmmsg'),pw=$('wrmpw').value;
  if(!['ENTFERNEN','REMOVE'].includes($('wrmok').value.trim())){m.textContent='Zur Bestätigung ENTFERNEN eintippen';return}
  $('wrmgo').disabled=true;m.textContent='entferne …';
  try{const j=await wpost('remove',pw);$('wrmpw').value='';if(!j.ok){m.textContent=j.error||'Fehler';return}
-  try{localStorage.setItem('lo','0');localStorage.removeItem('activech')}catch(e){}
+  try{localStorage.setItem('lo','0')}catch(e){}walClear(0);
   m.textContent='Wallet entfernt. Neu einrichten geht mit den 12 Wörtern.';setTimeout(()=>location.reload(),1800)
  }catch(e){m.textContent='nicht erreichbar'}finally{$('wrmgo').disabled=false}};
 $('wlock').onclick=async()=>{await wpost('lock');$('wrevbox').style.display='none';$('wrevbox').textContent='';$('wreveal').textContent='Wörter anzeigen';wstate()};
@@ -1766,16 +1808,34 @@ async function loadSpv(){
   b.textContent=s}catch(e){}
 }
 // ---- Verlauf
-let wXpub='';
-async function loadHist(){
- if(!wXpub)return;const m=$('hmsg'),b=$('hlist');m.textContent='lade … (kann etwas dauern)';$('hrefresh').disabled=true;
- try{const j=await (await fetch('/api/wallet/history?xpub='+encodeURIComponent(wXpub))).json();
-  if(!j.ok){m.textContent=j.error||'Fehler';return}
-  m.textContent='';b.textContent='';
-  histRows(j.items,b);
- }catch(e){m.textContent='nicht erreichbar'}finally{$('hrefresh').disabled=false}
+let wXpub='',HI={items:[],total:0},hRun=0,hStill=false;
+/*Der Node gibt immer 100 Zahlungen auf einmal her. Kommt zwischendurch eine neue dazu, steht keine doppelt da*/
+async function histPage(from){const j=await (await fetch('/api/wallet/history?xpub='+encodeURIComponent(wXpub)+'&from='+from)).json();if(!j.ok)throw new Error(j.error||'Fehler');return j}
+/*Ohne Angabe von vorn, mit `true` ältere dazu, mit 'still' nur Neues oben dazu: Was schon geladen ist, bleibt stehen*/
+async function loadHist(art){
+ const still=art==='still';if(!wXpub)return;if(still&&$('hrefresh').disabled){hStill=true;return}hStill=false;
+ const me=++hRun,m=$('hmsg'),b=$('hlist'),alt=art===true?HI.items:[];if(!still)m.textContent='lade … (kann etwas dauern)';$('hrefresh').disabled=$('hmore').disabled=true;
+ /*Wird inzwischen neu geladen, gilt nur die jüngste Antwort*/
+ try{const j=await histPage(alt.length);if(me!==hRun)return;const da=new Set(alt.map(x=>x.txid)),neu=j.items.filter(x=>!da.has(x.txid));
+  if(still){const d=new Set(j.items.map(x=>x.txid)),rest=HI.items.filter(x=>!d.has(x.txid));if(rest.length<HI.items.length)neu.push(...rest)}
+  HI={items:alt.concat(neu),total:j.total};m.textContent='';if(!alt.length)b.textContent='';if(neu.length||!alt.length)histRows(neu,b);
+  const rest=HI.total-HI.items.length;$('hmore').hidden=rest<=0;$('hmore').textContent=T0('Ältere laden')+' ('+HI.items.length+' '+T0('von')+' '+HI.total+')';$('hcsv').hidden=!HI.total
+ }catch(e){if(me===hRun)m.textContent=e instanceof TypeError?'nicht erreichbar':e.message}finally{if(me===hRun){$('hrefresh').disabled=$('hmore').disabled=false;if(hStill)loadHist('still')}}
 }
-$('hrefresh').onclick=loadHist;
+$('hmore').onclick=()=>loadHist(true);
+/*Alle Zahlungen als Tabelle, die älteste zuerst, mit dem freien Guthaben danach*/
+$('hcsv').onclick=async()=>{const m=$('hmsg'),b=$('hcsv');b.disabled=true;
+ try{let l=[],total=1;while(l.length<total){m.textContent=T0('hole alle Zahlungen')+' … '+(l.length?l.length+' '+T0('von')+' '+total:'');const j=await histPage(l.length);total=j.total;if(!j.items.length)break;l=l.concat(j.items)}
+  /*Im selben Block zuerst, was hereinkommt, sonst sähe das Guthaben dazwischen negativ aus*/
+  const da=new Set(),h=x=>x.height>0?x.height:1e12;l=l.filter(x=>!da.has(x.txid)&&da.add(x.txid)).sort((a,b)=>h(a)-h(b)||b.net-a.net);
+  /*Trennzeichen und Komma so, wie Excel und LibreOffice sie in der Sprache erwarten*/
+  const de=LANG==='de',z=n=>{const s=n<0?'-':'';n=Math.abs(n);return s+Math.floor(n/1e8)+(de?',':'.')+String(n%1e8).padStart(8,'0')},p=n=>String(n).padStart(2,'0'),/*Namen kommen von anderen: Was wie eine Formel aussieht, soll Text bleiben*/q=v=>'"'+String(v).replace(/^(?=[=+-]|@.*[(|!])/,"'").replace(/"/g,'""')+'"';let g=0;
+  const r=[(de?['Datum','Uhrzeit','Art','Betrag (LBC)','Gebühr (LBC)','Gebundenes Trinkgeld (LBC)','Freies Guthaben danach (LBC)','Eintrag','Claim-ID','Block','Transaktion']:['Date','Time','Type','Amount (LBC)','Fee (LBC)','Tied tip (LBC)','Free balance afterwards (LBC)','Entry','Claim ID','Block','Transaction']).map(q)];
+  l.forEach(x=>{g+=x.net;const d=x.time?new Date(x.time*1000):null;r.push([d?d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()):'',d?p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()):'',q(payKind(x.kind)),z(x.net),x.fee!==null&&x.net<0?z(x.fee):'',x.tip?z(x.tip):'',z(g),q(x.name||''),x.claim||'',x.height>0?x.height:'',x.txid])});
+  const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+r.map(x=>x.join(de?';':',')).join('\r\n')+'\r\n'],{type:'text/csv'}));a.download=(de?'lbc-zahlungen-':'lbc-payments-')+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+  m.textContent=l.length+' '+T0('Zahlungen gespeichert')
+ }catch(e){m.textContent=e instanceof TypeError?'nicht erreichbar':e.message}finally{b.disabled=false}};
+$('hrefresh').onclick=()=>{loadHist();if(wNext<Infinity){wNext=0;walTick()}};
 
 // ---- Senden
 let sQuote=null;
@@ -1853,8 +1913,10 @@ $('tdsend').onclick=async()=>{
  }catch(e){m.textContent='Unklar, ob gesendet (keine Antwort). Prüfe zuerst Verlauf und Guthaben, bevor du es nochmal versuchst.'}finally{$('tdsend').disabled=false}
 };
 
-let loadFail=0;
-async function load(){try{const j=await (await fetch('/api/status')).json();loadFail=0;show(j)}catch(e){
+let loadFail=0,bRev=-1;
+/*Hat der Node etwas Neues gemeldet, etwa eine Zahlung, gleich nach dem Guthaben sehen, auch wenn gerade eine andere Seite offen ist*/
+function walNews(s){if(!s)return;if(bRev>=0&&s[1]!==bRev){wNews=true;if(wNext<Infinity)wNext=0}bRev=s[1]}
+async function load(){try{const j=await (await fetch('/api/status')).json();loadFail=0;show(j);if(window.bellStat)bellStat(j.bell);walStat(j.wal);walNews(j.bell)}catch(e){
  /* ein einzelner Aussetzer (Tunnel, Mobilfunk) ist kein Ausfall: erst nach zwei Fehlern in Folge rot, vorher kurz nochmal versuchen */
  if(++loadFail<2){setTimeout(load,2500);return}
  light(1,'bad','Node nicht erreichbar','keine Antwort, Verbindung oder Node prüfen (läuft der Tunnel noch?)')}}
@@ -1931,14 +1993,15 @@ function loLogin(){if($('lgbox'))return;const o=el('div','lgov');o.id='lgbox';co
   c.textContent='';c.appendChild(el('h2',null,'Noch kein Konto'));c.appendChild(el('div','sm mut','Zum Ansehen brauchst du kein Konto. Für Veröffentlichen, Trinkgeld und Kanäle erstellst du eines oder holst dein altes zurück.'));
   c.appendChild(mk('Neues Konto erstellen',loOpenWallet));c.appendChild(mk('Ich habe schon ein Wallet (12 Wörter)',loOpenWallet));alt.style.marginTop='8px';alt.style.width='100%';c.appendChild(alt)}).catch(()=>{});
  c.appendChild(el('h2',null,'Anmelden'));c.appendChild(el('div','sm mut','Gib das Passwort deines Wallets ein.'));
+ /*Liegen mehrere Wallets auf dem Node, wählt man zuerst eins*/const ws=el('select','pf');ws.id='lgsel';ws.hidden=true;ws.setAttribute('aria-label','Wallet');fetch('/api/wallet/list').then(r=>r.json()).then(j=>{if(!j.ok||j.wallets.length<2)return;j.wallets.forEach(x=>{const o=el('option',null,x.name.replace(/^@/,''));o.value=x.nr;o.translate=false;ws.appendChild(o)});ws.value=j.active;ws.hidden=false}).catch(()=>{});
  const pw=document.createElement('input');pw.type='password';pw.id='lgpw';pw.autocomplete='current-password';pw.placeholder='Wallet-Passwort';
  const m=el('div','sm');m.id='lgmsg';m.style.minHeight='18px';const row=el('div','inl'),ok=el('button',null,'Anmelden'),no=el('button','alt','Abbrechen');
  no.onclick=()=>o.remove();
  const go=async()=>{if(!pw.value){m.textContent='Bitte das Passwort eingeben';return}ok.disabled=true;m.textContent='prüfe …';
-  try{const j=await wpost('unlock',pw.value);pw.value='';if(!j.ok){m.textContent=j.error||'Fehler';ok.disabled=false;return}
-   try{localStorage.setItem('lo','0')}catch(e){}location.reload()}catch(e){m.textContent='nicht erreichbar';ok.disabled=false}};
+  try{const j=await walPost('unlock',ws.hidden?{pw:pw.value}:{pw:pw.value,nr:+ws.value});pw.value='';if(!j.ok){m.textContent=j.error||'Fehler';ok.disabled=false;return}
+   if(j.nr&&j.nr!==WAL)walClear(j.nr);try{localStorage.setItem('lo','0')}catch(e){}location.reload()}catch(e){m.textContent='nicht erreichbar';ok.disabled=false}};
  ok.onclick=go;pw.onkeydown=e=>{if(e.key==='Enter')go()};o.onclick=e=>{if(e.target===o)o.remove()};
- c.appendChild(pw);c.appendChild(m);row.appendChild(ok);row.appendChild(no);c.appendChild(row);const fg=el('button','alt','Passwort vergessen? Mit den 12 Wörtern wiederherstellen');fg.style.width='100%';fg.style.marginTop='8px';fg.onclick=()=>loReset(c,o);c.appendChild(fg);o.appendChild(c);document.body.appendChild(o);pw.focus()}
+ c.appendChild(ws);c.appendChild(pw);c.appendChild(m);row.appendChild(ok);row.appendChild(no);c.appendChild(row);const fg=el('button','alt','Passwort vergessen? Mit den 12 Wörtern wiederherstellen');fg.style.width='100%';fg.style.marginTop='8px';fg.onclick=()=>loReset(c,o);c.appendChild(fg);o.appendChild(c);document.body.appendChild(o);pw.focus()}
 /*Passwort vergessen: mit den 12 Wörtern ein neues setzen. Der Node prüft, ob die Wörter zu diesem Wallet gehören.*/
 function loReset(c,o){c.textContent='';c.appendChild(el('h2',null,'Neues Passwort setzen'));c.appendChild(el('div','sm mut','Gib deine 12 Wörter ein und wähle ein neues Passwort. Gehören die Wörter nicht zu diesem Wallet, ändert sich nichts.'));
  const w=document.createElement('textarea');w.id='lgw';w.rows=3;w.placeholder='12 Wörter, durch Leerzeichen getrennt';w.autocomplete='off';w.spellcheck=false;w.setAttribute('autocapitalize','none');w.style.cssText='width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--soft);color:var(--fg)';
@@ -1954,23 +2017,35 @@ function greetTxt(){const h=new Date().getHours();return h>=5&&h<11?'guten morge
 function setHello(t){const e=$('hello');if(!e)return;const d=new Date(),_k=String(d.getHours())+':'+d.getMinutes()+'|'+(t||greetTxt());if(e._k===_k)return;e._k=_k;const b=document.createElement('b');b.textContent='['+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+']';e.textContent='';e.appendChild(b);e.appendChild(document.createTextNode(' '+(t||greetTxt())))}
 function paintWho(){if(GUEST)return;const w=$('whoami'),c=activeCh();setHello();
  w.textContent=c?String(c.name).replace(/^@/,''):APPN;
+ /*Ein Wallet ohne Kanal zeigt seinen eigenen Namen, wenn es mehrere gibt*/if(!c&&WALN>1&&!loOn())fetch('/api/wallet/list').then(r=>r.json()).then(j=>{const x=(j.wallets||[]).find(y=>y.active);if(x&&!activeCh())w.textContent=x.name.replace(/^@/,'')}).catch(()=>{});
  $('swc').hidden=false;$('who').classList.add('sw');if(window.statPaint)statPaint()}
 function chDefault(sel){const c=activeCh();if(c&&sel)for(const o of sel.options)if(o.value===c.name){sel.value=c.name;break}}
 /*Kanalsuche als eigenes Fenster, erreichbar über das Menü am Kanalnamen*/
 function chFindOpen(){const d=el('div','fdlg');d.id='chfdlg';const b=el('div','fbox');b.setAttribute('role','dialog');const h=el('div','fh');h.appendChild(el('b',null,'Meine Kanäle suchen'));const x=el('button','ghost','Schließen');x.type='button';x.onclick=()=>d.remove();h.appendChild(x);b.appendChild(h);
  const m=el('div','sm');m.id='chfout';m.style.cssText='margin-top:14px;line-height:1.6;word-break:break-word';b.appendChild(m);const n=el('div','sm mut','Durchsucht die Blockchain nach Kanälen, die zu deiner Wallet gehören. Das kostet nichts und ändert nichts auf der Blockchain.');n.style.cssText='margin-top:14px;line-height:1.5';b.appendChild(n);
  d.onclick=e=>{if(e.target===d)d.remove()};d.appendChild(b);document.body.appendChild(d);chFind(m)}
+/*Mehrere Wallets auf einem Node: Immer eins ist aktiv. Nach dem Umschalten gehören Guthaben, Kanäle und eigene Inhalte zu einem anderen Konto*/
+let WAL=0,WALN=0;
+function walClear(nr){['ci:last','sw_projects','kmn','kmat','kmseen','activech','mych'].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});lsSet('wal',String(nr))}
+async function walPost(path,o){try{return await (await fetch('/api/wallet/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})).json()}catch(e){return{ok:false,error:'nicht erreichbar'}}}
+async function walSwitch(nr){const j=await walPost('switch',{nr});if(!j.ok){rToast(T0(j.error||'Fehler'));return}try{localStorage.setItem('lo','0')}catch(e){}walClear(nr);location.reload()}
+/*Aus dem Status: Hat ein anderes Gerät umgeschaltet, lädt die Seite neu, sobald niemand dabei gestört wird*/
+function walStat(w){if(!w||GUEST)return;if(WALN!==w[1]){WALN=w[1];paintWho()}const nr=w[0],was=WAL||+lsGet('wal','0')||0;WAL=nr;if(!was){lsSet('wal',String(nr));return}if(was===nr)return;walClear(nr);
+ const go=()=>{const a=document.activeElement,busy=[...document.querySelectorAll('video,audio')].some(v=>!v.paused&&!v.muted)||a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.value;if(busy){setTimeout(go,5000);return}location.reload()};rToast(T0('Auf diesem Node ist jetzt ein anderes Wallet aktiv.'));setTimeout(go,1500)}
 function chMenu(){const old=$('chmenu');if(old){old.remove();return}
  if(GUEST)return;const m=el('div','chmenu');m.id='chmenu';const cur=activeCh();if(chans.length>1)m.appendChild(el('div','hd','Kanal wechseln'));
  (chans.length>1?chans:[]).forEach(c=>{const d=el('div','it');d.appendChild(avatar(c.name,'av',c.claim_id));d.appendChild(el('span',null,String(c.name).replace(/^@/,'')));if(cur&&c.claim_id===cur.claim_id)d.appendChild(el('span','ck','✓'));
   d.onclick=e=>{e.stopPropagation();try{localStorage.setItem('activech',c.claim_id)}catch(x){}m.remove();paintWho();chDefault($('pubch'));chDefault($('cmch'))};m.appendChild(d)});
+ const wl=el('div');m.appendChild(wl);if(!loOn())fetch('/api/wallet/list').then(r=>r.json()).then(j=>{if(!$('chmenu')||!j.ok||j.wallets.length<2)return;wl.appendChild(el('div','hd','Wallet wechseln'));
+  j.wallets.forEach(w=>{const d=el('div','it'),t=el('span');t.translate=false;t.textContent=w.name.replace(/^@/,'');const s=w.channels.map(c=>c.name.replace(/^@/,'')).filter(n=>n!==t.textContent);if(s.length)t.appendChild(el('small',null,s.slice(0,3).join(', ')+(s.length>3?' …':'')));d.appendChild(t);if(w.active)d.appendChild(el('span','ck','✓'));
+   d.onclick=e=>{e.stopPropagation();m.remove();if(!w.active)walSwitch(w.nr)};wl.appendChild(d)})}).catch(()=>{});
  m.appendChild(el('div','hd','Konto'));const acc=el('div');m.appendChild(acc);
  const item=(t,fn)=>{const d=el('div','it');d.appendChild(el('span',null,t));d.onclick=e=>{e.stopPropagation();fn(d)};acc.appendChild(d)};
  /*Ohne Wallet ist niemand angemeldet: Dann steht hier „Anmelden“ (neues Konto oder 12 Wörter), nicht „Abmelden“*/
  const login=()=>item('Anmelden',()=>{m.remove();loLogin()});
  if(loOn())login();
- else{fetch('/api/wallet/state').then(r=>r.json()).then(w=>{if(!$('chmenu')||!w)return;if(!w.exists)return login();item('Abmelden',()=>loOut());item('Wallet verwalten',()=>{m.remove();showTab('wallet');window.scrollTo(0,0)});item('Meine Kanäle suchen',()=>{m.remove();chFindOpen()})}).catch(()=>{})}
- document.querySelector('.top').appendChild(m)}
+ else{fetch('/api/wallet/state').then(r=>r.json()).then(w=>{if(!$('chmenu')||!w)return;if(!w.exists)return login();item('Abmelden',()=>loOut());item('Wallet verwalten',()=>{m.remove();showTab('wallet');window.scrollTo(0,0)});item('Weiteres Wallet',()=>{m.remove();walMore(true)});item('Meine Kanäle suchen',()=>{m.remove();chFindOpen()})}).catch(()=>{})}
+ /*Im klassischen Aussehen ist die gewohnte Kopfzeile weg*/(document.documentElement.classList.contains('kl')?document.body:document.querySelector('.top')).appendChild(m)}
 $('who').onclick=e=>{e.stopPropagation();chMenu()};$('who').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();chMenu()}};
 document.addEventListener('click',()=>{const m=$('chmenu');if(m)m.remove()});
 async function loadChannels(){if(GUEST){try{const j=await (await fetch('/api/profile')).json();chans=j.channels||[];mychSoft()}catch(e){}return}
@@ -2050,7 +2125,7 @@ function profilePanel(c){
  w.appendChild(ld);
  [A.row,B.row,ti,de,web,mail,tags,sum,pw].forEach(x=>w.appendChild(x));
  const bar=el('div','inl');bar.style.marginTop='8px';bar.appendChild(go);w.appendChild(bar);w.appendChild(msg);w.appendChild(info);
- chanProfile(c.claim_id,c.name).then(p=>{ld.remove();if(!p)return;ti.value=p.title||'';de.value=p.description||'';web.value=p.website||'';mail.value=p.email||'';tags.value=(p.tags||[]).join(', ');
+ chanProfile(c.claim_id,c.name).then(p=>{ld.remove();if(!p)return;meText0(ti,p.title,ti.maxLength);meText0(de,p.description,1500);web.value=p.website||'';mail.value=p.email||'';tags.value=(p.tags||[]).join(', ');
   P.thumb=p.thumbnail||'';P.cover=p.cover||'';A.show(P.thumb);B.show(P.cover)});
  return w}
 function followPanel(c){
@@ -2085,7 +2160,7 @@ function mychSoft(){const s=JSON.stringify([(chans||[]).map(c=>[c.claim_id,c.nam
  if(s===mySig&&$('mych').childElementCount&&Date.now()-myAt<180000)return;mychSoft.now()}
 mychSoft.now=()=>{mySig=JSON.stringify([(chans||[]).map(c=>[c.claim_id,c.name,c.bid]),mySel,LANG]);myAt=Date.now();mychPaint()};
 async function mychPaint(){
- const box=$('mych');if(!box)return;const tok=++myTok;box.textContent='';
+ const box=$('mych');if(!box)return;const tok=++myTok;/*Das Formular zum Löschen gehört zu „Meine Inhalte“ und muss die Seite überleben*/['mcbox','mcdone'].forEach(i=>{const e=$(i);if(e&&box.contains(e))$('mycontent').appendChild(e)});box.textContent='';
  if(CHM&&!GUEST&&(!chans||!chans.length)){CHM.classList.add('card');const h=CHM.querySelector('h2');if(h)h.hidden=false;CHM.hidden=false;box.appendChild(CHM)}
  if(!chans||!chans.length)return;
  const c=chans.find(x=>x.claim_id===mySel)||chans[0];
@@ -2100,7 +2175,7 @@ async function mychPaint(){
  chanProfile(c.claim_id,c.name).then(p=>{if(tok!==myTok||!p)return;paintBanner(ban,p.cover);profInfo(isec,p)});
  if(chans.length>1){const w=el('div','msw');chans.forEach(x=>{const b=el('button','fc'+(x.claim_id===c.claim_id?' on':''),x.name);b.type='button';b.onclick=()=>{mySel=x.claim_id;try{localStorage.setItem('mych',mySel)}catch(e){}mychPaint()};w.appendChild(b)});card.appendChild(w)}
  if(!GUEST){const mm=el('div','mmenu ed');card.appendChild(mm);
-  const IC={up:'<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>',pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',yt:'<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',pl:'<rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',coin:'<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.6-1 1.4-2.5 1.4-2.5.5-2.5 1.5 1 1.6 2.5 1.6 2.5-.6 2.5-1.6"/>',star:'<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>'};
+  const IC={up:'<path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/>',pen:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',yt:'<rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10 9.5v5l4.5-2.5z"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',pl:'<rect x="3" y="5" width="14" height="10" rx="2"/><path d="M7 19h14"/>',gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',msg:'<path d="M4 5h16v11H9l-5 4z"/>',coin:'<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5c0-1 1-1.5 2.5-1.5s2.5.6 2.5 1.6-1 1.4-2.5 1.4-2.5.5-2.5 1.5 1 1.6 2.5 1.6 2.5-.6 2.5-1.6"/>',del:'<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',star:'<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>'};
   const grp=t=>mm.appendChild(el('div','mgh',t));
   const row=(ic,t,sub,fn)=>{const r=el('div','mm'+(fn?'':' soon'));r.innerHTML='<span class="ic"><svg viewBox="0 0 24 24">'+IC[ic]+'</svg></span>';
    const b=el('div');b.style.cssText='flex:1;min-width:0';b.appendChild(el('div','mt',t));if(sub)b.appendChild(el('small',null,sub));r.appendChild(b);
@@ -2116,6 +2191,7 @@ async function mychPaint(){
   row('pl','Listen','Später ansehen und Playlists',()=>lsOpen());
   row('gear','Kanal bearbeiten','Bild, Banner, Links, Einsatz',cfg(()=>pfs));
   row('up','Kanal verwalten','Kanäle suchen, importieren oder neu anlegen',cfg(()=>msec));
+  row('del','Kanal löschen','Einsatz zurückholen, der Kanal verschwindet',cfg(()=>{if(!dsec.classList.contains('open'))delAsk();return dsec}));
   grp('Community & Auswertung');
   row('msg','Kommentare','Neueste Kommentare ansehen',cfg(()=>cs));
   row('star','Reposts','Empfehlungen auf deinem Kanal',jump(()=>rs));
@@ -2141,6 +2217,7 @@ async function mychPaint(){
  const cs=sec('Community');cs.classList.add('ed','cfg');const cbox=el('div');cbox.textContent='lade …';cbox.className='sm mut';cs.appendChild(cbox);
  const fs=sec('Follower');fs.classList.add('ed','cfg');
  if(CHM&&!GUEST){msec=sec('Kanal verwalten');const ms=msec;ms.classList.add('ed','cfg');CHM.classList.remove('card');const h=CHM.querySelector('h2');if(h)h.hidden=true;CHM.hidden=false;CHM.style.padding='0';ms.appendChild(CHM)}
+ /*Das Formular dafür ist dasselbe wie bei „Meine Inhalte“*/const dsec=sec('Kanal löschen');dsec.classList.add('ed','cfg');const delAsk=async()=>{const m=$('mcdone');if(!GUEST){dsec.append($('mcbox'),m);const w=el('div','sm mut','prüfe …');dsec.appendChild(w);try{await mcPreview({channel:c.claim_id},w)}finally{w.remove()}}};
  const pfs=sec('Kanal bearbeiten');pfs.classList.add('ed','cfg');pfs.appendChild(profilePanel(c));fs.appendChild(followPanel(c));
  box.appendChild(card);picksPaint();
  chanInfo(c.claim_id,cleanName(c.name),i=>{if(tok!==myTok)return;const am=chanAmt(i);if(am){sv.textContent='';sv.appendChild(document.createTextNode(am.join('')))}});
@@ -2252,6 +2329,7 @@ async function lsMenu(x){
  const m=el('div','lmenu');m.id='lmenu';const bg=el('div','lmbg');bg.onclick=lsClose;const box=el('div','lmbox');m.appendChild(bg);m.appendChild(box);document.body.appendChild(m);
  function item(svg,txt,fn,on){const b=el('button','lmi'+(on?' on':''));b.type='button';b.innerHTML=svg;b.appendChild(el('span',null,txt));if(on)b.appendChild(el('span','ck','✓'));b.onclick=fn;return b}
  function main(){box.textContent='';box.appendChild(el('div','lmt',x.title||x.name||''));
+  if(ldIs(x.sd_hash,'run')||ldIs(x.sd_hash,'hold')){const r=ldIs(x.sd_hash,'run');box.appendChild(item(r?'<svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>':LDI.neu,r?ldAn():ldAuf(),()=>{lsClose();r?ldHold(x.sd_hash):start(x.sd_hash)}))}
   const on=pickIds.has(x.claim_id);
   box.appendChild(item(LSI.rp,on?'Auf meiner Seite empfohlen':'Auf meiner Seite empfehlen',async()=>{await pickToggle({kind:'stream',id:x.claim_id,claim_id:x.claim_id,name:x.name||'',author:chanOfUrl(x.url)||cleanName(x._chan)||'',title:x.title||x.name||''});main()},on));
   if(!GUEST&&x.sd_hash&&/^[0-9a-f]{40}$/i.test(x.claim_id||''))box.appendChild(item(LSI.rp,'Reposten (LBRY-Netz) …',()=>{lsClose();window.repostOpen(x)}));
@@ -2319,56 +2397,93 @@ picksLoad();
 
 /* ---- Meine Inhalte: auflisten und löschen ---- */
 let mcQuote=null;
-function mcReset(){meReset();mcQuote=null;$('mcbox').style.display='none';$('mcpw').value='';$('mcmsg').textContent=''}
+function mcReset(){meReset();mcQuote=null;$('mcbox').style.display='none';$('mcname').value='';$('mcpw').value='';$('mcmsg').textContent=''}
 /*Die Liste selbst steht in 24r (Creator-Bereich)*/
 function contentsOpen(quiet){if(GUEST)return;if(quiet!==true)$('mycontent').scrollIntoView({behavior:'smooth',block:'start'});teil('creator').then(()=>window.ciLoad&&window.ciLoad()).catch(()=>{})}
 async function mcPost(path,obj){const r=await fetch('/api/abandon/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});return r.json()}
+/*c: Eintrag mit txid und vout, oder {channel: Claim-ID}*/
 async function mcPreview(c,btn){
  mcReset();$('mcdone').textContent='';btn.disabled=true;
- try{const j=await mcPost('preview',{txid:c.txid,vout:c.vout});
+ try{const j=await mcPost('preview',c.channel?{channel:c.channel}:{txid:c.txid,vout:c.vout});
   if(!j.ok){$('mcdone').textContent=j.error||'Fehler';return}
-  mcQuote={txid:c.txid,vout:c.vout,expect_amount:j.amount,expect_fee:j.fee};
-  $('mct').translate=false;$('mct').textContent=LANG==='de'?'„'+(j.title||j.name)+'“ löschen?':'Delete “'+(j.title||j.name)+'”?';
+  const ch=j.kind==='channel',n=$('mcname');mcQuote={txid:j.txid,vout:j.vout,expect_amount:j.amount,expect_fee:j.fee};mcQuote.name=ch?j.name:'';
+  $('mct').translate=false;$('mct').textContent=ch?(LANG==='de'?'Kanal '+j.name+' löschen?':'Delete channel '+j.name+'?'):LANG==='de'?'„'+(j.title||j.name)+'“ löschen?':'Delete “'+(j.title||j.name)+'”?';
   const s=$('mcsum');s.textContent='';
-  [['Adresse',j.name],['Einsatz zurück',lbc(j.amount)],['Gebühr',lbc(j.fee)+' ('+j.rate+' Dewies/Byte, '+j.fee_source+')']].forEach(x=>{const d=el('div');d.appendChild(el('span','mut',x[0]+': '));d.appendChild(document.createTextNode(x[1]));s.appendChild(d)});
-  s.appendChild(el('div','mut','Der Eintrag verschwindet nach der Bestätigung (ca. 5 Minuten) aus dem Netz. Wer ihn schon geladen hat, behält seine Kopie.')).style.marginTop='6px';
-  $('mcbox').style.display='';$('mcbox').scrollIntoView({behavior:'smooth',block:'center'});
+  [['Adresse',j.name,1],['Einsatz zurück',lbc(j.amount)],['Gebühr',lbc(j.fee)+' ('+j.rate+' Dewies/Byte, '+j.fee_source+')']].forEach(x=>{const d=el('div');d.appendChild(el('span','mut',x[0]+': '));d.appendChild(x[2]?rawEl(x[1]):document.createTextNode(x[1]));s.appendChild(d)});
+  const say=t=>{s.appendChild(el('div',ch?'':'mut',t)).style.marginTop='6px'};
+  if(ch){say('Der Kanal verschwindet nach der Bestätigung (ca. 5 Minuten) für alle und kommt nicht wieder. Wer ihm folgt, verliert ihn. Kommentare gehen in seinem Namen nicht mehr.');
+   if(j.entries)say(LANG==='de'?(j.entries===1?'Ein Eintrag von dir gehört':j.entries+' Einträge von dir gehören')+' zu diesem Kanal. Sie bleiben im Netz, stehen dann aber ohne Kanal da und lassen sich nur noch löschen, nicht mehr ändern. Willst du sie nicht behalten, lösche zuerst sie.':(j.entries===1?'One of your entries belongs':j.entries+' of your entries belong')+' to this channel. They stay on the network, but without a channel, and can only be deleted, no longer changed. If you do not want to keep them, delete them first.');
+   n.placeholder=(LANG==='de'?'Zur Bestätigung den Namen eintippen: ':'Type the name to confirm: ')+j.name}
+  else say(j.kind==='collection'?'Die Playlist verschwindet nach der Bestätigung (ca. 5 Minuten) aus dem Netz. Die Videos darin bleiben.':'Der Eintrag verschwindet nach der Bestätigung (ca. 5 Minuten) aus dem Netz. Wer ihn schon geladen hat, behält seine Kopie.');
+  n.value='';n.hidden=!ch;$('mcbox').style.display='';$('mcbox').scrollIntoView({behavior:'smooth',block:'center'});
  }catch(e){$('mcdone').textContent='nicht erreichbar'}finally{btn.disabled=false}}
 $('mccancel').onclick=mcReset;
 $('mcgo').onclick=async()=>{
- if(!mcQuote)return;const pw=$('mcpw').value,m=$('mcmsg');if(!pw){m.textContent='Bitte das Passwort eingeben';return}
+ if(!mcQuote)return;const pw=$('mcpw').value,m=$('mcmsg');if(mcQuote.name&&$('mcname').value.trim().replace(/^@/,'').toLowerCase()!==mcQuote.name.replace(/^@/,'').toLowerCase()){m.textContent='Der Name stimmt nicht';return}if(!pw){m.textContent='Bitte das Passwort eingeben';return}
  m.textContent='signiere und sende …';$('mcgo').disabled=true;
- try{const j=await mcPost('send',Object.assign({pw:pw},mcQuote));$('mcpw').value='';
+ try{const ch=mcQuote.name,j=await mcPost('send',Object.assign({pw:pw},mcQuote));$('mcpw').value='';
   if(!j.ok){m.textContent=j.error||'Fehler';return}
-  mcReset();const d=$('mcdone');d.textContent='Gesendet. Transaktion ';d.appendChild(txLink(j.txid));d.appendChild(document.createTextNode('. Der Eintrag verschwindet nach der Bestätigung.'));wShownXpub='';
+  mcReset();const d=$('mcdone');d.textContent='Gesendet. Transaktion ';d.appendChild(txLink(j.txid));d.appendChild(document.createTextNode(ch?'. Der Kanal verschwindet nach der Bestätigung.':'. Der Eintrag verschwindet nach der Bestätigung.'));wShownXpub='';if(ch){rToast(T0('Kanal gelöscht. Er verschwindet nach der Bestätigung (ca. 5 Minuten) für alle.'));myEdit=false;loadChannels()}else if(window.pnLoad)window.pnLoad(true)
  }catch(e){m.textContent='Unklar, ob gesendet (keine Antwort). Prüfe zuerst den Verlauf im Wallet, bevor du es nochmal versuchst.'}finally{$('mcgo').disabled=false}};
 
-/* ---- Meine Inhalte: Titel, Beschreibung, Tags ändern ---- */
-let meCur=null,meQuote=null;
-function meReset(){meCur=null;meQuote=null;const b=$('mebox');if(!b)return;b.style.display='none';$('mesum').style.display='none';$('mepw').style.display='none';$('mepw').value='';$('memsg').textContent='';$('mego').textContent='Kosten prüfen'}
-function meOpen(c){mcReset();$('mcdone').textContent='';meCur=c;$('met').translate=false;$('met').textContent=LANG==='de'?'„'+(c.title||c.name)+'“ ändern':'Edit “'+(c.title||c.name)+'”';
- $('meti').value=c.title||'';$('mede').value=c.description||'';$('meta').value=c.tags||'';window.feeSet('me',c.fee);
+/* ---- Meine Inhalte: Titel, Beschreibung, Tags, Preis, Lizenz, Vorschaubild und Datei ändern ---- */
+let meCur=null,meQuote=null,meNew=null,meText=null,meSeq=0;
+/*Nach jeder Änderung am Formular gelten die geprüften Kosten nicht mehr*/
+function meDirty(){if(!meQuote)return;meQuote=null;$('mesum').style.display='none';$('mepw').style.display='none';$('mego').textContent='Kosten prüfen'}
+function meReset(){const b=$('mebox');if(!b)return;/*Eine schon geladene neue Datei bleibt auf dem Node*/if(meNew&&meNew.up&&window.rToast)rToast(T0('Die neue Datei liegt unter „Vorbereitet“.'));
+ meSeq++;meCur=null;meNew=null;meText=null;meQuote=null;b.style.display='none';$('mesum').style.display='none';$('mepw').style.display='none';$('mepw').value='';['memsg','methmsg','mefmsg'].forEach(i=>{$(i).textContent=''});$('metx').hidden=true;$('metx').value='';$('mefv').removeAttribute('src');$('mego').textContent='Kosten prüfen'}
+function meThumb(src){const i=$('methimg');if(src){i.src=src;i.hidden=false;$('methph').hidden=true;$('methdel').hidden=false}else{i.removeAttribute('src');i.hidden=true;$('methph').hidden=false;$('methdel').hidden=true}}
+const meIsText=c=>/^text\/(markdown|plain)/.test(c.media_type||'')&&(c.size||0)<300000;
+function meFile(){const c=meCur,n=meNew;$('mefn').textContent=n?n.name+' · '+fmt(n.size):(c.file?c.file+' · ':'')+fmt(c.size||0);$('mefno').hidden=!n;$('metxt').hidden=!!n||!meIsText(c)||!c.sd||!$('metx').hidden;$('mefsel').hidden=!!n||!$('mefsel').options.length||$('mefsel').options.length<2}
+/*Anderswo dürfen Texte länger sein: So lang wie bisher dürfen sie bleiben*/
+function meText0(i,v,n){i.maxLength=Math.max(n,(v||'').length);i.value=v||''}
+/*c: Eintrag aus „Meine Inhalte“, i: was der Node sonst noch über ihn weiß (Datei, SD-Hash)*/
+function meOpen(c,i){mcReset();$('mcdone').textContent='';meCur=Object.assign({},c,{file:(i&&i.file_name)||c.file_name||'',sd:(i&&i.sd_hash)||c.sd_hash||''});$('met').translate=false;$('met').textContent=LANG==='de'?'„'+(c.title||c.name)+'“ ändern':'Edit “'+(c.title||c.name)+'”';
+ meText0($('meti'),c.title,200);meText0($('mede'),c.description,1500);$('meta').value=c.tags||'';window.feeSet('me',c.fee);
+ const l=$('melic');l.textContent='';[...$('public').options].forEach(o=>l.appendChild(o.cloneNode(true)));if(c.license&&!c.lic){const o=el('option',null,T0('Bisherige Lizenz')+': '+c.license);o.value='alt';l.insertBefore(o,l.firstChild);l.value='alt'}else l.value=c.lic||'';
+ $('methumb').value=c.thumbnail||'';$('methad').open=false;meThumb(c.thumbnail?thumbSrc(c.thumbnail):'');
+ $('mefsel').textContent='';$('metx').hidden=true;meFile();const me=meSeq;
+ fetch('/api/upload').then(r=>r.json()).then(j=>{if(me!==meSeq)return;const s=$('mefsel'),a=(j.mine||[]).filter(x=>x.publishable&&!x.pub&&!x.queued);s.textContent='';s.appendChild(el('option',null,'Oder eine vorbereitete Datei nehmen'));s.firstChild.value='';a.forEach(x=>{const o=el('option',null,x.name+' · '+fmt(x.size));o.value=x.sd_hash;o.translate=false;o._x=x;s.appendChild(o)});meFile()}).catch(()=>{});
  $('mebox').style.display='';$('mebox').scrollIntoView({behavior:'smooth',block:'center'})}
-function meBody(){return {txid:meCur.txid,vout:meCur.vout,title:$('meti').value,description:$('mede').value,tags:$('meta').value,...window.feeEdit('me',meCur.fee)}}
+/*Maße und Länge eines Videos liest der Browser aus der vorbereiteten Datei*/
+function meProbe(n){return new Promise(ok=>{const v=$('mefv');let t=0;const end=()=>{clearTimeout(t);v.onloadedmetadata=v.onerror=null;ok()};v.onloadedmetadata=()=>{Object.assign(n,{w:v.videoWidth|0,h:v.videoHeight|0,dur:Math.round(v.duration||0)});end()};v.onerror=end;t=setTimeout(end,8000);v.src='/file/'+n.sd_hash+'?live=1&size='+Math.round(n.size)})}
+async function meTake(n){const me=meSeq;meNew=n;meDirty();meFile();if(/\.(mp4|m4v|mov|webm|mkv|avi|ogv|mpe?g|ts)$/i.test(n.name))await meProbe(n);if(me===meSeq&&meNew===n)$('mefmsg').textContent=T0('Die alte Datei bleibt auf deinem Node, bis du sie in der Bibliothek löschst. Wer sie schon geladen hat, behält seine Kopie.')}
+function meBody(){const c=meCur,b={txid:c.txid,vout:c.vout,title:$('meti').value,description:$('mede').value,tags:$('meta').value,...window.feeEdit('me',c.fee)},l=$('melic').value,t=$('methumb').value.trim();
+ if(l!=='alt'&&l!==(c.lic||''))b.license=l;if(t!==(c.thumbnail||''))b.thumb=t;if(meNew)Object.assign(b,{sd_hash:meNew.sd_hash,w:meNew.w||0,h:meNew.h||0,dur:meNew.dur||0});return b}
 async function mePost(path,obj){const r=await fetch('/api/update/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});return r.json()}
-['meti','mede','meta','mecur','meamt'].forEach(i=>{$(i).addEventListener('input',()=>{if(meQuote){meQuote=null;$('mesum').style.display='none';$('mepw').style.display='none';$('mego').textContent='Kosten prüfen'}})});
+['meti','mede','meta','mecur','meamt','melic','methumb','metx'].forEach(i=>$(i).addEventListener('input',meDirty));
+$('methumb').addEventListener('change',()=>meThumb($('methumb').value.trim()?thumbSrc($('methumb').value.trim()):''));
+$('methfile').onclick=()=>$('methin').click();$('methdel').onclick=()=>{$('methumb').value='';meThumb('');$('methmsg').textContent='';meDirty()};
+$('methin').onchange=async()=>{const f=$('methin').files&&$('methin').files[0],m=$('methmsg'),me=meSeq;$('methin').value='';if(!f)return;m.textContent=T0('lade hoch …');
+ try{const r=await thumbUp(...await picRead(f));if(me!==meSeq)return;$('methumb').value=r.url;meThumb(URL.createObjectURL(r.blob));meDirty();m.textContent=T0('Hochgeladen')+(r.https?'':' – '+T0('ohne HTTPS zeigen Odysee und andere Seiten das Bild eventuell nicht'))}catch(e){if(me===meSeq)m.textContent=T0(e.message)}};
+$('mefpick').onclick=()=>$('mefin').click();
+$('mefin').onchange=async()=>{const f=$('mefin').files&&$('mefin').files[0],m=$('mefmsg'),me=meSeq,b=$('mefpick');$('mefin').value='';if(!f)return;b.disabled=$('mego').disabled=true;
+ try{const r=await fileReady(f,f.name,x=>{if(me===meSeq)m.textContent=x});if(me!==meSeq)return;r.up=true;$('metx').hidden=true;meText=null;await meTake(r)}catch(e){if(me===meSeq)m.textContent=T0(e.message)}finally{b.disabled=$('mego').disabled=false}};
+$('mefsel').onchange=()=>{const o=$('mefsel').selectedOptions[0];if(o&&o._x)meTake({sd_hash:o._x.sd_hash,name:o._x.name,size:o._x.size})};
+$('mefno').onclick=()=>{meNew=null;$('mefsel').value='';$('mefmsg').textContent='';$('mefv').removeAttribute('src');meDirty();meFile()};
+/*Beitrag: Der Text ist die Datei. Er wird erst beim Prüfen der Kosten neu gespeichert*/
+$('metxt').onclick=async()=>{const m=$('mefmsg'),me=meSeq,c=meCur;$('metxt').disabled=true;m.textContent=T0('lade …');try{const t=await relText({sd_hash:c.sd,size:c.size,name:c.name,file_name:c.file,title:c.title});if(me!==meSeq)return;meText=t;const x=$('metx');x.value=t;x.hidden=false;m.textContent='';meFile();x.focus()}catch(e){if(me===meSeq)m.textContent=T0('Der Text konnte nicht geladen werden. Vielleicht fehlen gerade Peers, versuche es gleich noch einmal.')}finally{$('metxt').disabled=false}};
+async function meTextUp(){const t=$('metx').value;if(meText===null||t===meText)return;if(!t.trim())throw new Error('Bitte einen Text schreiben');
+ /*Kurze Beiträge tragen ihren Text auch als Beschreibung, sie wird mitgenommen*/if($('mede').value.trim()===meText.trim().slice(0,1500).trim())$('mede').value=t.slice(0,1500);
+ const n=(meCur.file||meCur.name+'.md').replace(/\.[^.]+$/,'')+'-'+Date.now().toString(36).slice(-4)+'.md',r=await fileReady(new Blob([t],{type:'text/markdown'}),n,x=>{$('memsg').textContent=x});meNew=r;meText=t}
 $('mecancel').onclick=meReset;
 $('mego').onclick=async()=>{
  if(!meCur)return;const m=$('memsg');
  if(!$('meti').value.trim()){m.textContent='Bitte einen Titel angeben';return}
  $('mego').disabled=true;
  try{
-  if(!meQuote){m.textContent='prüfe …';const j=await mePost('preview',meBody());
+  if(!meQuote){m.textContent='prüfe …';try{await meTextUp()}catch(e){m.textContent=T0(e.message);return}m.textContent='prüfe …';const b=meBody(),j=await mePost('preview',b);
    if(!j.ok){m.textContent=j.error||'Fehler';return}
-   meQuote={fee:j.fee};const s=$('mesum');s.textContent='';const fe=window.feeEdit('me',meCur.fee);
-   [['Adresse',j.name],...('fee_cur' in fe?[['Neuer Preis',fe.fee_cur?fe.fee_amt+' LBC':T0('Kostenlos')]]:[]),['Gebühr',lbc(j.fee)+' ('+j.rate+' Dewies/Byte, '+j.fee_source+')'],['Einsatz','bleibt unverändert ('+lbcS(j.bid)+')']].forEach(x=>{const d=el('div');d.appendChild(el('span','mut',x[0]+': '));d.appendChild(document.createTextNode(x[1]));s.appendChild(d)});
+   meQuote={fee:j.fee};const s=$('mesum');s.textContent='';const lic=$('melic').selectedOptions[0];
+   /*Drittes Feld: Name von einem Menschen, wird nicht übersetzt*/[['Adresse',j.name,1],...('fee_cur' in b?[['Neuer Preis',b.fee_cur?b.fee_amt+' LBC':T0('Kostenlos')]]:[]),...('license' in b?[['Neue Lizenz',b.license?lic.textContent:T0('Keine Angabe')]]:[]),...('thumb' in b?[['Vorschaubild',T0(b.thumb?'wird ausgetauscht':'wird entfernt')]]:[]),...(meNew?[['Neue Datei',meNew.name+' · '+fmt(meNew.size),1]]:[]),
+    ['Gebühr',lbc(j.fee)+' ('+j.rate+' Dewies/Byte, '+j.fee_source+')'],['Einsatz','bleibt unverändert ('+lbcS(j.bid)+')']].forEach(x=>{const d=el('div');d.appendChild(el('span','mut',T0(x[0])+': '));d.appendChild(x[2]?rawEl(x[1]):document.createTextNode(x[1]));s.appendChild(d)});
    s.appendChild(el('div','mut','Die Änderung ist nach der Bestätigung (ca. 5 Minuten) im Netz sichtbar.')).style.marginTop='4px';
    s.style.display='';$('mepw').style.display='';$('mego').textContent='Änderung senden';m.textContent='';return}
   const pw=$('mepw').value;if(!pw){m.textContent='Bitte das Passwort eingeben';return}
   m.textContent='signiere und sende …';
   const j=await mePost('send',Object.assign(meBody(),{pw:pw,expect_fee:meQuote.fee}));$('mepw').value='';
   if(!j.ok){m.textContent=j.error||'Fehler';return}
-  meReset();const d=$('mcdone');d.textContent='Gesendet. Transaktion ';d.appendChild(txLink(j.txid));d.appendChild(document.createTextNode('. Die Änderung erscheint nach der Bestätigung.'))
+  meNew=null;meReset();const d=$('mcdone');d.textContent='Gesendet. Transaktion ';d.appendChild(txLink(j.txid));d.appendChild(document.createTextNode('. Die Änderung erscheint nach der Bestätigung.'));loadPublished()
  }catch(e){m.textContent='Unklar, ob gesendet (keine Antwort). Prüfe zuerst den Verlauf im Wallet, bevor du es nochmal versuchst.'}finally{$('mego').disabled=false}};
 
 /* ---- Netz-Ring: bekannte Kontakte auf dem ID-Kreis, Suchpfade als Lichtstrahl, Auslieferungen als Welle ---- */
@@ -2902,18 +3017,7 @@ function postComposer(sec,c){
  w.appendChild(f);sec.appendChild(w);return()=>{f.style.display='';ti.scrollIntoView({block:'center',behavior:'smooth'});ti.focus()}}
 async function postPrepare(c,title,text,msg){
  const suf=Date.now().toString(36).slice(-4),base=(slugify(title)||'beitrag').slice(0,60),file=base+'-'+suf+'.md';
- msg.textContent='lege Datei an …';
- const put=await (await fetch('/api/upload/put?name='+encodeURIComponent(file),{method:'POST',body:new Blob([text],{type:'text/markdown'})})).json();
- if(!put.ok)throw new Error(put.error||'Datei konnte nicht angelegt werden');
- const name=put.name||file;
- msg.textContent='bereite vor …';
- const pr=await upPost('/api/upload/prepare?name='+encodeURIComponent(name)+'&del=1');
- if(pr&&pr.ok===false)throw new Error(pr.error||'Vorbereitung fehlgeschlagen');
- let sd='';
- for(let i=0;i<40&&!sd;i++){await new Promise(r=>setTimeout(r,750));
-  const j=await (await fetch('/api/upload')).json();const job=(j.jobs||[]).find(x=>x.name===name);
-  if(job&&job.state==='fertig')sd=job.sd_hash;else if(job&&job.state==='Fehler')throw new Error(job.error||'Vorbereitung fehlgeschlagen')}
- if(!sd)throw new Error('Das dauert zu lange, bitte später unter „Hochladen" weitermachen');
+ const r=await fileReady(new Blob([text],{type:'text/markdown'}),file,x=>{msg.textContent=x}),sd=r.sd_hash,name=r.name;
  msg.textContent='';
  crUp();window.scrollTo(0,0);
  await pubOpen({sd_hash:sd,name:name,size:new Blob([text]).size});
@@ -2962,29 +3066,32 @@ function pubFresh(x){
    $('pubfs').max=fv.duration||100;
    const m=Math.floor(d/60),s=String(d%60).padStart(2,'0');$('pubvinfo').textContent=T0('Erkannt')+': '+(w&&h?w+'×'+h+' · ':'')+m+':'+s+' '+T0('Minuten')+' ('+T0('wird im Eintrag gespeichert')+')'};
   fv.src='/file/'+x.sd_hash+'?live=1'+(x.size>0?'&size='+Math.round(x.size):'')}}
-/* Bild verkleinern (höchstens 1280 Pixel breit) und als JPEG hochladen */
+/* Bild verkleinern (höchstens 1280 Pixel breit), als JPEG auf den Node legen, ergibt die öffentliche Adresse */
+async function thumbUp(source,w0,h0){
+ const sc=Math.min(1,1280/Math.max(1,w0)),w=Math.max(1,Math.round(w0*sc)),h=Math.max(1,Math.round(h0*sc));
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(source,0,0,w,h);
+ let blob=null;for(const q of [.85,.7,.55,.4]){blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(blob&&blob.size<=1400000)break}
+ if(!blob||blob.size>1400000)throw new Error(T0('Bild zu groß'));
+ const r=await fetch('/api/thumbpub',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob});const j=await r.json();
+ if(!j.ok)throw new Error(j.error||'Fehler');
+ const b=await pubBase();
+ if(!b.base)throw new Error(T0('Die öffentliche Adresse des Servers ist unbekannt. Trage die Bild-Adresse von Hand ein.'));
+ return{url:b.base+j.path,blob,https:b.https}}
+/*Eine Bilddatei einlesen, manche Browser können nur einen der beiden Wege*/
+async function picRead(f){try{const b=await createImageBitmap(f);return[b,b.width,b.height]}catch(e){}
+ const u=URL.createObjectURL(f),im=new Image();try{im.src=u;await im.decode();return[im,im.naturalWidth,im.naturalHeight]}catch(e){throw new Error(T0('Das Bild lässt sich nicht lesen'))}finally{setTimeout(()=>URL.revokeObjectURL(u),5000)}}
 async function pubThSend(source,w0,h0){
  const msg=$('pubthmsg');msg.textContent=T0('lade hoch …');
- try{
-  const sc=Math.min(1,1280/Math.max(1,w0)),w=Math.max(1,Math.round(w0*sc)),h=Math.max(1,Math.round(h0*sc));
-  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(source,0,0,w,h);
-  let blob=null;for(const q of [.85,.7,.55,.4]){blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(blob&&blob.size<=1400000)break}
-  if(!blob||blob.size>1400000)throw new Error(T0('Bild zu groß'));
-  const r=await fetch('/api/thumbpub',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob});const j=await r.json();
-  if(!j.ok)throw new Error(j.error||'Fehler');
-  const b=await pubBase();
-  if(!b.base)throw new Error(T0('Die öffentliche Adresse des Servers ist unbekannt. Trage die Bild-Adresse von Hand ein.'));
-  const url=b.base+j.path;$('pubthumb').value=url;
-  if(pubThObj){try{URL.revokeObjectURL(pubThObj)}catch(e){}}pubThObj=URL.createObjectURL(blob);pubThShow(pubThObj);pubReset();
-  msg.textContent=T0('Hochgeladen')+': '+url+(b.https?'':' – '+T0('ohne HTTPS zeigen Odysee und andere Seiten das Bild eventuell nicht'))}
+ try{const r=await thumbUp(source,w0,h0);$('pubthumb').value=r.url;
+  if(pubThObj){try{URL.revokeObjectURL(pubThObj)}catch(e){}}pubThObj=URL.createObjectURL(r.blob);pubThShow(pubThObj);pubReset();
+  msg.textContent=T0('Hochgeladen')+': '+r.url+(r.https?'':' – '+T0('ohne HTTPS zeigen Odysee und andere Seiten das Bild eventuell nicht'))}
  catch(e){msg.textContent=(e&&e.message)||T0('Fehler')}}
 async function pubBase(){let g=gInfo||await gLoad();if(!g||!g.ip)return{base:'',https:false};
  if(g.https===undefined){const u='https://'+g.ip.replace(/\./g,'-')+'.sslip.io';try{const c=new AbortController();const t=setTimeout(()=>c.abort(),4000);await fetch(u+'/',{mode:'no-cors',signal:c.signal,cache:'no-store'});clearTimeout(t);g.https=u}catch(e){g.https=''}}
  return g.https?{base:g.https,https:true}:{base:'http://'+g.ip+':'+g.port,https:false}}
 $('pubthfile').onclick=()=>$('pubthin').click();
 $('pubthin').onchange=async()=>{const f=$('pubthin').files&&$('pubthin').files[0];$('pubthin').value='';if(!f)return;
- try{const bm=await createImageBitmap(f);await pubThSend(bm,bm.width,bm.height)}
- catch(e){const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{pubThSend(im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(u)};im.onerror=()=>{$('pubthmsg').textContent=T0('Das Bild lässt sich nicht lesen');URL.revokeObjectURL(u)};im.src=u}};
+ try{await pubThSend(...await picRead(f))}catch(e){$('pubthmsg').textContent=e.message}};
 $('pubthvid').onclick=()=>{const f=$('pubfrm');f.hidden=!f.hidden;if(!f.hidden){const v=$('pubfv');if(!(v.videoWidth>0))$('pubthmsg').textContent=T0('Das Video wird geladen …');f.scrollIntoView({block:'nearest'})}};
 $('pubfs').oninput=()=>{const v=$('pubfv');try{v.currentTime=parseFloat($('pubfs').value)||0}catch(e){}};
 $('pubfok').onclick=()=>{const v=$('pubfv');if(!(v.videoWidth>0)){$('pubthmsg').textContent=T0('Dieses Video lässt sich hier nicht als Bild lesen');return}$('pubfrm').hidden=true;pubThSend(v,v.videoWidth,v.videoHeight)};
@@ -3270,6 +3377,16 @@ async function upHint(f,box){const k=f.name+'|'+f.size;try{const j=upInfo[k]=upI
  if(!a.length){const g=el('span','mut','✓ Gut abspielbar');box.appendChild(g);return}
  a.forEach(t=>{const d=el('div','',t);d.style.color='#c9a14f';box.appendChild(d)});const b=el('button','alt','Im Studio beheben');b.style.marginTop='4px';b.onclick=()=>window.studioOpen(f.name,ex);box.appendChild(b)}catch(e){delete upInfo[k]}}
 async function upPost(u){try{return await (await fetch(u,{method:'POST'})).json()}catch(e){return {ok:false,error:String(e)}}}
+/*Genau eine Datei auf den Node laden und in Blobs zerlegen. Ergibt SD-Hash, Name und Größe, sonst einen Fehler*/
+async function fileReady(file,name,say){
+ const lim=await (await fetch('/api/upload')).json();if(lim.max_bytes&&file.size>lim.max_bytes)throw new Error('Die Datei ist größer als erlaubt. Die Grenze stellst du unter „Hochladen“ bei „Große Dateien“ ein.');
+ const put=await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST','/api/upload/put?name='+encodeURIComponent(name));x.upload.onprogress=e=>{if(e.total)say(T0('lade hoch …')+' '+Math.floor(100*e.loaded/e.total)+' %')};x.onerror=()=>no(new Error('Verbindung abgebrochen'));
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}j.ok?ok(j):no(new Error(j.error||'Fehler'))};x.send(file)});
+ const n=put.name||name,p=await upPost('/api/upload/prepare?name='+encodeURIComponent(n)+'&del=1');if(!p.ok)throw new Error(p.error||'Fehler');
+ for(let miss=0;;){await new Promise(r=>setTimeout(r,600));let j;try{j=await (await fetch('/api/upload')).json()}catch(e){if(++miss>20)throw new Error('nicht erreichbar');continue}
+  const x=(j.jobs||[]).find(y=>y.name===n);if(!x)throw new Error('Vorbereitung fehlgeschlagen');if(x.state==='läuft'){say(T0('bereite vor …')+(x.total?' '+Math.floor(100*x.done/x.total)+' %':''));continue}
+  if(x.state!=='fertig')throw new Error(x.error||'Vorbereitung fehlgeschlagen');if((x.parts||1)>1)throw new Error('Diese Datei ist so groß, dass sie in Teile zerlegt wurde. Ein Eintrag kann nur eine Datei haben. Veröffentliche die Teile unter „Vorbereitet“.');
+  return{sd_hash:x.sd_hash,name:n,size:file.size}}}
 async function upLoad(){try{upRender(await (await fetch('/api/upload')).json())}catch(e){}}
 
 function showTab(n){if(loOn()&&['kanal','upload','wallet','subs'].indexOf(n)>=0)n='abos';if(tabNow==='shorts'&&n!=='shorts'){try{shStop();shCloseSheet()}catch(e){}}tabNow=n;document.body.dataset.tab=n;if($('playbox').style.display!=='none')playMini(true);
@@ -4301,7 +4418,8 @@ const NAVOV=[
  ['f',()=>!!$('fdlg')&&!$('fdlg').hidden,()=>fClose()],
  ['tip',()=>!!$('tipdlg')&&$('tipdlg').style.display==='flex',()=>$('tdclose').click()],
  ['share',()=>!!$('sharedlg')&&$('sharedlg').style.display==='flex',()=>$('shclose').click()],
- ['sh',()=>!!$('shsheet')&&$('shsheet').classList.contains('on'),()=>shCloseSheet()]
+ ['sh',()=>!!$('shsheet')&&$('shsheet').classList.contains('on'),()=>shCloseSheet()],
+ ['bn',()=>!!$('bellp'),()=>bellClose()]
 ];
 const NAV={ov:[],pend:false,want:null,silent:false,ok:!!(window.history&&history.pushState)};
 function navUrl(t){return '#/'+t}

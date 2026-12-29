@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
             val c = i.getStringExtra("chan") ?: ""
             i.removeExtra("bell")
             i.removeExtra("chan")
-            return News.go(it, c, i.getStringExtra("title") ?: "")
+            return Bell.go(it, i.getStringExtra("to") ?: "", c, i.getStringExtra("title") ?: "", i.getStringExtra("note") ?: "")
         }
         i?.getStringExtra("area")?.let {
             i.removeExtra("area")

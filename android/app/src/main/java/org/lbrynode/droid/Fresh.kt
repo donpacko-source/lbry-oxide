@@ -17,9 +17,6 @@ object Fresh {
         val x = Api.get("/api/update", 8_000)
         if (!x.optBoolean("ok")) return
         j = x
-        if (version.isEmpty()) return
-        val text = tr("Version") + " $version " + tr("ist da") + ". " + tr("Du hast") + " " + x.optString("own") + "."
-        Bell.push(Bell.N("up:$version", System.currentTimeMillis() / 1000, "", x.optString("project"), text, "", "update"))
     }
 
     /** Dorthin, wo es die Version gibt: Projektseite in der App oder GitHub */

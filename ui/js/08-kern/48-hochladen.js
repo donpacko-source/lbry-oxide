@@ -40,6 +40,16 @@ async function upHint(f,box){const k=f.name+'|'+f.size;try{const j=upInfo[k]=upI
  if(!a.length){const g=el('span','mut','✓ Gut abspielbar');box.appendChild(g);return}
  a.forEach(t=>{const d=el('div','',t);d.style.color='#c9a14f';box.appendChild(d)});const b=el('button','alt','Im Studio beheben');b.style.marginTop='4px';b.onclick=()=>window.studioOpen(f.name,ex);box.appendChild(b)}catch(e){delete upInfo[k]}}
 async function upPost(u){try{return await (await fetch(u,{method:'POST'})).json()}catch(e){return {ok:false,error:String(e)}}}
+/*Genau eine Datei auf den Node laden und in Blobs zerlegen. Ergibt SD-Hash, Name und Größe, sonst einen Fehler*/
+async function fileReady(file,name,say){
+ const lim=await (await fetch('/api/upload')).json();if(lim.max_bytes&&file.size>lim.max_bytes)throw new Error('Die Datei ist größer als erlaubt. Die Grenze stellst du unter „Hochladen“ bei „Große Dateien“ ein.');
+ const put=await new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST','/api/upload/put?name='+encodeURIComponent(name));x.upload.onprogress=e=>{if(e.total)say(T0('lade hoch …')+' '+Math.floor(100*e.loaded/e.total)+' %')};x.onerror=()=>no(new Error('Verbindung abgebrochen'));
+  x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}j.ok?ok(j):no(new Error(j.error||'Fehler'))};x.send(file)});
+ const n=put.name||name,p=await upPost('/api/upload/prepare?name='+encodeURIComponent(n)+'&del=1');if(!p.ok)throw new Error(p.error||'Fehler');
+ for(let miss=0;;){await new Promise(r=>setTimeout(r,600));let j;try{j=await (await fetch('/api/upload')).json()}catch(e){if(++miss>20)throw new Error('nicht erreichbar');continue}
+  const x=(j.jobs||[]).find(y=>y.name===n);if(!x)throw new Error('Vorbereitung fehlgeschlagen');if(x.state==='läuft'){say(T0('bereite vor …')+(x.total?' '+Math.floor(100*x.done/x.total)+' %':''));continue}
+  if(x.state!=='fertig')throw new Error(x.error||'Vorbereitung fehlgeschlagen');if((x.parts||1)>1)throw new Error('Diese Datei ist so groß, dass sie in Teile zerlegt wurde. Ein Eintrag kann nur eine Datei haben. Veröffentliche die Teile unter „Vorbereitet“.');
+  return{sd_hash:x.sd_hash,name:n,size:file.size}}}
 async function upLoad(){try{upRender(await (await fetch('/api/upload')).json())}catch(e){}}
 
 function showTab(n){if(loOn()&&['kanal','upload','wallet','subs'].indexOf(n)>=0)n='abos';if(tabNow==='shorts'&&n!=='shorts'){try{shStop();shCloseSheet()}catch(e){}}tabNow=n;document.body.dataset.tab=n;if($('playbox').style.display!=='none')playMini(true);

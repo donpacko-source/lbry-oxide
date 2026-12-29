@@ -34,6 +34,17 @@ object Own {
         val height: Long = j.optLong("height")
         val release: Long = j.optLong("release_time")
         val fee: JSONObject? = j.optJSONObject("fee")
+        val thumb: String = j.optString("thumbnail")
+
+        /** Lizenz, wie sie im Eintrag steht, und ihr Schlüssel in unserer Auswahl. Eigene Worte haben keinen */
+        val license: String = j.optString("license")
+        val lic: String = j.optString("lic")
+
+        /** Unterschrieben, aber andere LBRY-Apps erkennen es nicht (Änderungen mit 0.8.1 und älter) */
+        val unsigned: Boolean = j.optBoolean("unsigned")
+
+        /** Playlist: Claim-IDs in ihrer Reihenfolge, sonst null */
+        val ids: List<String>? = if (j.optBoolean("list") || j.has("ids") && !j.has("list")) j.optString("ids").split(',').filter { it.isNotEmpty() } else null
 
         /** Bei einem Repost: der Eintrag, auf den er zeigt */
         val of: String = j.optString("of")
@@ -45,6 +56,8 @@ object Own {
     var list by mutableStateOf<List<C>>(emptyList())
         private set
     var reposts by mutableStateOf<List<C>>(emptyList())
+        private set
+    var lists by mutableStateOf<List<C>>(emptyList())
         private set
 
     /** Angaben zur Datei je Eintrag: Bild, Dateiname, Länge und SD-Hash */
@@ -67,6 +80,9 @@ object Own {
     private var last = 0L
     private var tries = 0
     private var again: Job? = null
+
+    /** Zählt die Wechsel des Wallets: Antworten für das vorige gelten nicht mehr */
+    private var turn = 0
     private var file: File? = null
 
     fun init(c: Context) {
@@ -83,6 +99,7 @@ object Own {
             val j = JSONObject(t)
             list = j.list("c").map { C(it) }
             reposts = j.list("r").map { C(it) }
+            lists = j.list("l").map { C(it) }
             at = j.optLong("at")
             j.list("i").forEach {
                 val k = it.optString("k")
@@ -98,6 +115,7 @@ object Own {
             val j = JSONObject().put("at", at)
             j.put("c", JSONArray().also { a -> list.take(150).forEach { a.put(it.j) } })
             j.put("r", JSONArray().also { a -> reposts.take(50).forEach { a.put(it.j) } })
+            j.put("l", JSONArray().also { a -> lists.take(50).forEach { a.put(it.j) } })
             val ids = list.take(150).map { it.claim } + reposts.take(50).map { it.of }
             j.put("i", JSONArray().also { a ->
                 ids.forEach { k -> info[k]?.let { x -> a.put(JSONObject().put("k", k).put("t", tx[k].orEmpty()).put("c", x.channel).put("x", x.json().put("file_name", x.file).put("description", x.desc.take(1500)))) } }
@@ -120,6 +138,7 @@ object Own {
         Triple("model", "3D-Modelle", listOf("M12 4l7 12H5z", "M12 4v8M12 12l7 4M12 12l-7 4")),
         Triple("ai", "KI-Modelle", listOf("M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z", "M9.500 2.500v3.500M14.500 2.500v3.500M9.500 18v3.500M14.500 18v3.500M2.500 9.500H6M2.500 14.500H6M18 9.500h3.500M18 14.500h3.500")),
         Triple("file", "Dateien", listOf("M6 3h8l4 4v14H6zM14 3v4h4")),
+        Triple("list", "Playlists", listOf("M4 6h12M4 11h12M4 16h7", "M15 14v6l5-3z")),
         Triple("rep", "Reposts", listOf("M7 7h9a3 3 0 0 1 3 3v2M17 17H8a3 3 0 0 1-3-3v-2M9.500 4.500L7 7l2.500 2.500M14.500 19.500L17 17l-2.500-2.500")),
     )
     private val EXE = setOf("exe", "msi", "bat", "cmd", "scr", "com", "ps1", "vbs", "sh", "run", "jar", "apk", "dmg", "pkg", "deb", "rpm", "appimage", "appx", "msix", "lnk", "js", "bin")
@@ -168,17 +187,16 @@ object Own {
         again?.cancel()
         if (busy || !force && System.currentTimeMillis() - last < 10_000) return
         busy = true
+        val me = turn
         work {
             try {
                 near()
                 val j = Api.get("/api/claims/mine?quick=1", 120_000)
+                if (me != turn) return@work
                 if (!j.optBoolean("ok")) {
                     val e = j.optString("error")
                     if (e.startsWith("Es gibt noch kein Wallet")) {
-                        list = emptyList()
-                        reposts = emptyList()
-                        info.clear()
-                        at = 0
+                        empty()
                         save()
                     }
                     note = stale(e)
@@ -191,11 +209,31 @@ object Own {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                note = stale("nicht erreichbar")
+                if (me == turn) note = stale("nicht erreichbar")
             } finally {
-                busy = false
+                if (me == turn) busy = false
             }
         }
+    }
+
+    private fun empty() {
+        list = emptyList()
+        reposts = emptyList()
+        lists = emptyList()
+        info.clear()
+        tx.clear()
+        at = 0
+    }
+
+    /** Ein anderes Wallet ist aktiv: Was hier stand, gehört zu einem anderen Konto */
+    fun swap() {
+        turn++
+        again?.cancel()
+        busy = false
+        last = 0
+        note = ""
+        empty()
+        work { save() }
     }
 
     /** Was der Node selbst weiß: vollständige Streams und Abrufe */
@@ -220,9 +258,11 @@ object Own {
         // Gerade gesendet, noch nicht bestätigt: Die Angaben kennt der Node aus der eigenen Transaktion
         val p = j.list("pending").map { C(it) }
         val neu = p.map { it.claim }.toSet()
-        list = p.filter { it.of.isEmpty() } + j.list("claims").map { C(it) }.filter { it.claim !in neu }
+        val plain = p.filter { it.of.isEmpty() && it.ids == null }
+        list = plain + j.list("claims").map { C(it) }.filter { it.claim !in neu }
         reposts = p.filter { it.of.isNotEmpty() } + j.list("reposts").map { C(it) }.filter { it.claim !in neu }
-        p.filter { it.of.isEmpty() }.forEach {
+        lists = p.filter { it.ids != null } + j.list("lists").map { C(it) }.filter { it.claim !in neu }
+        plain.forEach {
             val x = Item.of(it.j, info[it.claim]?.channel.orEmpty())
             info[it.claim] = if (x.url.isEmpty()) x.copy(url = info[it.claim]?.url?.ifEmpty { null } ?: ("lbry://" + it.name + "#" + it.claim)) else x
             tx[it.claim] = "wartet " + it.txid
@@ -234,7 +274,7 @@ object Own {
         tries = if (old) tries + 1 else 0
         if (old || p.isNotEmpty()) again = Store.scope.launch {
             delay(if (old) minOf(8_000L shl minOf(tries - 1, 6), 300_000L) else 50_000L)
-            if (Store.visible && Store.area == "upload" && Make.page == "pub") load(true)
+            if (Store.visible && Store.area == "upload" && Make.page in setOf("pub", "pq")) load(true)
         }
     }
 
@@ -263,8 +303,9 @@ object Own {
     /** Alle eigenen Einträge, notfalls frisch vom Server. Für Statistik, Planung und Listen. */
     suspend fun all(force: Boolean = false): List<C> {
         if (!force && list.isNotEmpty() && System.currentTimeMillis() - at < 120_000) return list.filter { !it.waits }
+        val me = turn
         val j = Api.get("/api/claims/mine", 180_000)
-        if (!j.optBoolean("ok")) throw Failed(j.optString("error").ifEmpty { "Fehler" })
+        if (!j.optBoolean("ok") || me != turn) throw Failed(j.optString("error").ifEmpty { "Fehler" })
         take(j)
         return list.filter { !it.waits }
     }

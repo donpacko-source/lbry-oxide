@@ -2,6 +2,7 @@ package org.lbrynode.droid
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -105,6 +107,12 @@ object Wal {
     var dlg by mutableStateOf("")
     private var shown = ""
 
+    /** Wann der Node wieder nach dem Guthaben sieht, solange die Seite offen ist: Eine Einzahlung muss erscheinen, ohne dass man die App neu startet */
+    private var next = 0L
+
+    /** Ein weiteres Wallet anlegen: dieselben Formulare wie beim ersten, das bisherige bleibt unberührt */
+    var more by mutableStateOf(false)
+
     val exists: Boolean get() = st.optBoolean("exists")
     val open: Boolean get() = st.optBoolean("unlocked")
     fun tx(id: String) = st.optString("explorer").ifEmpty { "https://explorer.lbry.com" } + "/tx/" + Api.enc(id)
@@ -119,7 +127,11 @@ object Wal {
         if (!exists || words.isNotEmpty()) return
         spv = Api.get("/api/spv", 8_000)
         val x = j.optString("xpub")
-        if (x.isEmpty() || x == shown && !again) return
+        if (x.isEmpty()) return
+        if (x == shown && !again) {
+            if (SystemClock.elapsedRealtime() >= next) work { money(x, true) }
+            return
+        }
         if (x != shown) {
             view = null
             hist = null
@@ -130,46 +142,152 @@ object Wal {
         work { sent = Api.get("/api/wallet/sent").list("sent") }
     }
 
-    private suspend fun money(x: String) {
-        vmsg = "frage Server … (kann eine halbe Minute dauern)"
-        vmsg = try {
+    private fun seen(v: JSONObject?) = listOf("confirmed", "unconfirmed", "next_receive", "addresses").map { v?.opt(it)?.toString() }
+
+    /** `still`: nebenher nachsehen. Jede Abfrage geht an einen öffentlichen Server, bei vielen Adressen deshalb seltener */
+    private suspend fun money(x: String, still: Boolean = false) {
+        next = Long.MAX_VALUE
+        if (!still) vmsg = "frage Server … (kann eine halbe Minute dauern)"
+        var secs = 30
+        val bad = try {
             val j = Api.get("/api/wallet/view?xpub=" + Api.enc(x), 120_000)
             if (j.optBoolean("ok")) {
-                view = j
+                secs = (j.optInt("scanned") / 4).coerceIn(30, 600)
+                if (x == shown) {
+                    val new = seen(j) != seen(view)
+                    view = j
+                    if (still && new) history(top = true)
+                }
                 ""
             } else j.optString("error").ifEmpty { "Fehler" }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            shown = ""
+            secs = 10
             "nicht erreichbar"
+        }
+        // Inzwischen auf ein anderes Wallet umgeschaltet: Dort läuft schon die eigene Abfrage
+        if (x == shown) {
+            vmsg = bad
+            next = SystemClock.elapsedRealtime() + secs * 1000L
         }
     }
 
-    fun history() = work {
+    /** Zahlungen insgesamt. Der Node gibt immer 100 auf einmal her */
+    var total by mutableIntStateOf(0)
+        private set
+    private var hbusy = ""
+    private var late = false
+
+    private suspend fun page(xpub: String, from: Int): JSONObject {
+        val j = Api.get("/api/wallet/history?xpub=" + Api.enc(xpub) + "&from=$from", 120_000)
+        if (!j.optBoolean("ok")) throw IllegalStateException(j.optString("error").ifEmpty { "Fehler" })
+        return j
+    }
+
+    /** `f` bekommt den öffentlichen Schlüssel des Kontos, für das gerade geladen wird */
+    private fun pays(f: suspend (String) -> Unit) = work {
         val x = st.optString("xpub")
-        if (x.isEmpty()) return@work
-        hmsg = "lade … (kann etwas dauern)"
-        hmsg = try {
-            val j = Api.get("/api/wallet/history?xpub=" + Api.enc(x), 120_000)
-            if (j.optBoolean("ok")) {
-                hist = j.list("items")
-                ""
-            } else j.optString("error").ifEmpty { "Fehler" }
+        if (x.isEmpty() || hbusy == x) return@work
+        hbusy = x
+        val bad = try {
+            f(x)
+            ""
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IllegalStateException) {
+            e.message ?: "Fehler"
         } catch (e: Exception) {
             "nicht erreichbar"
         }
+        // Inzwischen auf ein anderes Konto umgeschaltet: Dort läuft schon die eigene Abfrage
+        if (hbusy == x) {
+            hbusy = ""
+            hmsg = bad
+            if (late) history(top = true)
+        }
     }
+
+    /** Von vorn, mit `more` ältere dazu, mit `top` nur Neues oben dazu: Was schon geladen ist, bleibt stehen */
+    fun history(more: Boolean = false, top: Boolean = false) {
+        // Lädt gerade etwas, kommt das Neue gleich danach
+        late = top && hbusy.isNotEmpty()
+        if (!late) load(more, top)
+    }
+
+    private fun load(more: Boolean, top: Boolean) = pays { x ->
+        if (!top) hmsg = "lade … (kann etwas dauern)"
+        val old = if (more || top) hist ?: emptyList() else emptyList()
+        val j = page(x, if (top) 0 else old.size)
+        if (x != st.optString("xpub")) return@pays
+        total = j.optInt("total")
+        val new = j.list("items")
+        val ids = new.map { it.optString("txid") }.toSet()
+        // Kam zwischendurch eine neue Zahlung dazu, steht keine doppelt da
+        hist = if (!top) (old + new).distinctBy { it.optString("txid") } else old.filter { it.optString("txid") !in ids }.let { if (it.size < old.size) new + it else new }
+    }
+
+    /** Alle Zahlungen als Tabelle, die älteste zuerst, mit dem freien Guthaben danach */
+    fun table(c: android.content.Context) = pays { xpub ->
+        val l = ArrayList<JSONObject>()
+        var n = 1
+        while (l.size < n) {
+            hmsg = tr("hole alle Zahlungen") + " …" + if (l.isEmpty()) "" else " ${l.size} " + tr("von") + " $n"
+            val j = page(xpub, l.size)
+            n = j.optInt("total")
+            if (!l.addAll(j.list("items"))) break
+        }
+        // Im selben Block zuerst, was hereinkommt, sonst sähe das Guthaben dazwischen negativ aus
+        val rows = l.distinctBy { it.optString("txid") }.sortedWith(compareBy({ it.optLong("height").let { h -> if (h > 0) h else Long.MAX_VALUE } }, { -it.optLong("net") }))
+        // Trennzeichen und Komma so, wie Excel und LibreOffice sie in der Sprache erwarten
+        val g = german
+        // Namen kommen von anderen: Was wie eine Formel aussieht, soll Text bleiben
+        val q = { s: String -> "\"" + (if (Regex("^([=+-]|@.*[(|!])").containsMatchIn(s)) "'" else "") + s.replace("\"", "\"\"") + "\"" }
+        val z = { v: Long -> (if (v < 0) "-" else "") + "${Math.abs(v) / 100_000_000}" + (if (g) "," else ".") + "%08d".format(java.util.Locale.ROOT, Math.abs(v) % 100_000_000) }
+        val head = if (g) listOf("Datum", "Uhrzeit", "Art", "Betrag (LBC)", "Gebühr (LBC)", "Gebundenes Trinkgeld (LBC)", "Freies Guthaben danach (LBC)", "Eintrag", "Claim-ID", "Block", "Transaktion")
+        else listOf("Date", "Time", "Type", "Amount (LBC)", "Fee (LBC)", "Tied tip (LBC)", "Free balance afterwards (LBC)", "Entry", "Claim ID", "Block", "Transaction")
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+        val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+        var free = 0L
+        val s = StringBuilder("\uFEFF")
+        val line = { x: List<String> -> s.append(x.joinToString(if (g) ";" else ",")).append("\r\n") }
+        line(head.map(q))
+        rows.forEach { x ->
+            val net = x.optLong("net")
+            free += net
+            val d = x.optLong("time").takeIf { it > 0 }?.let { java.util.Date(it * 1000) }
+            line(
+                listOf(
+                    d?.let { day.format(it) } ?: "", d?.let { clock.format(it) } ?: "", q(payKind(x.optString("kind"))), z(net), if (!x.isNull("fee") && net < 0) z(x.optLong("fee")) else "",
+                    x.optLong("tip").let { if (it > 0) z(it) else "" }, z(free), q(x.optString("name")), x.optString("claim"), x.optLong("height").let { if (it > 0) "$it" else "" }, x.optString("txid"),
+                ),
+            )
+        }
+        saveText(c, (if (g) "lbc-zahlungen-" else "lbc-payments-") + day.format(java.util.Date()) + ".csv", s.toString())
+    }
+
+    /** Art einer Zahlung, der Node nennt sie auf Deutsch */
+    fun payKind(k: String) = if (german) k else mapOf(
+        "Empfangen" to "Received", "Gesendet" to "Sent", "Verkauf" to "Sale", "Kauf" to "Purchase", "Trinkgeld" to "Tip", "Zurückgeholt" to "Taken back", "Intern" to "Internal", "Claim-Update" to "Claim update",
+    )[k] ?: k
 
     /** Nach einer Zahlung oder einem Wechsel alles neu holen */
     fun fresh() = work { pull(true) }
 
     fun gone() {
+        swap()
+        words = emptyList()
+    }
+
+    /** Anderes Wallet: Guthaben und Verlauf gehören nicht mehr hierher. Die zwölf Wörter eines gerade angelegten bleiben stehen */
+    fun swap() {
         view = null
         hist = null
         sent = emptyList()
         sup = emptyList()
         smsg = ""
         shown = ""
-        words = emptyList()
+        back = null
         tab = "ov"
     }
 
@@ -263,8 +381,11 @@ fun Mono(s: String, size: Float = 14f, modifier: Modifier = Modifier, c: Color =
 
 @Composable
 fun WalletScreen() {
-    Poll(10_000, Wal.words.isEmpty()) { Wal.pull() }
-    BackHandler { if (Wal.tab != "ov") Wal.tab = "ov" else openArea("abos") }
+    Poll(10_000, Wal.words.isEmpty()) {
+        Wal.pull()
+        Acc.pull()
+    }
+    BackHandler { if (Wal.more) Wal.more = false else if (Wal.tab != "ov") Wal.tab = "ov" else openArea("abos") }
     Box(Modifier.fillMaxSize()) {
         Body()
         if (Wal.exists && Wal.words.isEmpty()) TradeSheet()
@@ -277,6 +398,15 @@ private fun Body() {
         when {
             Wal.words.isNotEmpty() -> Words()
             Wal.st.length() == 0 -> T("lade …", 14f, 400, pal.mut, Modifier.padding(top = 12.dp))
+            Wal.exists && Wal.more -> {
+                Sec("Weiteres Wallet", 8.dp)
+                T("Dein bisheriges Wallet bleibt, wie es ist. Das neue bekommt ein eigenes Passwort, eigenes Guthaben und eigene Kanäle. Danach ist es aktiv, umschalten kannst du oben am Namen.", 14f, 400, lh = 20.5f)
+                Btn("Abbrechen", Modifier.padding(top = 6.dp)) { Wal.more = false }
+                Line(12.dp)
+                Create()
+                Line(20.dp)
+                Restore()
+            }
             !Wal.exists -> {
                 Create()
                 Line(20.dp)
@@ -307,6 +437,7 @@ private fun Body() {
                         Find()
                         Sec("Dein Wallet")
                         State(true)
+                        Wallets()
                         Supports()
                     }
                 }
@@ -343,7 +474,7 @@ private fun ColumnScope.Create() {
             msg = "erzeuge … (dauert einen Moment)"
             work {
                 try {
-                    val j = Api.post("/api/wallet/create", JSONObject().put("pw", a).toString())
+                    val j = Api.post("/api/wallet/create", JSONObject().put("pw", a).also { if (Wal.more) it.put("more", 1) }.toString())
                     if (j.optBoolean("ok")) {
                         a = ""
                         b = ""
@@ -384,6 +515,8 @@ private fun ColumnScope.Words() {
     Tick(ok, "Ich habe die Wörter auf Papier notiert") { ok = it }
     Btn("Weiter", main = true, live = ok) {
         Wal.words = emptyList()
+        Wal.more = false
+        work { Acc.pull() }
         Wal.fresh()
     }
 }
@@ -424,13 +557,14 @@ private fun ColumnScope.Restore() {
             work {
                 try {
                     val t = file?.let { Wal.file(ctx, it) } ?: src
-                    val j = Api.post("/api/wallet/restore", JSONObject().put("pw", a).put("src", t).put("oldpw", old).toString())
+                    val j = Api.post("/api/wallet/restore", JSONObject().put("pw", a).put("src", t).put("oldpw", old).also { if (Wal.more) it.put("more", 1) }.toString())
                     if (j.optBoolean("ok")) {
                         clear()
                         msg = "suche Kanäle …"
                         val n = j.optJSONArray("notes")
                         val add = (0 until (n?.length() ?: 0)).joinToString("") { " · " + tr(n!!.optString(it)) }
                         Store.say(tr("Wallet übernommen.") + " " + Wal.find() + add)
+                        Wal.more = false
                         Wal.pull(true)
                     } else msg = j.optString("error").ifEmpty { "Fehler" }
                 } catch (e: Exception) {
@@ -500,12 +634,14 @@ private fun ColumnScope.State(full: Boolean) {
         work {
             msg = Acc.unlock(s) ?: ""
             Wal.pull()
+            Acc.pull()
         }
     }
     if (Wal.open) Btn("Wallet sperren", Modifier.padding(top = 4.dp)) {
         work {
             Api.post("/api/wallet/lock", "{}")
             Wal.pull()
+            Acc.pull()
         }
     } else {
         PwField(pw, { pw = it }, "Passwort", Modifier.padding(top = 10.dp).fillMaxWidth(), go)
@@ -513,6 +649,45 @@ private fun ColumnScope.State(full: Boolean) {
     }
     val s = msg.ifEmpty { if (full) Wal.vmsg else "" }
     if (s.isNotEmpty()) Hint(s, Modifier.padding(top = 4.dp))
+    Line(16.dp)
+}
+
+/** Alle Wallets dieses Nodes: umbenennen, umschalten, ein weiteres dazu */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.Wallets() {
+    val p = pal
+    var nr by remember { mutableIntStateOf(0) }
+    var name by remember { mutableStateOf("") }
+    Sec("Wallets auf diesem Node", 8.dp)
+    Hint("Immer eins ist aktiv. Es bestimmt Guthaben, Kanäle und womit du zahlst.", Modifier.padding(bottom = 4.dp))
+    Acc.wallets.forEach { w ->
+        Column(Modifier.padding(vertical = 6.dp)) {
+            val n = Item.clean(w.name)
+            val save = {
+                nr = 0
+                work { Acc.rename(w, name) }
+            }
+            if (nr == w.nr) Field(name, n, Modifier.fillMaxWidth(), done = save) { name = it.take(40) } else {
+                T(n, 15f, 600, lh = 20f, raw = true)
+                T(
+                    (listOf(tr(if (w.on) "aktiv" else if (w.open) "entsperrt" else "gesperrt")) + w.chans.map { Item.clean(it) }.filter { it != n }.joinToString(", ")).filter { it.isNotEmpty() }.joinToString(" · "),
+                    13f, 400, p.mut, Modifier.padding(top = 2.dp), lh = 18f, raw = true,
+                )
+            }
+            FlowRow {
+                if (nr == w.nr) Btn("Speichern", c = p.fg, on = save) else {
+                    Btn("Umbenennen") {
+                        name = w.own
+                        nr = w.nr
+                    }
+                    if (!w.on) Btn("Umschalten", c = p.fg) { Acc.switch(w) }
+                }
+            }
+        }
+        Line()
+    }
+    Btn("Weiteres Wallet hinzufügen", Modifier.padding(top = 6.dp)) { Wal.more = true }
     Line(16.dp)
 }
 
@@ -741,6 +916,7 @@ private fun ColumnScope.Receive() {
     if (v == null) return
     val l = v.list("addresses")
     Sec("Alle Adressen")
+    Hint("Eine Zahlung gibt immer ganze Münzen aus. Der Rest kommt als Wechselgeld auf eine neue Adresse deiner Wallet. Ein Explorer zeigt das wie eine Zahlung an jemand Fremden, das Geld gehört aber weiter dir.", Modifier.padding(bottom = 8.dp))
     Hint(
         if (german) "${l.size} benutzte Adressen, ${v.optInt("scanned")} geprüft, Server ${v.optString("server")}"
         else "${l.size} used ${if (l.size == 1) "address" else "addresses"}, ${v.optInt("scanned")} checked, server ${v.optString("server")}",
@@ -759,12 +935,17 @@ private fun ColumnScope.Receive() {
 
 @Composable
 private fun ColumnScope.History() {
-    Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        Btn("Aktualisieren") { if (Wal.hmsg.isEmpty() || !Wal.hmsg.startsWith("lade")) Wal.history() }
-        if (Wal.hmsg.isNotEmpty()) Hint(Wal.hmsg, Modifier.padding(start = 10.dp))
+    val ctx = LocalContext.current
+    Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Btn("Aktualisieren") { Wal.history() }
+        if (!Wal.hist.isNullOrEmpty()) Btn("Als Tabelle speichern") { Wal.table(ctx) }
     }
+    if (Wal.hmsg.isNotEmpty()) Hint(Wal.hmsg, Modifier.padding(top = 4.dp))
     chainLine()?.let { Hint(it, Modifier.padding(top = 6.dp, bottom = 6.dp), raw = true) }
-    Wal.hist?.let { Rows(it) }
+    Wal.hist?.let {
+        Rows(it)
+        if (it.size < Wal.total) Btn(tr("Ältere laden") + " (${it.size} " + tr("von") + " ${Wal.total})", Modifier.padding(top = 10.dp)) { Wal.history(true) }
+    }
     Hint(
         if (Wal.spv?.optBoolean("enabled") != true) "Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, sagt ihm auf dem Handy nur der Wallet-Server. Um das selbst zu prüfen, müsste die App rund 480 MB laden."
         else "Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, prüft er mit einem Merkle-Beweis gegen seine eigene Header-Kette. Der Server könnte dir aber Transaktionen verschweigen; das lässt sich erst mit einem eigenen Vollknoten ausschließen.",
@@ -801,7 +982,13 @@ private fun Rows(l: List<JSONObject>) {
         val net = x.optLong("net")
         val h = x.optLong("height")
         Column(Modifier.padding(vertical = 11.dp)) {
-            FlowText(if (!german && x.optString("kind") == "Empfangen") "Received" else tr(x.optString("kind")), (if (net > 0) "+" else "") + f8(net), if (!x.isNull("fee") && net < 0) tr("Gebühr") + " " + f8(x.optLong("fee")) else "")
+            // Trinkgeld gehört dir schon, ist aber noch am Eintrag gebunden. Zum freien Guthaben zählt es erst, wenn du es zurückholst
+            val tip = x.optLong("tip")
+            FlowText(
+                Wal.payKind(x.optString("kind")), if (tip > 0) "+" + f8(tip) else (if (net > 0) "+" else "") + f8(net),
+                if (tip > 0) tr("noch am Eintrag gebunden") else if (!x.isNull("fee") && net < 0) tr("Gebühr") + " " + f8(x.optLong("fee")) else "",
+            )
+            if (x.optString("name").isNotEmpty()) T(x.optString("name"), 13.5f, 400, p.mut, Modifier.padding(top = 3.dp), max = 1, raw = true)
             val t = x.optLong("time")
             T(if (h <= 0) tr("unbestätigt") else (if (t > 0) stamp(t) + " · " else "") + "Block $h", 13.5f, 400, p.mut, Modifier.padding(top = 3.dp), raw = true)
             if (h > 0) when (x.optString("proof")) {
@@ -979,6 +1166,8 @@ private fun ColumnScope.Remove() {
                     if (j.optBoolean("ok")) {
                         Store.say("Wallet entfernt. Neu einrichten geht mit den 12 Wörtern.")
                         Wal.gone()
+                        Own.swap()
+                        Acc.pull()
                         Wal.pull()
                     } else msg = j.optString("error").ifEmpty { "Fehler" }
                 } catch (e: Exception) {

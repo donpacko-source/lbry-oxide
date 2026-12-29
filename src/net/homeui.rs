@@ -368,7 +368,7 @@ const SECRET_PATHS: &[&str] = &["/api/wallet/create", "/api/wallet/restore", "/a
 
 /// Wege, die Geld bewegen oder den Kanal ändern. Ist das Wallet entsperrt, gehen sie auch ohne Passwort.
 const MONEY_PATHS: &[&str] = &[
-    "/api/wallet/send", "/api/wallet/channels/import", "/api/tip/send", "/api/unsupport/send", "/api/update/send", "/api/abandon/send", "/api/buy/send", "/api/repost/send", "/api/channel/create",
+    "/api/wallet/send", "/api/wallet/switch", "/api/wallet/name", "/api/wallet/channels/import", "/api/tip/send", "/api/unsupport/send", "/api/update/send", "/api/abandon/send", "/api/buy/send", "/api/repost/send", "/api/channel/create",
     "/api/channel/edit/send", "/api/publish/create", "/api/playlist/create", "/api/yt/start", "/api/kdf/start", "/api/kdf/stop", "/api/kdf/trade/order", "/api/kdf/trade/cancel", "/api/kdf/trade/unlock",
     "/api/kdf/trade/recover", "/api/kdf/trade/withdraw", "/api/market/announce",
 ];

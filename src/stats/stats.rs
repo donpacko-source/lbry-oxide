@@ -196,8 +196,11 @@ pub fn reach_set(state: &'static str, detail: &str) {
     with(|i| i.reach = Some(Reach { at: now(), state, detail: detail.to_string() }));
 }
 
-/// Startet einen Download-Auftrag. `false`, wenn für diesen Hash schon einer läuft.
+/// Startet einen Download-Auftrag. `false`, wenn für diesen Hash schon einer läuft oder der Nutzer ihn angehalten hat.
 pub fn job_start(hash: &str) -> bool {
+    if crate::pause::is(hash) {
+        return false;
+    }
     with(|i| {
         if i.jobs.iter().any(|j| j.hash == hash && j.running) {
             return false;
@@ -274,6 +277,7 @@ pub fn snapshot_fields() -> String {
     let day = crate::served::day();
     let hours: Vec<String> = day.hours.iter().map(|h| format!("[{},{}]", h[0], h[1])).collect();
     let own: Vec<String> = crate::dht::own_ips().iter().map(|a| a.to_string()).collect();
+    let held = crate::pause::jobs();
     with(|i| {
         let t = now();
         // Der eigene Node steht nur da, wenn er wirklich etwas geholt hat (ein zweites Gerät am selben Anschluss)
@@ -321,6 +325,7 @@ pub fn snapshot_fields() -> String {
                     t.saturating_sub(j.at)
                 )
             })
+            .chain(held)
             .collect();
         format!(
             "\"uptime\":{},\"traffic\":{{\"sessions\":{},\"peers\":{},\"scanner\":{},\"blobs\":{},\"bytes\":{},\"missed\":{},\"last_delivery_ago\":{},\"day\":{},\"hours\":[{}],\"peer_list\":[{}]}},\"announce\":{{\"ago\":{},\"ok_total\":{},\"last_ok\":{},\"last_batch\":{},\"wanted\":{},\"open\":{}}},\"reach\":{},\"jobs\":[{}]",

@@ -4,11 +4,15 @@ function lbc(n){const s=n<0?'-':'';n=Math.abs(n);return s+Math.floor(n/1e8)+'.'+
 // ---- Explorer-Links und Adress-Ansicht
 let wExplorer='https://explorer.lbry.com';
 function txLink(txid,short){const a=el('a',null,short?txid.slice(0,10)+'…'+txid.slice(-6):txid);a.href=wExplorer+'/tx/'+encodeURIComponent(txid);a.target='_blank';a.rel='noopener noreferrer';a.title='Im Explorer öffnen';return a}
+/*Art einer Zahlung, der Node nennt sie auf Deutsch*/
+const payKind=k=>LANG==='de'?k:({Empfangen:'Received',Gesendet:'Sent',Verkauf:'Sale',Kauf:'Purchase',Trinkgeld:'Tip','Zurückgeholt':'Taken back',Intern:'Internal','Claim-Update':'Claim update'}[k]||k);
 function histRows(items,b){
  if(!items.length){b.appendChild(el('div','mut sm','Noch keine Zahlungen.'));return}
  items.forEach(x=>{const d=el('div','stream');
-  const top=el('div','sm');top.appendChild(el('b',null,x.kind+' '));top.appendChild(el('span',null,(x.net>0?'+':'')+lbc(x.net)));
-  if(x.fee!==null&&x.net<0)top.appendChild(el('span','mut',' · Gebühr '+lbc(x.fee)));d.appendChild(top);
+  /*Trinkgeld gehört dir schon, ist aber noch am Eintrag gebunden. Zum freien Guthaben zählt es erst, wenn du es zurückholst*/
+  const top=el('div','sm');top.appendChild(el('b',null,payKind(x.kind)));top.appendChild(el('span',null,' '+(x.tip?'+'+lbc(x.tip):(x.net>0?'+':'')+lbc(x.net))));
+  if(x.fee!==null&&x.net<0)top.appendChild(el('span','mut',' · Gebühr '+lbc(x.fee)));if(x.tip)top.appendChild(el('span','mut',' · '+T0('noch am Eintrag gebunden')));d.appendChild(top);
+  if(x.name){const n=el('div','sm mut');n.appendChild(rawEl(x.name));d.appendChild(n)}
   const when=x.height<=0?'unbestätigt':(x.time?new Date(x.time*1000).toLocaleString()+' · ':'')+'Block '+x.height;
   d.appendChild(el('div','sm mut',when));
   if(x.height>0){const pr={ok:['✓ Beweis geprüft, '+x.conf+' Bestätigungen',''],fail:['⚠ Beweis passt NICHT zum Block – dieser Eintrag ist nicht vertrauenswürdig','color:#c0392b;font-weight:600'],nohdr:['Header werden noch geladen, noch nicht geprüft','opacity:.7'],none:['kein Beweis vom Server, ungeprüft','opacity:.7']}[x.proof]||['',''];
@@ -26,20 +30,30 @@ async function addrGo(a){
   box.appendChild(el('div','sm mut','Claims auf dieser Adresse und deren LBC werden hier nicht gezählt.'));
  }catch(e){wm.textContent='nicht erreichbar'}finally{$('wgo').disabled=false}
 }
-async function walletGo(xin,boxid,msgid){
- const x=(xin||$('wx').value).trim();const box=$(boxid||'wres');box.textContent='';const wm=$(msgid||'wmsg');
+/*Das eigene Guthaben sieht der Node von selbst wieder nach, solange die Seite offen ist: Eine Einzahlung muss erscheinen, ohne dass man neu lädt.
+Jede Abfrage geht an einen öffentlichen Server, bei vielen Adressen deshalb seltener*/
+let wNext=Infinity,wSeen='',wNews=false;
+/*Der klassische Look zeigt das Guthaben auf jeder Seite, dort reicht es seltener*/
+function walTick(){if(document.hidden||Date.now()<PQ||!wXpub||wXpub!==wShownXpub)return;if(Date.now()>=wNext+(tabNow==='wallet'||wNews?0:document.documentElement.classList.contains('kl')?27e4:Infinity))walletGo(wXpub,'wbal','whmsg',true)}
+setInterval(walTick,3000);
+async function walletGo(xin,boxid,msgid,still){
+ const x=(xin||$('wx').value).trim(),own=boxid==='wbal';const box=$(boxid||'wres');if(!still)box.textContent='';const wm=$(msgid||'wmsg');
  if(!xin&&x&&!/^xpub/i.test(x)){try{localStorage.removeItem('xpub')}catch(e){}return addrGo(x)}
  if(!/^xpub[1-9A-HJ-NP-Za-km-z]{100,120}$/.test(x)){wm.textContent='Das sieht weder nach Adresse noch nach xpub aus (xpub beginnt mit „xpub“).';return}
- wm.textContent='frage Server … (kann eine halbe Minute dauern)';$('wgo').disabled=true;
+ if(!still){wm.textContent='frage Server … (kann eine halbe Minute dauern)';$('wgo').disabled=true}
+ let warte=30;if(own){wNext=Infinity;wNews=false}
  try{const j=await (await fetch('/api/wallet/view?xpub='+encodeURIComponent(x))).json();
+  if(own&&x!==wXpub)return;/*inzwischen auf ein anderes Wallet umgeschaltet*/
   if(!j.ok){wm.textContent=j.error||'Fehler';return}
   wm.textContent='';
+  if(own){warte=Math.min(600,Math.max(30,j.scanned/4));const s=JSON.stringify([x,j.confirmed,j.unconfirmed,j.next_receive,j.addresses]);if(still&&s===wSeen)return;wSeen=s;if(still)loadHist('still')}
+  box.textContent='';
   if(!xin)try{localStorage.setItem('xpub',x)}catch(e){}
   const t=el('div','tile');t.appendChild(el('b',null,lbc(j.confirmed)));t.appendChild(el('span',null,'Guthaben'+(j.unconfirmed?' (unbestätigt '+lbc(j.unconfirmed)+')':'')));box.appendChild(t);
   const r=el('div','sm');r.style.marginTop='8px';r.appendChild(el('div','mut','Nächste freie Empfangsadresse'));const a=el('div',null,j.next_receive);if(boxid==='wbal')recvPaint(j.next_receive);a.style.cssText='font-family:ui-monospace,monospace;word-break:break-all';r.appendChild(a);{const qh=el('div');r.appendChild(qh);qrPut(qh,j.next_receive)}const cb=el('button','alt','Adresse kopieren');cb.style.marginTop='6px';cb.onclick=async()=>{try{await navigator.clipboard.writeText(j.next_receive);cb.textContent='kopiert'}catch(e){cb.textContent='bitte von Hand markieren'}};r.appendChild(cb);box.appendChild(r);
   const h=el('div','sm mut',j.addresses.length+' benutzte Adressen, '+j.scanned+' geprüft, Server '+j.server);h.style.marginTop='8px';box.appendChild(h);
   const l=el('div','slist');j.addresses.forEach(x=>{const d=el('div','stream');d.appendChild(el('div','sm',(x.chain?'Wechselgeld ':'Empfang ')+x.index+' · '+lbc(x.confirmed)));const q=el('div','sm mut',x.address);q.style.wordBreak='break-all';d.appendChild(q);l.appendChild(d)});box.appendChild(l);
- }catch(e){wm.textContent='nicht erreichbar'}finally{$('wgo').disabled=false}
+ }catch(e){wm.textContent='nicht erreichbar'}finally{if(own&&x===wXpub)wNext=Date.now()+warte*1000;if(!still)$('wgo').disabled=false}
 }
 $('wgo').onclick=()=>walletGo();
 $('wforget').onclick=()=>{$('wx').value='';$('wres').textContent='';$('wmsg').textContent='';try{localStorage.removeItem('xpub')}catch(e){}};
@@ -48,20 +62,25 @@ try{const sx=localStorage.getItem('xpub');if(sx)$('wx').value=sx}catch(e){}
 async function wpost(path,pw){const r=await fetch('/api/wallet/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pw===undefined?{}:{pw:pw})});return r.json()}
 let wShownXpub='';
 function showWords(phrase,box){box.textContent='';phrase.split(' ').forEach((w,i)=>{const d=el('div',null,(i+1)+'. '+w);d.style.cssText='padding:6px 8px;background:var(--soft);border-radius:8px';box.appendChild(d)})}
+/*Weiteres Wallet: dieselben Formulare wie beim ersten, das bisherige bleibt unberührt*/
+let wMore=false;
+function walMore(on){wMore=on;showTab('wallet');window.scrollTo(0,0);wstate()}
+$('wmoreno').onclick=()=>{$('wrcancel').onclick();['wpw1','wpw2'].forEach(i=>{$(i).value=''});$('wcmsg').textContent='';walMore(false)};
 async function wstate(){
  let j;try{j=await (await fetch('/api/wallet/state')).json()}catch(e){return}
  if(!j.ok)return;
  wiz.w=!!j.exists;renderWiz();
  const creating=$('wwords').style.display!=='none';
- $('wnone').style.display=(!j.exists&&!creating)?'':'none';
- $('whave').style.display=(j.exists&&!creating)?'':'none';
- $('wsec').style.display=(j.exists&&!creating)?'':'none';$('wrecv').style.display=(j.exists&&!creating)?'':'none';$('wsup').style.display=(j.exists&&!creating)?'':'none';$('wsend').style.display=(j.exists&&!creating)?'':'none';$('wrm').style.display=(j.exists&&!creating)?'':'none';$('whist').style.display=(j.exists&&!creating)?'':'none';
- if(!j.exists||creating)return;
+ const on=j.exists&&!creating&&!wMore;$('wnone').parentNode.classList.toggle('wadd',wMore);
+ $('wnone').style.display=(!j.exists||wMore)&&!creating?'':'none';$('wmoreinfo').hidden=!(wMore&&j.exists&&!creating);$('wrshow').parentNode.style.display=on||creating||$('wrest').style.display!=='none'?'none':'';
+ ['whave','wsec','wrecv','wsup','wsend','wrm','whist','wlist2'].forEach(i=>{$(i).style.display=on?'':'none'});{const a=$('wadr');if(a)a.hidden=!on||!$('wadrbox').childElementCount}
+ if(!on)return;
  const st=$('wstate');st.textContent=j.unlocked?'entsperrt':'gesperrt';st.className='tag'+(j.unlocked?' p':'');
  $('wexp').textContent=j.unlocked?(j.expires>86400*365?'bleibt offen bis zum Neustart oder Sperren':'sperrt automatisch in '+Math.ceil(j.expires/60)+' Min.'):'';
  $('wunlock').style.display=j.unlocked?'none':'';$('wlock').style.display=j.unlocked?'':'none';$('wpw').style.display=j.unlocked?'none':'';
  if(!j.unlocked)$('wrevbox').style.display=$('wrevbox').style.display;
  if(j.explorer)wExplorer=j.explorer;
+ walList();
  loadSpv();
  if(j.xpub&&j.xpub!==wShownXpub){wShownXpub=j.xpub;wXpub=j.xpub;walletGo(j.xpub,'wbal','whmsg');loadHist()}
 }
@@ -70,7 +89,7 @@ $('wcreate').onclick=async()=>{
  if(a.length<12){m.textContent='Mindestens 12 Zeichen';return}
  if(a!==b){m.textContent='Die Passwörter sind nicht gleich';return}
  m.textContent='erzeuge … (dauert einen Moment)';$('wcreate').disabled=true;
- try{const j=await wpost('create',a);
+ try{const j=await walPost('create',{pw:a,...(wMore?{more:1}:{})});
   if(!j.ok){m.textContent=j.error||'Fehler';return}
   m.textContent='';$('wpw1').value='';$('wpw2').value='';
   showWords(j.phrase,$('wlist'));$('wnone').style.display='none';$('wwords').style.display='';
@@ -92,13 +111,23 @@ $('wrgo').onclick=async()=>{
  if(a.length<12){m.textContent='Passwort: mindestens 12 Zeichen';return}
  if(a!==b){m.textContent='Die Passwörter sind nicht gleich';return}
  m.textContent='stelle her … (dauert einen Moment)';$('wrgo').disabled=true;
- try{const j=await (await fetch('/api/wallet/restore',{method:'POST',body:JSON.stringify({pw:a,src:src,oldpw:$('wrold').value})})).json();
+ try{const j=await (await fetch('/api/wallet/restore',{method:'POST',body:JSON.stringify({pw:a,src:src,oldpw:$('wrold').value,...(wMore?{more:1}:{})})})).json();
   if(!j.ok){m.textContent=j.error||'Fehler';return}
   $('wrsrc').value='';$('wrpw1').value='';$('wrpw2').value='';$('wrold').value='';$('wrfile').value='';
-  await chFind(m);if((j.notes||[]).length)m.textContent+=' · '+j.notes.join(' · ');toastWr(m.textContent);m.textContent='';$('wrest').style.display='none';$('wrshow').parentNode.style.display='';wShownXpub='';wstate()
+  await chFind(m);if((j.notes||[]).length)m.textContent+=' · '+j.notes.map(x=>T0(x)).join(' · ');toastWr(m.textContent);m.textContent='';$('wrest').style.display='none';$('wrshow').parentNode.style.display='';if(wMore){walFresh();return}wShownXpub='';wstate()
  }catch(e){m.textContent='nicht erreichbar'}finally{$('wrgo').disabled=false}};
+/*Ein neues Wallet ist da und aktiv*/
+async function walFresh(){wMore=false;try{const j=await (await fetch('/api/wallet/state')).json();walClear(j.nr)}catch(e){}try{localStorage.setItem('tab','wallet')}catch(e){}setTimeout(()=>location.reload(),$('wrdone')?3500:0)}
+/*Alle Wallets dieses Nodes*/
+async function walList(){const b=$('wl2');let j;try{j=await (await fetch('/api/wallet/list')).json()}catch(e){return}if(!j.ok||b.querySelector('input'))return;b.textContent='';
+ j.wallets.forEach(w=>{const r=el('div','wlr'),t=el('div','wlt'),n=el('b',null,w.name.replace(/^@/,'')),s=el('small','mut');t.translate=false;
+  const ch=w.channels.map(c=>c.name.replace(/^@/,'')).filter(x=>x!==n.textContent);s.textContent=[T0(w.active?'aktiv':w.unlocked?'entsperrt':'gesperrt'),ch.join(', ')].filter(Boolean).join(' · ');t.append(n,s);r.appendChild(t);
+  const k=(x,f)=>{const q=el('button','alt',x);q.type='button';q.onclick=()=>f(q);r.appendChild(q)};
+  k('Umbenennen',q=>{const i=el('input','pf');i.type='text';i.maxLength=40;i.value=w.own;i.placeholder=w.name;i.setAttribute('aria-label',T0('Name des Wallets'));const save=async()=>{const x=await walPost('name',{nr:w.nr,name:i.value.trim()});if(!x.ok)rToast(T0(x.error||'Fehler'));i.remove();walList();paintWho()};n.replaceWith(i);s.hidden=true;q.textContent=T0('Speichern');q.onclick=save;i.onkeydown=e=>{if(e.key==='Enter')save();if(e.key==='Escape'){i.remove();walList()}};i.focus()});
+  if(!w.active)k('Umschalten',q=>{q.disabled=true;walSwitch(w.nr).finally(()=>{q.disabled=false})});b.appendChild(r)})}
+$('wlmore').onclick=()=>walMore(true);
 $('wack').onchange=()=>{$('wdone').disabled=!$('wack').checked};
-$('wdone').onclick=()=>{$('wlist').textContent='';$('wack').checked=false;$('wdone').disabled=true;$('wwords').style.display='none';wShownXpub='';wstate()};
+$('wdone').onclick=()=>{$('wlist').textContent='';$('wack').checked=false;$('wdone').disabled=true;$('wwords').style.display='none';if(wMore){walFresh();return}wShownXpub='';wstate()};
 document.querySelectorAll('.acc>h2').forEach(h=>{h.tabIndex=0;h.setAttribute('role','button');
  const tg=()=>{const c=h.parentNode,was=c.classList.contains('open');document.querySelectorAll('.acc.open').forEach(x=>x.classList.remove('open'));if(!was){c.classList.add('open');c.scrollIntoView({behavior:'smooth',block:'nearest'})}};
  h.onclick=tg;h.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tg()}}});
@@ -171,7 +200,7 @@ $('wrmgo').onclick=async()=>{const m=$('wrmmsg'),pw=$('wrmpw').value;
  if(!['ENTFERNEN','REMOVE'].includes($('wrmok').value.trim())){m.textContent='Zur Bestätigung ENTFERNEN eintippen';return}
  $('wrmgo').disabled=true;m.textContent='entferne …';
  try{const j=await wpost('remove',pw);$('wrmpw').value='';if(!j.ok){m.textContent=j.error||'Fehler';return}
-  try{localStorage.setItem('lo','0');localStorage.removeItem('activech')}catch(e){}
+  try{localStorage.setItem('lo','0')}catch(e){}walClear(0);
   m.textContent='Wallet entfernt. Neu einrichten geht mit den 12 Wörtern.';setTimeout(()=>location.reload(),1800)
  }catch(e){m.textContent='nicht erreichbar'}finally{$('wrmgo').disabled=false}};
 $('wlock').onclick=async()=>{await wpost('lock');$('wrevbox').style.display='none';$('wrevbox').textContent='';$('wreveal').textContent='Wörter anzeigen';wstate()};
@@ -196,16 +225,34 @@ async function loadSpv(){
   b.textContent=s}catch(e){}
 }
 // ---- Verlauf
-let wXpub='';
-async function loadHist(){
- if(!wXpub)return;const m=$('hmsg'),b=$('hlist');m.textContent='lade … (kann etwas dauern)';$('hrefresh').disabled=true;
- try{const j=await (await fetch('/api/wallet/history?xpub='+encodeURIComponent(wXpub))).json();
-  if(!j.ok){m.textContent=j.error||'Fehler';return}
-  m.textContent='';b.textContent='';
-  histRows(j.items,b);
- }catch(e){m.textContent='nicht erreichbar'}finally{$('hrefresh').disabled=false}
+let wXpub='',HI={items:[],total:0},hRun=0,hStill=false;
+/*Der Node gibt immer 100 Zahlungen auf einmal her. Kommt zwischendurch eine neue dazu, steht keine doppelt da*/
+async function histPage(from){const j=await (await fetch('/api/wallet/history?xpub='+encodeURIComponent(wXpub)+'&from='+from)).json();if(!j.ok)throw new Error(j.error||'Fehler');return j}
+/*Ohne Angabe von vorn, mit `true` ältere dazu, mit 'still' nur Neues oben dazu: Was schon geladen ist, bleibt stehen*/
+async function loadHist(art){
+ const still=art==='still';if(!wXpub)return;if(still&&$('hrefresh').disabled){hStill=true;return}hStill=false;
+ const me=++hRun,m=$('hmsg'),b=$('hlist'),alt=art===true?HI.items:[];if(!still)m.textContent='lade … (kann etwas dauern)';$('hrefresh').disabled=$('hmore').disabled=true;
+ /*Wird inzwischen neu geladen, gilt nur die jüngste Antwort*/
+ try{const j=await histPage(alt.length);if(me!==hRun)return;const da=new Set(alt.map(x=>x.txid)),neu=j.items.filter(x=>!da.has(x.txid));
+  if(still){const d=new Set(j.items.map(x=>x.txid)),rest=HI.items.filter(x=>!d.has(x.txid));if(rest.length<HI.items.length)neu.push(...rest)}
+  HI={items:alt.concat(neu),total:j.total};m.textContent='';if(!alt.length)b.textContent='';if(neu.length||!alt.length)histRows(neu,b);
+  const rest=HI.total-HI.items.length;$('hmore').hidden=rest<=0;$('hmore').textContent=T0('Ältere laden')+' ('+HI.items.length+' '+T0('von')+' '+HI.total+')';$('hcsv').hidden=!HI.total
+ }catch(e){if(me===hRun)m.textContent=e instanceof TypeError?'nicht erreichbar':e.message}finally{if(me===hRun){$('hrefresh').disabled=$('hmore').disabled=false;if(hStill)loadHist('still')}}
 }
-$('hrefresh').onclick=loadHist;
+$('hmore').onclick=()=>loadHist(true);
+/*Alle Zahlungen als Tabelle, die älteste zuerst, mit dem freien Guthaben danach*/
+$('hcsv').onclick=async()=>{const m=$('hmsg'),b=$('hcsv');b.disabled=true;
+ try{let l=[],total=1;while(l.length<total){m.textContent=T0('hole alle Zahlungen')+' … '+(l.length?l.length+' '+T0('von')+' '+total:'');const j=await histPage(l.length);total=j.total;if(!j.items.length)break;l=l.concat(j.items)}
+  /*Im selben Block zuerst, was hereinkommt, sonst sähe das Guthaben dazwischen negativ aus*/
+  const da=new Set(),h=x=>x.height>0?x.height:1e12;l=l.filter(x=>!da.has(x.txid)&&da.add(x.txid)).sort((a,b)=>h(a)-h(b)||b.net-a.net);
+  /*Trennzeichen und Komma so, wie Excel und LibreOffice sie in der Sprache erwarten*/
+  const de=LANG==='de',z=n=>{const s=n<0?'-':'';n=Math.abs(n);return s+Math.floor(n/1e8)+(de?',':'.')+String(n%1e8).padStart(8,'0')},p=n=>String(n).padStart(2,'0'),/*Namen kommen von anderen: Was wie eine Formel aussieht, soll Text bleiben*/q=v=>'"'+String(v).replace(/^(?=[=+-]|@.*[(|!])/,"'").replace(/"/g,'""')+'"';let g=0;
+  const r=[(de?['Datum','Uhrzeit','Art','Betrag (LBC)','Gebühr (LBC)','Gebundenes Trinkgeld (LBC)','Freies Guthaben danach (LBC)','Eintrag','Claim-ID','Block','Transaktion']:['Date','Time','Type','Amount (LBC)','Fee (LBC)','Tied tip (LBC)','Free balance afterwards (LBC)','Entry','Claim ID','Block','Transaction']).map(q)];
+  l.forEach(x=>{g+=x.net;const d=x.time?new Date(x.time*1000):null;r.push([d?d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()):'',d?p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()):'',q(payKind(x.kind)),z(x.net),x.fee!==null&&x.net<0?z(x.fee):'',x.tip?z(x.tip):'',z(g),q(x.name||''),x.claim||'',x.height>0?x.height:'',x.txid])});
+  const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+r.map(x=>x.join(de?';':',')).join('\r\n')+'\r\n'],{type:'text/csv'}));a.download=(de?'lbc-zahlungen-':'lbc-payments-')+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+  m.textContent=l.length+' '+T0('Zahlungen gespeichert')
+ }catch(e){m.textContent=e instanceof TypeError?'nicht erreichbar':e.message}finally{b.disabled=false}};
+$('hrefresh').onclick=()=>{loadHist();if(wNext<Infinity){wNext=0;walTick()}};
 
 // ---- Senden
 let sQuote=null;
@@ -283,8 +330,10 @@ $('tdsend').onclick=async()=>{
  }catch(e){m.textContent='Unklar, ob gesendet (keine Antwort). Prüfe zuerst Verlauf und Guthaben, bevor du es nochmal versuchst.'}finally{$('tdsend').disabled=false}
 };
 
-let loadFail=0;
-async function load(){try{const j=await (await fetch('/api/status')).json();loadFail=0;show(j)}catch(e){
+let loadFail=0,bRev=-1;
+/*Hat der Node etwas Neues gemeldet, etwa eine Zahlung, gleich nach dem Guthaben sehen, auch wenn gerade eine andere Seite offen ist*/
+function walNews(s){if(!s)return;if(bRev>=0&&s[1]!==bRev){wNews=true;if(wNext<Infinity)wNext=0}bRev=s[1]}
+async function load(){try{const j=await (await fetch('/api/status')).json();loadFail=0;show(j);if(window.bellStat)bellStat(j.bell);walStat(j.wal);walNews(j.bell)}catch(e){
  /* ein einzelner Aussetzer (Tunnel, Mobilfunk) ist kein Ausfall: erst nach zwei Fehlern in Folge rot, vorher kurz nochmal versuchen */
  if(++loadFail<2){setTimeout(load,2500);return}
  light(1,'bad','Node nicht erreichbar','keine Antwort, Verbindung oder Node prüfen (läuft der Tunnel noch?)')}}

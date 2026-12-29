@@ -17,11 +17,11 @@
 Geschrieben in Rust, bedient im Browser oder als App. LBRY Oxide spricht die Protokolle des LBRY-Netzes. Vorhandene Wallets, Kanäle und Videos
 bleiben nutzbar, und LBRY-Apps können bei dir laden.
 
-> **Frühe Version (0.8.1).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
+> **Frühe Version (0.8.2).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
 > Menschen ausprobiert. Halte Wallet-Beträge klein und hebe die 12 Wörter auf.
 
-**Neu in 0.8.1:** [NAS, Raspberry Pi und Docker, bedient vom Handy](#nas-raspberry-pi-und-heimserver) · [Zensus: Wie groß ist das Netz?](#wie-groß-ist-das-netz) · [Klassischer Look](#auch-im-klassischen-look)<br>
-**Kurz davor:** [Weitergeben, was du schaust](#weitergeben-was-du-schaust) · [Abgeben ohne offenen Port](#von-zu-hause-ohne-offenen-port) · [Langfristig sichern](#langfristig-sichern)
+**Neu in 0.8.2:** Einträge, Playlists und Kanäle [später ändern oder löschen](docs/HANDBUCH.md#4-veröffentlichen) · Downloads anhalten · [mehrere Wallets, alle Zahlungen als Tabelle](docs/HANDBUCH.md#10-wallet-wallet-server-und-eigene-blockchain) · neue Benachrichtigungen<br>
+**Kurz davor:** [NAS, Raspberry Pi und Docker, bedient vom Handy](#nas-raspberry-pi-und-heimserver) · [Zensus: Wie groß ist das Netz?](#wie-groß-ist-das-netz) · [Klassischer Look](#auch-im-klassischen-look) · [Weitergeben, was du schaust](#weitergeben-was-du-schaust) · [Langfristig sichern](#langfristig-sichern)
 
 ## Sichern und weitergeben
 
@@ -119,7 +119,8 @@ dein Passwort.
   Höchstbetrag gibt der Node nie aus. Mit einem echten Export noch nicht erprobt.
 - **Software und Quellcode** `im Test`: Projektseiten mit Versionen, README und Diskussion. Andere holen den Code mit `git clone` direkt von deinem
   Node.
-- **Und sonst** `im Test`: Preise in LBC, Reposts, Playlists, Kalender und ganze Ordner auf einmal.
+- **Später ändern** `im Test`: Titel, Text, Preis, Lizenz, Vorschaubild und sogar die Datei. Playlists und Kanäle lassen sich ebenso ändern und löschen.
+- **Und sonst** `im Test`: Preise in LBC, Reposts, Kalender und ganze Ordner auf einmal.
 
 ### Studio
 

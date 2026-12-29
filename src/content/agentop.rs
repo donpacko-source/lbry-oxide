@@ -69,7 +69,7 @@ fn kdf_post(b: &str) -> bool {
 /// Betrieb des Nodes ohne Geld.
 fn node_post(b: &str) -> bool {
     matches!(b, "/api/settings" | "/api/offer" | "/api/bridge/rescan" | "/api/capabilities/check" | "/api/kdf/install" | "/api/upload/prepare" | "/api/restart")
-        || ["/api/get/", "/api/subs/", "/api/reflect/"].iter().any(|p| b.starts_with(p))
+        || ["/api/get/", "/api/pause/", "/api/subs/", "/api/reflect/"].iter().any(|p| b.starts_with(p))
 }
 
 /// Nur Autonom: eigene Konten und eigene Inhalte.
@@ -203,8 +203,8 @@ fn accounts(base: &str, j: &Json) -> Option<Result<String, String>> {
         None => "{\"ok\":true}".to_string(),
     };
     Some(match base {
-        "/api/wallet/create" => crate::wallet_run::create(&pw).and_then(|w| own("wallet").map(|_| ok(Some(w)))),
-        "/api/wallet/restore" => crate::wallet_run::restore(&pw, &g("words"), "").and_then(|_| own("wallet").map(|_| ok(None))),
+        "/api/wallet/create" => crate::wallet_run::create(&pw, false).and_then(|w| own("wallet").map(|_| ok(Some(w)))),
+        "/api/wallet/restore" => crate::wallet_run::restore(&pw, &g("words"), "", false).and_then(|_| own("wallet").map(|_| ok(None))),
         "/api/kdf/account/create" => crate::kdf::account_create(&pw).and_then(|w| own("kdf").map(|_| ok(Some(w)))),
         "/api/kdf/account/restore" => crate::kdf::account_restore(&g("words"), &pw).and_then(|_| own("kdf").map(|_| ok(None))),
         _ => return None,
@@ -240,6 +240,10 @@ pub fn gate(id: &str, scope: &str, base: &str, body: &str) -> Result<Gate, Strin
             }
         }
         return Ok(Gate::Go(body.to_string()));
+    }
+    // Löschen darf der Betreiber nicht, und eine ausgetauschte Datei ist für die alte dasselbe
+    if base.starts_with("/api/update/") && j.get("sd_hash").is_some() {
+        return Err("Die Datei eines Eintrags tauscht nur der Mensch aus".into());
     }
     let limit = budget();
     let buy = base == "/api/kdf/trade/order" && !matches!(j.get("side").and_then(|x| x.as_str()), Some("sell") | Some("maker"));
@@ -312,7 +316,8 @@ pub fn help(scope: &str) -> Vec<(&'static str, &'static str, &'static str)> {
         ("POST", "/api/publish/preview | /api/publish/create", "{sd_hash,channel,name,title,desc,tags,bid,fee_cur,fee_amt[,expect_bid,expect_fee]}"),
         ("POST", "/api/buy/preview | /api/buy/send", "{name,claim_id[,expect_amount,expect_fee]}"),
         ("GET", "/api/settings", "All settings; POST {key:value} changes them (limits are locked)"),
-        ("POST", "/api/get/<sd_hash>", "Download and seed a stream"),
+        ("POST", "/api/get/<sd_hash>", "Download and seed a stream. Also continues a paused download"),
+        ("POST", "/api/pause/<sd_hash>", "Pause a running download, what is there stays. 'all' instead of the hash pauses every running one"),
         ("GET", "/api/streams", "Local streams"),
         ("GET", "/api/kdf/status", "Trading engine; POST /api/kdf/start switches it on"),
         ("GET", "/api/kdf/orderbook?base=LBC&rel=<coin>", "Order book"),

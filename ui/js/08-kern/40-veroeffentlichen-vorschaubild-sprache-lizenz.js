@@ -11,29 +11,32 @@ function pubFresh(x){
    $('pubfs').max=fv.duration||100;
    const m=Math.floor(d/60),s=String(d%60).padStart(2,'0');$('pubvinfo').textContent=T0('Erkannt')+': '+(w&&h?w+'×'+h+' · ':'')+m+':'+s+' '+T0('Minuten')+' ('+T0('wird im Eintrag gespeichert')+')'};
   fv.src='/file/'+x.sd_hash+'?live=1'+(x.size>0?'&size='+Math.round(x.size):'')}}
-/* Bild verkleinern (höchstens 1280 Pixel breit) und als JPEG hochladen */
+/* Bild verkleinern (höchstens 1280 Pixel breit), als JPEG auf den Node legen, ergibt die öffentliche Adresse */
+async function thumbUp(source,w0,h0){
+ const sc=Math.min(1,1280/Math.max(1,w0)),w=Math.max(1,Math.round(w0*sc)),h=Math.max(1,Math.round(h0*sc));
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(source,0,0,w,h);
+ let blob=null;for(const q of [.85,.7,.55,.4]){blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(blob&&blob.size<=1400000)break}
+ if(!blob||blob.size>1400000)throw new Error(T0('Bild zu groß'));
+ const r=await fetch('/api/thumbpub',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob});const j=await r.json();
+ if(!j.ok)throw new Error(j.error||'Fehler');
+ const b=await pubBase();
+ if(!b.base)throw new Error(T0('Die öffentliche Adresse des Servers ist unbekannt. Trage die Bild-Adresse von Hand ein.'));
+ return{url:b.base+j.path,blob,https:b.https}}
+/*Eine Bilddatei einlesen, manche Browser können nur einen der beiden Wege*/
+async function picRead(f){try{const b=await createImageBitmap(f);return[b,b.width,b.height]}catch(e){}
+ const u=URL.createObjectURL(f),im=new Image();try{im.src=u;await im.decode();return[im,im.naturalWidth,im.naturalHeight]}catch(e){throw new Error(T0('Das Bild lässt sich nicht lesen'))}finally{setTimeout(()=>URL.revokeObjectURL(u),5000)}}
 async function pubThSend(source,w0,h0){
  const msg=$('pubthmsg');msg.textContent=T0('lade hoch …');
- try{
-  const sc=Math.min(1,1280/Math.max(1,w0)),w=Math.max(1,Math.round(w0*sc)),h=Math.max(1,Math.round(h0*sc));
-  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(source,0,0,w,h);
-  let blob=null;for(const q of [.85,.7,.55,.4]){blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(blob&&blob.size<=1400000)break}
-  if(!blob||blob.size>1400000)throw new Error(T0('Bild zu groß'));
-  const r=await fetch('/api/thumbpub',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob});const j=await r.json();
-  if(!j.ok)throw new Error(j.error||'Fehler');
-  const b=await pubBase();
-  if(!b.base)throw new Error(T0('Die öffentliche Adresse des Servers ist unbekannt. Trage die Bild-Adresse von Hand ein.'));
-  const url=b.base+j.path;$('pubthumb').value=url;
-  if(pubThObj){try{URL.revokeObjectURL(pubThObj)}catch(e){}}pubThObj=URL.createObjectURL(blob);pubThShow(pubThObj);pubReset();
-  msg.textContent=T0('Hochgeladen')+': '+url+(b.https?'':' – '+T0('ohne HTTPS zeigen Odysee und andere Seiten das Bild eventuell nicht'))}
+ try{const r=await thumbUp(source,w0,h0);$('pubthumb').value=r.url;
+  if(pubThObj){try{URL.revokeObjectURL(pubThObj)}catch(e){}}pubThObj=URL.createObjectURL(r.blob);pubThShow(pubThObj);pubReset();
+  msg.textContent=T0('Hochgeladen')+': '+r.url+(r.https?'':' – '+T0('ohne HTTPS zeigen Odysee und andere Seiten das Bild eventuell nicht'))}
  catch(e){msg.textContent=(e&&e.message)||T0('Fehler')}}
 async function pubBase(){let g=gInfo||await gLoad();if(!g||!g.ip)return{base:'',https:false};
  if(g.https===undefined){const u='https://'+g.ip.replace(/\./g,'-')+'.sslip.io';try{const c=new AbortController();const t=setTimeout(()=>c.abort(),4000);await fetch(u+'/',{mode:'no-cors',signal:c.signal,cache:'no-store'});clearTimeout(t);g.https=u}catch(e){g.https=''}}
  return g.https?{base:g.https,https:true}:{base:'http://'+g.ip+':'+g.port,https:false}}
 $('pubthfile').onclick=()=>$('pubthin').click();
 $('pubthin').onchange=async()=>{const f=$('pubthin').files&&$('pubthin').files[0];$('pubthin').value='';if(!f)return;
- try{const bm=await createImageBitmap(f);await pubThSend(bm,bm.width,bm.height)}
- catch(e){const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{pubThSend(im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(u)};im.onerror=()=>{$('pubthmsg').textContent=T0('Das Bild lässt sich nicht lesen');URL.revokeObjectURL(u)};im.src=u}};
+ try{await pubThSend(...await picRead(f))}catch(e){$('pubthmsg').textContent=e.message}};
 $('pubthvid').onclick=()=>{const f=$('pubfrm');f.hidden=!f.hidden;if(!f.hidden){const v=$('pubfv');if(!(v.videoWidth>0))$('pubthmsg').textContent=T0('Das Video wird geladen …');f.scrollIntoView({block:'nearest'})}};
 $('pubfs').oninput=()=>{const v=$('pubfv');try{v.currentTime=parseFloat($('pubfs').value)||0}catch(e){}};
 $('pubfok').onclick=()=>{const v=$('pubfv');if(!(v.videoWidth>0)){$('pubthmsg').textContent=T0('Dieses Video lässt sich hier nicht als Bild lesen');return}$('pubfrm').hidden=true;pubThSend(v,v.videoWidth,v.videoHeight)};

@@ -269,7 +269,10 @@ fn load(sd: &str) {
             i => {
                 p.done = false;
                 p.left = i.map_or(p.size, |i| missing(p.size, i.have, i.total));
-                p.tries += 1;
+                // Angehalten ist kein Fehlversuch
+                if !crate::pause::is(sd) {
+                    p.tries += 1;
+                }
                 p.next = t + pause(p.tries);
             }
         }

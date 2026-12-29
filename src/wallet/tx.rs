@@ -314,19 +314,24 @@ pub fn parse_lbc(s: &str) -> Result<u64, String> {
 pub type Known = std::collections::HashMap<[u8; 32], Vec<TxOut>>;
 
 pub struct Summary {
-    /// Änderung des eigenen Guthabens (Dewies, mit Vorzeichen).
+    /// Änderung des eigenen freien Guthabens (Dewies, mit Vorzeichen).
     pub net: i64,
     /// Gebühr, nur wenn alle Eingaben bekannt sind.
     pub fee: Option<u64>,
+    /// Trinkgeld: gehört dem Wallet, bleibt aber am Eintrag gebunden, bis man es zurückholt. In `net` zählt es erst dann.
+    pub tip: u64,
     pub kind: &'static str,
 }
 
-/// Wertet eine Transaktion aus Sicht des Wallets aus. Eigene Eingaben stammen immer aus Transaktionen,
-/// die selbst im Verlauf stehen (`known`), deshalb sind keine weiteren Abfragen nötig.
+/// Wertet eine Transaktion aus Sicht des Wallets aus. Eigene Eingaben stammen immer aus Transaktionen des Wallets, die Ausgaben dazu
+/// müssen in `known` stehen, sonst fehlt der Betrag auf der Seite der Ausgaben.
 pub fn summarize(tx: &Tx, own: &std::collections::HashSet<Vec<u8>>, known: &Known) -> Summary {
     let coinbase = tx.inputs.iter().all(|i| i.prev_txid == [0u8; 32]);
+    // Eigener Ausgang mit Einsatz: Eintrag, Kanal oder Unterstützung, das Zahlungsskript steht dahinter
+    let bound = |s: &[u8]| matches!(s.first(), Some(0xb5..=0xb7)) && crate::claim::parse_claim_script(s).is_ok_and(|c| own.contains(&c.pay));
     let mut received = 0i64;
     let mut sent = 0i64;
+    let mut back = false;
     let mut in_total = 0u64;
     let mut all_known = !coinbase;
     for i in &tx.inputs {
@@ -335,6 +340,8 @@ pub fn summarize(tx: &Tx, own: &std::collections::HashSet<Vec<u8>>, known: &Know
                 in_total += o.value;
                 if own.contains(&o.script) {
                     sent += o.value as i64;
+                } else if bound(&o.script) {
+                    back = true;
                 }
             }
             None => all_known = false,
@@ -342,6 +349,7 @@ pub fn summarize(tx: &Tx, own: &std::collections::HashSet<Vec<u8>>, known: &Know
     }
     let mut out_total = 0u64;
     let mut op = 0u8;
+    let mut tip = 0u64;
     let buy = purchase_id(tx).is_some();
     for o in &tx.outputs {
         out_total += o.value;
@@ -351,6 +359,9 @@ pub fn summarize(tx: &Tx, own: &std::collections::HashSet<Vec<u8>>, known: &Know
         if matches!(o.script.first(), Some(0xb5) | Some(0xb6) | Some(0xb7)) {
             op = o.script[0];
         }
+        if sent == 0 && !back && o.script.first() == Some(&0xb6) && bound(&o.script) {
+            tip += o.value;
+        }
     }
     let net = received - sent;
     let kind = if coinbase {
@@ -358,8 +369,10 @@ pub fn summarize(tx: &Tx, own: &std::collections::HashSet<Vec<u8>>, known: &Know
     } else {
         match op {
             0xb5 => "Claim",
+            0xb6 if tip > 0 => "Trinkgeld",
             0xb6 => "Support",
             0xb7 => "Claim-Update",
+            _ if back && sent == 0 && net > 0 => "Zurückgeholt",
             _ if buy && net > 0 => "Verkauf",
             _ if buy && net < 0 => "Kauf",
             _ if net > 0 => "Empfangen",
@@ -367,7 +380,21 @@ pub fn summarize(tx: &Tx, own: &std::collections::HashSet<Vec<u8>>, known: &Know
             _ => "Intern",
         }
     };
-    Summary { net, fee: if all_known && in_total >= out_total { Some(in_total - out_total) } else { None }, kind }
+    Summary { net, fee: if all_known && in_total >= out_total { Some(in_total - out_total) } else { None }, tip, kind }
+}
+
+/// Eintrag, um den es in einer Transaktion geht: Name und Claim-ID aus Unterstützung oder Kaufbeleg (der nennt nur die ID).
+pub fn about(tx: &Tx) -> (String, String) {
+    let hex = |mut h: [u8; 20]| {
+        h.reverse();
+        crate::claim::to_hex(&h)
+    };
+    tx.outputs
+        .iter()
+        .filter(|o| matches!(o.script.first(), Some(0xb6 | 0xb7)))
+        .find_map(|o| crate::claim::parse_claim_script(&o.script).ok().and_then(|c| Some((c.name, hex(c.claim_id?)))))
+        .or_else(|| purchase_id(tx).map(|id| (String::new(), id)))
+        .unwrap_or_default()
 }
 
 /// Skript des Kaufbelegs wie im lbry-sdk: OP_RETURN, 'P', Purchase { claim_hash = 1 } mit der Claim-ID in interner Reihenfolge.
@@ -571,6 +598,28 @@ pub(crate) mod tests {
         // 4) Mining
         let cb = Tx { version: 1, inputs: vec![mk_in([0; 32], 0xffff_ffff)], outputs: vec![TxOut { value: 1, script: s0.clone() }], locktime: 0 };
         assert_eq!(summarize(&cb, &own, &known).kind, "Mining");
+        // 5) Trinkgeld: eine Unterstützung von Fremden an die eigene Adresse. Gebunden, also noch kein freies Guthaben
+        let id = "ab".repeat(20);
+        let sup = |pay: &[u8]| crate::channel::support_script("video", &id, pay).unwrap();
+        let mk = |inputs: Vec<TxIn>, outputs: Vec<(u64, Vec<u8>)>| Tx { version: 1, inputs, outputs: outputs.into_iter().map(|(value, script)| TxOut { value, script }).collect(), locktime: 0 };
+        let tip = mk(vec![mk_in([6; 32], 0)], vec![(5 * DEWIES, sup(&s0)), (7, other.clone())]);
+        let e = summarize(&tip, &own, &known);
+        assert_eq!((e.net, e.tip, e.kind), (0, 5 * DEWIES, "Trinkgeld"));
+        assert_eq!(about(&tip), ("video".to_string(), id.clone()));
+        // 6) Zurückgeholt: Das Geld wird frei. Es ist kein neuer Eingang
+        known.insert(txid_bytes(&tip.txid()).unwrap(), tip.outputs.clone());
+        let free = mk(vec![mk_in(txid_bytes(&tip.txid()).unwrap(), 0)], vec![(5 * DEWIES - 200, s1.clone())]);
+        let f = summarize(&free, &own, &known);
+        assert_eq!((f.net, f.tip, f.fee, f.kind), (5 * DEWIES as i64 - 200, 0, Some(200), "Zurückgeholt"));
+        // 7) Eigene Unterstützung für ein eigenes Video ist kein Trinkgeld, fremde für ein fremdes auch nicht
+        let mine = mk(vec![mk_in(txid_bytes(&rx.txid()).unwrap(), 0)], vec![(DEWIES, sup(&s0)), (2 * DEWIES - 300, s1.clone())]);
+        let g = summarize(&mine, &own, &known);
+        assert_eq!((g.net, g.tip, g.kind), (-(DEWIES as i64) - 300, 0, "Support"));
+        let s = summarize(&mk(vec![mk_in([6; 32], 0)], vec![(DEWIES, sup(&other))]), &own, &known);
+        assert_eq!((s.net, s.tip, s.kind), (0, 0, "Support"));
+        // 8) Verkauf: Geld und Kaufbeleg
+        let sale = mk(vec![mk_in([6; 32], 0)], vec![(2 * DEWIES, s0.clone()), (0, purchase_script(&id).unwrap())]);
+        assert_eq!((summarize(&sale, &own, &known).kind, about(&sale)), ("Verkauf", (String::new(), id)));
     }
 
     #[test]

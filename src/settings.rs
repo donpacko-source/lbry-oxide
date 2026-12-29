@@ -94,6 +94,7 @@ pub const SPECS: &[Spec] = &[
     Spec { key: "market_gossip", default: "1" },
     // Auf neue Versionen hinweisen (newver.rs)
     Spec { key: "update_hint", default: "1" },
+    Spec { key: "notes_off", default: "" },
     Spec { key: "anon_mode", default: "0" },
     Spec { key: "iroh_dht", default: "1" },
     Spec { key: "anon_socks", default: "127.0.0.1:9050" },
@@ -338,6 +339,15 @@ pub fn validate(key: &str, val: &str) -> Result<String, String> {
             "0" | "1" => Ok(v.to_string()),
             _ => Err("Hinweis auf neue Versionen: 0 (aus) oder 1 (an)".into()),
         },
+        // Bereiche, die in den Benachrichtigungen nicht erscheinen sollen, mit Komma getrennt
+        "notes_off" => {
+            let l: Vec<&str> = v.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect();
+            if l.iter().all(|x| crate::notes::KINDS.contains(x)) {
+                Ok(l.join(","))
+            } else {
+                Err("Benachrichtigungen: unbekannter Bereich".into())
+            }
+        }
         "market_gossip" => match v {
             "0" | "1" => Ok(v.to_string()),
             _ => Err("Markt-Ankündigungen: 0 (aus) oder 1 (an)".into()),

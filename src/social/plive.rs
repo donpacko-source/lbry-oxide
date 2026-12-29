@@ -536,6 +536,18 @@ pub fn list_json() -> String {
     format!("{{\"ok\":true,\"max_direct\":{},\"items\":[{}]}}", direct_cap(), items.join(","))
 }
 
+/// Sendet dieser Node gerade selbst?
+pub fn on_air() -> bool {
+    with(|m| m.values().any(|s| s.secret.is_some()))
+}
+
+/// Laufende Streams verfolgter Kanäle, ohne die eigenen: Sitzung, Kanal, Name, Titel und seit wie vielen Sekunden.
+pub fn following() -> Vec<(String, String, String, String, u64)> {
+    expire();
+    let (t, fol) = (now(), followed_set());
+    with(|m| m.values().filter(|s| s.secret.is_none() && fol.contains(&s.ch) && !crate::modlist::is_blocked(&s.ch)).map(|s| (s.id.clone(), s.ch.clone(), s.name.clone(), s.title.clone(), t.saturating_sub(s.ts))).collect())
+}
+
 /// Ist die Sitzung bekannt? (eigene Sitzung oder angekündigte fremde)
 /// Fester Raum für den Welt-Chat: gleiche Regeln wie der Live-Chat (Kanal-Signatur, Sperrliste, Zeitfenster),
 /// aber ohne Stream und mit einer längeren Pause je Kanal. Die Kennung ist fest und nur der Name des Raums.

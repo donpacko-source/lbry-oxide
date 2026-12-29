@@ -216,7 +216,15 @@ html.lo [data-go=subs],html.lo [data-go=kanal],html.lo [data-go=upload],html.lo 
 .swc{font-style:normal;color:var(--mut);font-size:14px;margin-left:-4px}
 .chmenu{position:absolute;left:0;top:calc(100% + 8px);z-index:40;min-width:220px;max-width:86vw;border:1px solid var(--bd);border-radius:16px;background:var(--card);box-shadow:0 14px 30px rgba(0,0,0,.45);padding:6px;font-size:14px}
 .chmenu .it{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:11px;cursor:pointer;font-weight:600}.chmenu .it:hover{background:var(--glow)}
-.chmenu .it .av{width:28px;height:28px;font-size:12px;margin:0}.chmenu .it .ck{margin-left:auto;color:var(--ac)}
+.chmenu .it .av{width:28px;height:28px;font-size:12px;margin:0;border-radius:50%;display:grid;place-items:center;overflow:hidden;flex:none}
+.chmenu .it small{display:block;font-weight:400;font-size:12px;color:var(--mut);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#wimp[hidden]{display:none}
+.wadd>.card:not(#wmoreinfo):not(#wnone):not(#wrest):not(#wwords):not(#wrdone){display:none!important}
+.wlr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--bd)}
+.wlr:first-child{border-top:0}
+.wlt{flex:1 1 170px;min-width:0}
+.wlt b,.wlt small{display:block;overflow-wrap:anywhere}
+.wlt .pf{margin:0}.chmenu .it .ck{margin-left:auto;color:var(--ac)}
 .chmenu .hd{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);font-weight:700;padding:6px 10px 4px}
 
 /* Anordnung */
@@ -549,7 +557,7 @@ mark.hl{background:rgba(25,201,184,.35);color:inherit;border-radius:3px;padding:
 .vc.lib .pg{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.14)}.vc.lib .pg i{display:block;height:100%;background:var(--grad)}
 .vc.lib .ck{position:absolute;left:9px;top:9px;width:24px;height:24px;border-radius:50%;border:2px solid rgba(255,255,255,.75);background:rgba(4,16,20,.55);display:none;place-items:center;font-size:13px;font-weight:800;color:transparent}
 .selmode .vc.lib .ck{display:grid}.vc.lib.picked .ck{background:var(--ac);border-color:var(--ac);color:#041014}.vc.lib.picked .th{outline:2px solid var(--ac);outline-offset:-2px}
-.vc.lib .fetch{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:8px 16px;font-size:13px;background:rgba(4,16,20,.78);color:var(--fg);border:1px solid rgba(255,255,255,.2);box-shadow:none;backdrop-filter:blur(6px)}
+.vc.lib .fetch{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:8px 16px;font-size:13px;background:rgba(4,16,20,.78);color:#eef6f3;border:1px solid rgba(255,255,255,.2);box-shadow:none;backdrop-filter:blur(6px)}
 .vc.lib .th .play{right:9px;bottom:11px;width:34px;height:34px}
 .vc.lib.sel .th .play{display:none}
 .lbci{filter:drop-shadow(1px 0 1.5px rgba(255,150,0,calc(.8*var(--lgg,1)))) drop-shadow(-1px 0 1.5px rgba(40,190,230,calc(.8*var(--lgg,1)))) drop-shadow(0 1px 2px rgba(255,30,200,calc(.7*var(--lgg,1)))) drop-shadow(0 0 6px rgba(47,125,246,calc(.4*var(--lgg,1))));animation:lbcspin var(--lgs,11s) linear infinite;will-change:transform}
@@ -586,8 +594,37 @@ button.alt.ld{display:inline-flex;align-items:center;gap:6px}button.alt.ld svg{w
 .chbar{display:flex;align-items:center;gap:10px;padding:8px 12px;font-weight:600}.chbk{background:none;border:0;color:inherit;font-size:20px;padding:2px 8px;cursor:pointer}.chbt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chnode{margin:2px 14px 8px;padding:6px 10px;border-radius:8px;background:var(--card2,rgba(128,128,128,.12));font-size:12px;opacity:.85;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .chips .chip{position:relative}.chips .chip .nbd{position:absolute;top:34px;left:calc(50% + 11px);min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--card);color:var(--mut);border:1px solid var(--bd);font:500 11px/14px sans-serif;font-style:normal;text-align:center;pointer-events:none}
 .tbell{position:relative;overflow:visible}.tbell .bb{position:absolute;top:-7px;right:-6px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:#e5484d;color:#fff;font:700 10px/16px sans-serif;text-align:center;font-style:normal}
-#bellp{position:fixed;top:56px;right:12px;left:12px;margin-left:auto;max-width:430px;max-height:72vh;overflow:auto;z-index:9000;background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
-#bellp .bi{display:block;padding:10px 0;border-right:0;border-top:1px solid var(--bd);white-space:normal;color:inherit}#bellp .bi.nw{border-left:3px solid #2f9e6b;padding-left:9px}#bellp .bx{margin-top:3px;word-break:break-word;white-space:pre-wrap}
+html.lo #bell{display:none!important}
+/*Benachrichtigungen: am Handy die ganze Seite, am PC ein Fenster unter der Glocke*/
+#bellp{position:fixed;inset:0;z-index:9000;overflow:auto;overscroll-behavior:contain;background:var(--bg);color:var(--fg);padding:0 18px calc(18px + env(safe-area-inset-bottom));line-height:1.38;text-align:left}
+@media(min-width:700px){#bellp{inset:58px 12px auto auto;width:440px;max-height:min(82vh,860px);padding:0 20px 14px;background:var(--card);border:1px solid var(--bd);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.32)}}
+#bellp svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+#bellp button{font:inherit;letter-spacing:0;text-align:left;color:inherit;background:none;border:0;border-radius:0;box-shadow:none;margin:0;cursor:pointer}
+.bnk{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;margin:0 -8px 0 0;padding:calc(12px + env(safe-area-inset-top)) 0 8px;background:inherit}
+.bnk b{flex:1;min-width:0;font-size:21px;font-weight:650;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bellp .bnk button{padding:8px;color:var(--mut);display:flex;border-radius:8px}#bellp .bnk button:first-child{margin-left:-10px}
+@media(hover:hover){#bellp .bnk button:hover{color:var(--fg)}}
+.bnh{display:flex;align-items:baseline;gap:8px;padding:15px 0 6px;border-top:1px solid var(--bd);font-size:15.5px;font-weight:650}.bnk+.bns .bnh{border-top:0;padding-top:4px}
+.bnh small{margin-left:auto;font-size:13.5px;font-weight:500;color:var(--ac)}
+.bns{margin-bottom:7px}
+#bellp .bnz,#bellp .bnv{position:relative;display:grid;column-gap:12px;align-items:start;width:100%;padding:9px 0}
+#bellp .bnz{grid-template-columns:38px 1fr auto}#bellp .bnv{grid-template-columns:112px 1fr}
+.bnz.neu::before,.bnv.neu::before{content:"";position:absolute;left:-12px;top:25px;width:6px;height:6px;border-radius:50%;background:var(--ac)}.bnv.neu::before{top:37px}
+#bellp .bnav{width:38px;height:38px;border-radius:50%;margin:0;flex:none;display:flex;align-items:center;justify-content:center;font-size:16px;overflow:hidden}
+#bellp .bnav.rund{background:var(--soft);color:var(--ac)}#bellp .bnav img{width:100%;height:100%;object-fit:cover;display:block}
+.bnm{display:block;min-width:0}.bn1,.bn2,.bn3{display:block;font-size:14.5px;overflow-wrap:anywhere}
+.bn1 b{font-weight:650}.bn1 em{font-style:normal;color:var(--mut)}#bellp :is(.bn1,.bn2,.bn3) code{white-space:normal!important}
+.bn2{margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bn3{margin-top:1px;font-size:13.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#bellp .bn3 code{white-space:nowrap!important}
+.bnz .bn1,.bnv .bn1{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.bnv .bn1{font-weight:600;line-height:1.3}
+.bnt{font-size:13px;color:var(--mut);white-space:nowrap;padding-top:1px}
+.bnst{display:flex}#bellp .bnst .bnav{width:26px;height:26px;font-size:11px;border:2px solid var(--bg);box-sizing:content-box;margin:-2px 0 0 -14px}#bellp .bnst .bnav:first-child{margin-left:-2px}@media(min-width:700px){#bellp .bnst .bnav{border-color:var(--card)}}
+.bnb{position:relative;display:flex;align-items:center;justify-content:center;width:112px;height:63px;border-radius:7px;overflow:hidden;background:var(--soft)}.bnb img{width:100%;height:100%;object-fit:cover;display:block}
+.bnb s{position:absolute;right:5px;bottom:5px;text-decoration:none;background:rgba(0,0,0,.72);color:#fff;font-size:11.5px;line-height:1;padding:3px 5px;border-radius:4px;font-variant-numeric:tabular-nums}.bnb s.live{left:5px;right:auto;top:5px;bottom:auto;background:#c8372d;font-weight:650}
+#bellp .bnx{display:flex;align-items:center;gap:4px;padding:6px 0 4px;font-size:14px;color:var(--ac)}.bnz~.bnx{margin-left:50px!important}
+.bnl{padding:18px 0 26px;color:var(--mut);font-size:14.5px;line-height:1.5}
+.bnw p{margin:0 0 4px;font-size:14px;color:var(--mut)}.bng{padding:13px 0 5px;border-top:1px solid var(--bd)}.bnw p+.bng{border-top:0}.bng>b{display:block;font-size:15.5px;font-weight:650;margin-bottom:3px}
+.bng label{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:15px;cursor:pointer}.bng input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--ac)}.bng small{display:block;margin-top:1px;font-size:13px;color:var(--mut)}
 #ringw{width:64px;height:64px;margin-left:auto;flex:none;cursor:pointer;-webkit-tap-highlight-color:transparent;filter:drop-shadow(0 0 8px rgba(var(--rcol,25,201,184),.35))}
 #ringdlg{position:fixed;inset:0;z-index:80;background:rgba(3,8,12,.82);display:none;align-items:center;justify-content:center;padding:16px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 #ringdlg .box{width:100%;max-width:420px;text-align:center}
@@ -1156,7 +1193,7 @@ section[data-tab=wallet]:not([data-wb="1"]) #kd_card{display:none!important}
 /* Feed: Video-Karten nicht mehr bildschirmbreit, sondern h\u00f6chstens 420 px breit */
 :is(#fdsec,.fdhost) .fdvc{max-width:420px}
 /* Einstellungen: eine Liste, je Bereich kurze Zeilen */
-section[data-tab=settings] [data-sc]{display:none}section[data-tab=settings][data-set="*"] [data-sc]{display:block}section[data-tab=settings][data-set=look] [data-sc=look],section[data-tab=settings][data-set=anim] [data-sc=anim],section[data-tab=settings][data-set=play] [data-sc=play],section[data-tab=settings][data-set=wal] [data-sc=wal],section[data-tab=settings][data-set=acc] [data-sc=acc],section[data-tab=settings][data-set=srv] [data-sc=srv],section[data-tab=settings][data-set=mob] [data-sc=mob]{display:block}
+section[data-tab=settings] [data-sc]{display:none}section[data-tab=settings][data-set="*"] [data-sc]{display:block}section[data-tab=settings][data-set=look] [data-sc=look],section[data-tab=settings][data-set=anim] [data-sc=anim],section[data-tab=settings][data-set=play] [data-sc=play],section[data-tab=settings][data-set=nt] [data-sc=nt],section[data-tab=settings][data-set=wal] [data-sc=wal],section[data-tab=settings][data-set=acc] [data-sc=acc],section[data-tab=settings][data-set=srv] [data-sc=srv],section[data-tab=settings][data-set=mob] [data-sc=mob]{display:block}
 section[data-tab=settings] .nohit{display:none!important}#set_home[hidden],#set_head[hidden]{display:none}
 #set_q{width:100%;padding:12px 14px;border-radius:var(--rc);border:1px solid var(--bd);background:var(--soft);color:var(--fg);font-size:15px;margin:4px 0 6px}
 .seta{display:flex;gap:14px;align-items:center;width:100%;min-height:64px;padding:10px 2px;text-align:left;background:none!important;border:0;border-bottom:1px solid var(--bd);border-radius:0;box-shadow:none;color:var(--fg)}.seta svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--ac);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.seta span{flex:1;min-width:0}.seta b{display:block;font-size:15.5px;font-weight:600}.seta small{display:block;color:var(--mut);font-size:13px;font-weight:400;line-height:1.4;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.seta i{font-style:normal;color:var(--mut);font-size:20px}
@@ -1172,6 +1209,8 @@ input.sw{appearance:none;-webkit-appearance:none;flex:none;width:46px;height:27p
 .srm>summary,.srd>summary{display:flex;align-items:center;gap:10px;min-height:54px;cursor:pointer;list-style:none;font-size:15px;border-bottom:1px solid var(--bd)}.srm>summary{color:var(--mut)}.srm>summary::-webkit-details-marker,.srd>summary::-webkit-details-marker{display:none}.srm>summary::after,.srd>summary::after{content:"›";color:var(--mut);font-size:20px;transition:transform .15s}.srm[open]>summary::after,.srd[open]>summary::after{transform:rotate(90deg)}.srd>summary span{flex:1}.srd>summary em{font-style:normal;color:var(--mut);font-size:14px}.srm>summary::after{margin-left:auto}.srd[open]{padding-bottom:16px;border-bottom:1px solid var(--bd)}.srd[open]>summary{border-bottom:0}
 /*Handy-App: alles, was es dort nicht gibt (Eintrag im DHT, Abrufe von außen)*/
 html.phone .noph,html.phone #lt2.ph0{display:none!important}
+/*Zwischenüberschrift in einer Einstellungskarte*/
+.srg{padding:18px 0 2px;font-size:15px;font-weight:650}.card>.srg:first-child{padding-top:12px}section[data-set="*"] .srg{display:none}
 </style><script>/*HEIMNETZ: Die Seite ist über den Port im Heimnetz geöffnet (src/net/homeui.rs). Dort läuft alles unverschlüsselt.
 Ohne Freigabe schickt die Seite deshalb nichts ab, was ein Passwort oder die 12 Wörter enthält oder Geld bewegt. Der Node lehnt es ebenfalls ab*/
 (function(){
@@ -1490,6 +1529,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div class="sm mut" style="margin-top:8px">Der Einsatz bleibt auf dem Eintrag liegen und kommt zur&uuml;ck, wenn du ihn aufgibst. Nach einer Best&auml;tigung (ca. 5 Minuten) ist der Eintrag im Netz sichtbar. Dein Node muss danach online bleiben, solange sonst niemand die Datei hat.</div></div>
 </section>
 <section data-tab="wallet">
+<div class="card" id="wmoreinfo" hidden><h2>Weiteres Wallet</h2><div class="sm">Dein bisheriges Wallet bleibt, wie es ist. Das neue bekommt ein eigenes Passwort, eigenes Guthaben und eigene Kanäle. Danach ist es aktiv, umschalten kannst du oben am Namen.</div><div class="inl"><button class="alt" id="wmoreno" type="button">Abbrechen</button></div></div>
 <div class="card" id="wnone" style="display:none"><h2>Neues Wallet anlegen</h2>
 <div class="sm">Ein kleines Wallet für den Betrieb dieses Nodes. Die Wörter werden hier auf dem Server erzeugt und mit deinem Passwort verschlüsselt gespeichert. Lege <b>nur Kleingeld</b> darauf, nie dein Haupt-Guthaben.</div>
 <input type="password" id="wpw1" placeholder="Passwort (mindestens 12 Zeichen)" autocomplete="new-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
@@ -1520,6 +1560,11 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div class="mut sm" id="whmsg" style="margin-top:6px"></div>
 </div>
 
+<div class="card acc" id="wlist2" style="display:none"><h2>Wallets auf diesem Node</h2>
+<div class="sm mut">Immer eins ist aktiv. Es bestimmt Guthaben, Kanäle und womit du zahlst.</div>
+<div id="wl2"></div>
+<div class="inl"><button class="alt" id="wlmore" type="button">Weiteres Wallet hinzufügen</button></div></div>
+
 <div class="card acc" id="wsend" style="display:none"><h2>Senden</h2>
 <input type="text" id="sto" placeholder="Empfangsadresse (beginnt mit b)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" style="width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
 <div class="inl"><input type="text" id="samt" placeholder="Betrag in LBC" autocomplete="off" inputmode="decimal" style="padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><label class="sm" style="align-self:center;white-space:nowrap"><input type="checkbox" id="smax"> alles senden</label></div>
@@ -1532,9 +1577,10 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div id="shist" class="sm" style="margin-top:8px"></div></div>
 
 <div class="card acc open" id="whist" style="display:none"><h2>Verlauf</h2>
-<div class="inl" style="margin-top:0"><button id="hrefresh" class="alt">Aktualisieren</button><span class="mut sm" id="hmsg" style="align-self:center"></span></div>
+<div class="inl" style="margin-top:0"><button id="hrefresh" class="alt">Aktualisieren</button><button id="hcsv" class="alt" type="button" hidden>Als Tabelle speichern</button><span class="mut sm" id="hmsg" style="align-self:center"></span></div>
 <div id="spvline" class="sm mut" style="margin-top:8px"></div>
 <div id="hlist" style="margin-top:8px"></div>
+<button id="hmore" class="alt" type="button" style="margin-top:10px" hidden></button>
 <div class="sm mut" style="margin-top:8px">Beträge und Gebühren rechnet der Node selbst aus den Transaktionen nach. Ob eine Transaktion wirklich in einem Block steht, prüft er mit einem Merkle-Beweis gegen seine eigene Header-Kette. Der Server könnte dir aber Transaktionen verschweigen; das lässt sich erst mit einem eigenen Vollknoten ausschließen.</div></div>
 
 <div class="card acc" id="wrecv" style="display:none"><h2>Empfangen</h2>
@@ -1726,11 +1772,24 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <input type="text" id="meta" placeholder="Tags, durch Komma getrennt (höchstens 5)" autocomplete="off" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
 <div class="inl" style="margin-top:6px"><select id="mecur" aria-label="Preis" style="flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"><option value="">Kostenlos</option><option value="lbc">Preis in LBC</option></select><input type="text" id="meamt" hidden inputmode="decimal" autocomplete="off" placeholder="Betrag" aria-label="Preis" style="width:110px;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"></div>
 <div class="sm mut" id="mepnote" hidden style="margin-top:6px;line-height:1.5">Käufer zahlen in LBC direkt an deine Wallet. Bezahlen ist Vertrauenssache: Die Daten liegen offen im Netz, wer technisch versiert ist, kommt auch ohne Kauf daran.</div>
+<select id="melic" aria-label="Lizenz" class="pf"></select>
+<div class="pubth"><div class="pubthbox"><img id="methimg" alt="" hidden><span id="methph">Kein Bild</span></div>
+<div class="pubthbtn"><button type="button" class="alt" id="methfile">Bild wählen …</button><button type="button" class="alt" id="methdel" hidden>Entfernen</button></div></div>
+<input type="file" id="methin" accept="image/jpeg,image/png,image/webp" hidden>
+<div class="sm mut" id="methmsg" style="margin-top:6px;word-break:break-all"></div>
+<details class="sm" id="methad" style="margin-top:4px"><summary class="mut">Oder eine Bild-Adresse eintragen</summary><input type="text" id="methumb" placeholder="Vorschaubild-Adresse (optional, https://…)" autocomplete="off" autocapitalize="none" spellcheck="false" class="pf"></details>
+<div class="sm" style="margin-top:12px"><b>Datei</b> <span class="mut" id="mefn" translate="no"></span></div>
+<div class="inl" style="margin-top:6px"><button type="button" class="alt" id="metxt" hidden>Text ändern</button><button type="button" class="alt" id="mefpick">Datei austauschen …</button><button type="button" class="alt" id="mefno" hidden>Alte Datei behalten</button></div>
+<select id="mefsel" aria-label="Vorbereitete Datei" class="pf" hidden></select>
+<input type="file" id="mefin" hidden><video id="mefv" muted playsinline preload="metadata" hidden></video>
+<textarea id="metx" rows="14" aria-label="Text" class="pf" style="font:inherit" hidden></textarea>
+<div class="sm mut" id="mefmsg" style="margin-top:6px;line-height:1.5"></div>
 <div id="mesum" class="sm" style="line-height:1.6;margin-top:8px;display:none"></div>
 <input type="password" id="mepw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:8px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg);display:none">
 <div class="inl"><button id="mego" type="button">Kosten prüfen</button><button id="mecancel" class="alt" type="button">Abbrechen</button><span class="mut sm" id="memsg" style="align-self:center"></span></div></div>
 <div id="mcbox" style="display:none;margin-top:12px;padding:12px;border-radius:12px;border:1px solid var(--bd)"><b id="mct">Löschen</b>
 <div id="mcsum" class="sm" style="line-height:1.6;margin-top:6px;word-break:break-word"></div>
+<input type="text" id="mcname" class="pf" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" hidden>
 <input type="password" id="mcpw" placeholder="Passwort zur Bestätigung" autocomplete="current-password" style="margin-top:10px;width:100%;padding:11px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">
 <div class="inl"><button id="mcgo" type="button" style="background:var(--bad);color:#fff">Endgültig löschen</button><button id="mccancel" class="alt" type="button">Abbrechen</button><span class="mut sm" id="mcmsg" style="align-self:center"></span></div></div>
 <div id="mcdone" class="sm" style="margin-top:10px;word-break:break-all"></div></div>
@@ -2096,7 +2155,6 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div class="sr"><label class="srl" for="set_ff">Schriftart</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_ff"><option value="">Standard (Jakarta)</option><option value="inter">Inter</option><option value="system">Gerätestandard</option><option value="oxanium">Oxanium (technisch)</option><option value="serif">Serifen (Georgia)</option><option value="mono">Monospace</option></select></div><div class="srt sm mut" hidden>Gilt nur auf diesem Gerät und für die ganze Oberfläche.</div>
 <div class="sr"><label class="srl" for="set_lang" translate="no">Sprache / Language</label><select id="set_lang"><option value="de">Deutsch</option><option value="en">English</option></select></div>
 <div class="sr"><label class="srl" for="set_appname">Name der App</label><input type="text" id="set_appname" maxlength="40" autocomplete="off"></div>
-<div class="sr" id="nv_set" hidden><label class="srl" for="set_new">Auf neue Versionen hinweisen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_new"></div><div class="srt sm mut" hidden>Der Node sieht einmal am Tag bei GitHub nach. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.</div>
 <div class="sm mut" id="set_appmsg"></div>
 <details class="srm"><summary>Seltener gebraucht</summary>
 <div class="sr"><label class="srl" for="lay_mw">Breite des Inhalts</label><select id="lay_mw"></select></div>
@@ -2120,6 +2178,22 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div class="sr"><label class="srl" for="set_lgst">Stil des Logos</label><select id="set_lgst"><option value="gemc">Edelstein (beidseitig)</option><option value="gemb">Edelstein mit Spitze</option><option value="klass">Klassisch (flach)</option></select></div>
 <div class="sm" id="set_lgnote"></div>
 </details>
+</div>
+<div class="card" data-sc="nt">
+<div class="srg">Deine Videos</div>
+<div class="sr"><label class="srl" for="nt_comment">Kommentare und Antworten</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="nt_comment"></div><div class="srt sm mut" hidden>Dein Node fragt dafür alle zehn Minuten den Kommentar-Server (voreingestellt Odysee), auch wenn keine Seite offen ist. Abgewählt fragt er nicht.</div>
+<div class="sr"><label class="srl" for="nt_lbc">LBC bekommen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="nt_lbc"></div><div class="srt sm mut" hidden>Trinkgeld, Unterstützung, Verkäufe und Überweisungen. Dein Node fragt dafür alle zehn Minuten einen Suchserver nach deinen Adressen. Abgewählt fragt er nicht.</div>
+<div class="srg">Feed</div>
+<div class="sr"><label class="srl" for="nt_reply">Antworten und Erwähnungen</label><input type="checkbox" class="sw" id="nt_reply"></div>
+<div class="sr"><label class="srl" for="nt_like">Likes, Zitate und Weitergaben</label><input type="checkbox" class="sw" id="nt_like"></div>
+<div class="srg">Abos</div>
+<div class="sr"><label class="srl" for="nt_video">Neue Videos</label><input type="checkbox" class="sw" id="nt_video"></div>
+<div class="sr"><label class="srl" for="nt_live">Live-Streams</label><input type="checkbox" class="sw" id="nt_live"></div>
+<div class="srg">Handel</div>
+<div class="sr"><label class="srl" for="nt_swap">Fertige Swaps und Preisalarme</label><input type="checkbox" class="sw" id="nt_swap"></div>
+<div id="nv_set" hidden><div class="srg">Node</div>
+<div class="sr"><label class="srl" for="set_new">Neue Version</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><input type="checkbox" class="sw" id="set_new"></div><div class="srt sm mut" hidden>Der Node sieht einmal am Tag bei GitHub nach. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.</div>
+</div>
 </div>
 <div class="card" data-sc="play">
 <div class="sr"><label class="srl" for="set_askm">Vor dem Laden fragen</label><button type="button" class="sri" aria-label="Erklärung" aria-expanded="false">i</button><select id="set_askm"><option value="0">Nie</option><option value="1">Beim Knopf „Laden“</option><option value="2">Auch beim Antippen</option></select></div><div class="srt sm mut" hidden>Videos aus deinen Abos lädst du immer direkt.</div>
@@ -2204,11 +2278,11 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 #fdsec .fdtra{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;flex-wrap:wrap}
 /* Laden-Knopf der Kacheln (06b): Ring mit Prozent, danach „Fertig“ */
 button.alt.ld:disabled{opacity:1;cursor:default}button.alt.ld span{min-width:3em;text-align:left;font-variant-numeric:tabular-nums}
-.ld-run .r{opacity:.22}.ld-run .p{transform:rotate(-90deg);transform-origin:center;transition:stroke-dasharray 1s linear}.ld-run.wait .p{transition:none;animation:ldspin 1.1s linear infinite}
+.ld-run .r,.ld-hold .r{opacity:.22}.ld-run .p,.ld-hold .p{transform:rotate(-90deg);transform-origin:center;transition:stroke-dasharray 1s linear}.ld-run.wait .p{transition:none;animation:ldspin 1.1s linear infinite}
 @keyframes ldspin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
 /* Handy: Laden, Tip, Teilen und Repost in einer Zeile, sonst springt die Kachel beim Antippen */
 @media(max-width:480px){.vc .acts{gap:2px}.vc .acts button{padding:5px 8px}}
-.vc .ldb{display:none;font-variant-numeric:tabular-nums}body[data-v=grid] .vc .ldb{display:block}body[data-v=grid] .th:has(.ldb) .badge.g:not(.ldb){display:none}
+.vc .ldb{display:none;font-variant-numeric:tabular-nums}body[data-v=grid] .vc .ldb{display:block}body[data-v=grid] .th:has(.ldb) .badge.g:not(.ldb){display:none}.vc .ldb.hold::before{content:"";display:inline-block;width:7px;height:9px;margin-right:6px;border:solid;border-width:0 2.500px;vertical-align:-1px}
 @media(prefers-reduced-motion:reduce){.ld-run .p{transition:none}.ld-run.wait .p{animation-duration:4s}}
 /*Nur WebKit (Mac-App, Safari): Auswahlfelder wie die übrigen Felder statt als grauer Systemknopf, schmale Rollbalken. Der Name im :not() gibt nur Vorrang.*/
 @supports (hanging-punctuation:first){
@@ -2457,11 +2531,11 @@ window.chanReposts=async(box,id,off)=>{const m=el('div','full mut',T('lade …')
 (function(){
 const s=document.querySelector('section[data-tab=wallet]');if(!s)return;
 const $=id=>document.getElementById(id);
-const map={whave:'ov send more',wsup:'ov',wsend:'send',wrecv:'recv',whist:'hist',wsec:'more',wview:'more',wrm:'more'};
+const map={whave:'ov send more',wsup:'ov',wsend:'send',wrecv:'recv',whist:'hist',wlist2:'more',wsec:'more',wview:'more',wrm:'more'};
 Object.keys(map).forEach(id=>{const e=$(id);if(e)e.dataset.wpc=map[id]});
-['wsend','wrecv','wsup','wsec','wview','wrm','whist'].forEach(id=>{const e=$(id);if(e)e.classList.add('open')});
-['wsup','wsec','wview','wrm'].forEach(id=>{const h=document.querySelector('#'+id+'>h2');if(h)h.tabIndex=-1});
-const ad=document.createElement('div');ad.className='card';ad.id='wadr';ad.dataset.wpc='recv';ad.hidden=true;ad.innerHTML='<h2>Alle Adressen</h2><div id="wadrbox" style="margin-top:8px"></div>';
+['wsend','wrecv','wsup','wlist2','wsec','wview','wrm','whist'].forEach(id=>{const e=$(id);if(e)e.classList.add('open')});
+['wsup','wlist2','wsec','wview','wrm'].forEach(id=>{const h=document.querySelector('#'+id+'>h2');if(h)h.tabIndex=-1});
+const ad=document.createElement('div');ad.className='card';ad.id='wadr';ad.dataset.wpc='recv';ad.hidden=true;ad.innerHTML='<h2>Alle Adressen</h2><div class="mut sm" style="margin-top:6px;line-height:1.5;max-width:70ch">Eine Zahlung gibt immer ganze Münzen aus. Der Rest kommt als Wechselgeld auf eine neue Adresse deiner Wallet. Ein Explorer zeigt das wie eine Zahlung an jemand Fremden, das Geld gehört aber weiter dir.</div><div id="wadrbox" style="margin-top:8px"></div>';
 const rc=$('wrecv');if(rc&&rc.parentNode)rc.parentNode.insertBefore(ad,rc.nextSibling);
 const NI=[['ov','Übersicht'],['send','Senden'],['recv','Empfangen'],['hist','Verlauf'],['trade','Handel'],['more','Mehr']];
 let cur='ov';
@@ -2522,6 +2596,7 @@ const opt=id=>{const s=$(id);return s&&s.selectedOptions[0]?T(s.selectedOptions[
 const A=[['look','Aussehen','<path d="M12 3a9 9 0 100 18c1.3 0 2-.9 2-1.9 0-1.5-1.2-1.7-1.2-2.9 0-1 .8-1.7 1.9-1.7H17a4 4 0 004-4C21 6.200 17 3 12 3z"/><path d="M7.500 11h.01M10 7.500h.01M14.500 7.500h.01"/>',()=>[$('set_look').value?opt('set_look'):'',opt('set_theme'),$('set_look').value?'':T((LAY_AC.find(x=>x[0]===lsGet('lay_ac',''))||LAY_AC[0])[1]),T('Schrift')+' '+opt('set_font').toLowerCase()]],
  ['anim','Animationen','<path d="M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800z"/><path d="M19 16v4M17 18h4"/>',()=>[opt('set_anim'),opt('set_ring'),'Blobs '+opt('set_gfx').toLowerCase()]],
  ['play','Wiedergabe','<path d="M8 5.500v13l10.500-6.500z"/>',()=>[T($('set_autoplay').checked?'Sofort abspielen':'Startet nicht von selbst'),T({0:'fragt nie',1:'fragt beim Laden',2:'fragt immer'}[$('set_askm').value])]],
+ ['nt','Benachrichtigungen','<path d="M6 16.500V11a6 6 0 0112 0v5.500l1.500 2h-15z"/><path d="M10 21h4"/>',()=>{const n=window.bellOff?bellOff():0;return[n?n+' '+T('abgewählt'):T('alles an')]}],
  ['wal','Wallet','<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.500" cy="14.500" r="1.200"/>',()=>{const p=def('st_pay'),l=def('st_lock');return[p?T('Grenze')+' '+p+' LBC':'',l?+l>0?T('sperrt nach')+' '+l+' min':T('sperrt nie'):'']}],
  ['acc','Zugriff','<circle cx="9" cy="8" r="3.200"/><path d="M3 20c.8-3.600 3-5.500 6-5.500s5.200 1.900 6 5.500"/><path d="M17 5.500a3 3 0 010 5.600M18.500 14.800c1.600.8 2.600 2.400 3 5.200"/>',()=>[window.hmOn?T('Heimnetz an'):'',gInfo&&(gInfo.enabled||!window.hmOn)?T(gInfo.enabled?'Gäste an':'Gäste aus'):'',T($('set_vis').checked?'im LBRY-Netz sichtbar':'im LBRY-Netz unsichtbar')]],
  ['srv','Server','<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>',()=>[T(['st_refl','st_hubs','st_cmt'].some(i=>$(i).value)?'Eigene Server':'Alles Standard')]]];
@@ -2533,7 +2608,7 @@ function paint(){list.textContent='';areas().forEach(([k,n,ic,st])=>{const b=doc
 function later(){tm.forEach(clearTimeout);tm=[500,2000].map(t=>setTimeout(()=>{if(!cur&&!q.value&&!sec.hidden)paint();gs()},t))}
 const gs=window.setGs=()=>{$('acc_gsv').textContent=gInfo?T(gInfo.enabled?'an':'aus'):''};
 function state(){sec.dataset.set=cur;home.hidden=!!cur;head.hidden=!cur;if(typeof navSync==='function')setTimeout(navSync,0)}
-function open(k){const a=areas().find(x=>x[0]===k);if(!a)return;clear();cur=k;$('set_title').textContent=T(a[1]);if(k==='srv')hubLoad();gs();flDiag();state();window.scrollTo(0,0)}
+function open(k){const a=areas().find(x=>x[0]===k);if(!a)return;clear();cur=k;$('set_title').textContent=T(a[1]);if(k==='srv')hubLoad();if(k==='nt')bellRows();gs();flDiag();state();window.scrollTo(0,0)}
 function start(){clear();cur='';paint();state();later()}
 window.setOpen=open;window.setHome=()=>{start();window.scrollTo(0,0)};window.setIs=()=>!!cur;
 $('set_back').textContent='‹ '+T('Einstellungen');$('set_back').onclick=window.setHome;
@@ -2801,76 +2876,114 @@ var ob=pubBody;pubBody=function(){var b=ob.apply(this,arguments);if(w.value==='p
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button#cmsend,button#br_ok,button#adyes,button#shon,button#shcopy,button#tdprev,button#tdsend,button#fok,button#go,button#upgo,button#sd_save,button#yt_go,button#yt_res,button#pubfok,button#pubprev,button#pubgo,button#wcreate,button#wrgo,button#wdone,button#wunlock,button#sprev,button#ssend,button#mego,button#chprev,button#chgo,button#lim_go,button#pl_go,button#br_inv_add,button#br_blk_add,button#br_go,button#rl_go,button#br_setup,button#st_paysave,button#st_srvsave,button#gson');if(!b||b.disabled)return;b.classList.remove('pgo');void b.offsetWidth;b.classList.add('pgo');setTimeout(function(){b.classList.remove('pgo')},800)},true);
 </script>
 <script>/*I18N-START*/window.i18nStart&&window.i18nStart()</script>
-<script>/*BELL-V1*/
+<script>/*Benachrichtigungen. Gesammelt wird im Node (src/social/notes.rs), alle Browser zeigen dieselbe Liste. Die rote Zahl kommt mit /api/status*/
 (function(){
-if(typeof GUEST!=='undefined'&&GUEST)return;
-const b=document.getElementById('bell');if(!b)return;
-const T=x=>window.tr?window.tr(x):x;
-const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}return null};
-let items=[];try{items=JSON.parse(LS('bell:items')||'[]')}catch(e){items=[]}
-let seen=+(LS('bell:seen')||0),base=+(LS('bell:base')||0),busy=false;
-const badge=b.querySelector('.bb');
-const unread=()=>{let l=0;const n=items.filter(x=>{if(!(x.t>seen&&(typeof vis!=='function'||vis(x))))return false;if(x.k==='like'||x.k==='repost'||x.k==='quote'){if(l)return false;l=1}return true}).length;return n};
-function paint(){const n=unread();badge.hidden=!n;badge.textContent=n>99?'99+':String(n)}
-async function poll(){if(busy||document.hidden||document.documentElement.classList.contains('lo'))return;busy=true;
- try{const ch=await (await fetch('/api/channel/list')).json();const mine=new Set(((ch&&ch.channels)||[]).map(c=>c.claim_id));if(!mine.size)return;
-  const cj=await (await fetch('/api/claims/mine')).json();if(!cj||!cj.ok)return;
-  const cl=(cj.claims||[]).slice().sort((a,c)=>(c.height||0)-(a.height||0)).slice(0,6);
-  if(!base){base=Math.floor(Date.now()/1000);LS('bell:base',String(base))}
-  const ids=new Set(items.map(x=>x.id));let add=0;
-  for(const v of cl){try{const j=await (await fetch('/api/comments?claim_id='+encodeURIComponent(v.claim_id)+'&page=1')).json();if(!j||!j.ok)continue;
-    (j.items||[]).forEach(c=>{if(mine.has(c.channel_id)||!(c.time>base)||ids.has(c.id))return;ids.add(c.id);items.push({id:c.id,t:c.time,cid:c.channel_id,n:c.channel_name||'',x:String(c.text||'').slice(0,160),v:v.title||v.name||'',r:c.parent_id?1:0});add++})}catch(e){}
-   await new Promise(r=>setTimeout(r,300))}
-  if(add){items.sort((a,c)=>c.t-a.t);items=items.slice(0,50);LS('bell:items',JSON.stringify(items))}
-  paint()}catch(e){}finally{busy=false}}
-const KL={comment:'Kommentar',reply:'Antwort im Feed',mention:'Erwähnung',live:'ist live',video:'Neues Video',like:'Like / Weitergabe',swap:'Handel',update:'Neue Version'};
-let off={};try{off=JSON.parse(LS('bell:off')||'{}')||{}}catch(e){off={}}
-const vis=x=>!off[(x.k==='repost'||x.k==='quote')?'like':(x.k||'comment')];
-async function pollFeed(){if(document.hidden||document.documentElement.classList.contains('lo'))return;
- try{if(!base){base=Math.floor(Date.now()/1000);LS('bell:base',String(base))}
-  const ids=new Set(items.map(x=>x.id));let add=0;
-  const push=o=>{if(ids.has(o.id))return;ids.add(o.id);items.push(o);add++};
-  try{const j=await (await fetch('/api/feed/notes?since='+base)).json();((j&&j.notes)||[]).forEach(n=>push({id:'n:'+n.id,t:n.ts,cid:n.ch,n:n.name,x:n.t,v:n.on,k:n.k}))}catch(e){}
-  try{const j=await (await fetch('/api/plive/list')).json();((j&&j.items)||[]).forEach(x=>{if(x.mine||!x.follow)return;push({id:'lv:'+x.sess,t:Math.floor(Date.now()/1000),cid:'',n:x.name,x:x.title||'',k:'live'})})}catch(e){}
-  try{const j=await (await fetch('/api/feed?limit=30')).json();((j&&j.posts)||[]).forEach(v=>{const p=v.post;if(!p||p.k!=='post'||v.mine||!(p.ts>base)||String(p.t||'').indexOf('▶')<0)return;push({id:'vd:'+p.id,t:p.ts,cid:p.ch,n:p.name,x:String(p.t).slice(0,160),k:'video'})})}catch(e){}
-  if(add){items.sort((a,c)=>c.t-a.t);items=items.slice(0,50);LS('bell:items',JSON.stringify(items))}
-  paint()}catch(e){}}
-window.bellPush=o=>{if(items.some(x=>x.id===o.id))return;items.push(o);items.sort((a,c)=>c.t-a.t);items=items.slice(0,50);LS('bell:items',JSON.stringify(items));paint()};
-function close(){const p=document.getElementById('bellp');if(p)p.remove();b.setAttribute('aria-expanded','false')}
-function open(){close();b.setAttribute('aria-expanded','true');const was=seen;
- const p=document.createElement('div');p.id='bellp';p.onclick=e=>e.stopPropagation();
- const h=document.createElement('div');h.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px';
- const t=document.createElement('b');t.textContent=T('Benachrichtigungen');h.appendChild(t);
- const rd=document.createElement('button');rd.type='button';rd.className='alt';rd.textContent=T('Alle gelesen');rd.onclick=()=>{seen=Math.floor(Date.now()/1000);LS('bell:seen',String(seen));paint();open()};h.appendChild(rd);p.appendChild(h);
- if(!items.length){const e=document.createElement('div');e.className='sm mut';e.style.marginTop='10px';e.textContent=T('Neue Kommentare, Antworten, Erwähnungen, Live-Streams und Videos erscheinen hier.');p.appendChild(e)}
- let lk=0,lkt=0;const vl=items.filter(vis);vl.filter(x=>x.k==='like'||x.k==='repost'||x.k==='quote').forEach(x=>{lk++;lkt=Math.max(lkt,x.t)});let lkdone=false;
- vl.slice(0,30).forEach(c=>{const isl=c.k==='like'||c.k==='repost'||c.k==='quote';if(isl){if(lkdone)return;lkdone=true}
-  const r=document.createElement('div');r.className='bi'+((isl?lkt:c.t)>was?' nw':'');
-  if(c.k){r.style.cursor='pointer';r.onclick=()=>{close();try{if(c.k==='swap'){showTab('wallet');if(window.walSet)walSet('trade')}else if(c.k==='update')newVerGo();else showTab('feed')}catch(e){}}}
-  if(isl){const hd=document.createElement('div');hd.className='sm';const nm=document.createElement('b');nm.textContent=lk+' '+T(lk===1?'neue Reaktion auf deine Beiträge':'neue Reaktionen auf deine Beiträge');hd.appendChild(nm);r.appendChild(hd);p.appendChild(r);return}
-  const hd=document.createElement('div');hd.className='sm';const nm=document.createElement('b');nm.textContent=c.n||T('anonym');authorLink(nm,c.cid,c.n);hd.appendChild(nm);
-  const meta=document.createElement('span');meta.className='mut';meta.textContent='  ·  '+(c.k?T(KL[c.k]||c.k)+'  ·  ':(c.r?T('Antwort')+'  ·  ':''))+(typeof relDate==='function'?relDate(c.t):'');hd.appendChild(meta);r.appendChild(hd);
-  if(c.v){const v=document.createElement('div');v.className='sm mut';v.textContent='„'+c.v+'“';r.appendChild(v)}
-  const x=document.createElement('div');x.className='bx';x.textContent=c.x;r.appendChild(x);p.appendChild(r)});
- const tgw=document.createElement('div');tgw.className='sm';tgw.style.marginTop='10px';Object.keys(KL).forEach(k=>{const l=document.createElement('label');l.style.cssText='display:inline-block;margin:2px 10px 2px 0';const cb=document.createElement('input');cb.type='checkbox';cb.checked=!off[k];cb.onchange=()=>{off[k]=!cb.checked;LS('bell:off',JSON.stringify(off));paint()};l.appendChild(cb);l.appendChild(document.createTextNode(' '+T(KL[k])));tgw.appendChild(l)});p.appendChild(tgw);
- const all=document.createElement('button');all.type='button';all.className='alt';all.style.cssText='margin-top:10px;width:100%';all.textContent=T('Alle Kommentare ansehen');
- all.onclick=()=>{close();showTab('upload');setTimeout(()=>{if(window.crSet)crSet('km')},0)};p.appendChild(all);
- document.body.appendChild(p);
- seen=Math.floor(Date.now()/1000);LS('bell:seen',String(seen));paint()}
-b.onclick=e=>{e.stopPropagation();if(document.getElementById('bellp'))close();else{open();poll().then(()=>{if(document.getElementById('bellp')&&unread())open()})}};
-document.addEventListener('click',close);
-paint();setTimeout(poll,15000);setInterval(poll,600000);setTimeout(pollFeed,8000);setInterval(pollFeed,60000);
+if(GUEST)return;
+const b=$('bell');if(!b)return;
+/*W: kurze Wörter, die allein stehen und deshalb nicht ins allgemeine Wörterbuch gehören*/
+const T=T0,W=(de,en)=>LANG==='de'?de:en,badge=b.querySelector('.bb'),sn=(t,c,k)=>{const e=el(t,c);if(k)e.append(...[].concat(k).filter(x=>x!=null&&x!==''));return e};
+const ic=(d,g)=>{const s=el('span','bnic');s.innerHTML='<svg viewBox="0 0 24 24" width="'+(g||20)+'" height="'+(g||20)+'" aria-hidden="true">'+d+'</svg>';return s};
+const I={rad:'<path d="M12 5.3L10.4 2.700 9 3.200 9.300 6.100 7.300 7.300 4.600 6.100 3.700 7.300 5.500 9.700 5.100 12 2.700 13.300 3.200 14.900 6.100 14.700 7.300 16.700 6.100 19.400 7.300 20.300 9.700 18.500 12 18.900 13.300 21.300 14.800 20.800 14.700 17.900 16.700 16.700 19.400 17.900 20.300 16.700 18.500 14.300 18.900 12 21.300 10.700 20.800 9.200 17.900 9.300 16.700 7.300 17.900 4.600 16.700 3.700 14.300 5.500z"/><circle cx="12" cy="12" r="2.700"/>',
+ zu:'<path d="M6 6l12 12M18 6L6 18"/>',zurueck:'<path d="M12.500 5.500L6 12l6.500 6.500M6.500 12H19"/>',alle:'<path d="M3 12.500l4.500 4.500L17 7M12 16.500l.5.500L21.500 8"/>',ab:'<path d="M7 10l5 5 5-5"/>',
+ lbc:'<circle cx="12" cy="12" r="8"/><path d="M12 8v8M8.500 12.500L12 16l3.500-3.500"/>',swap:'<path d="M7.500 20V4.500M4 8l3.500-3.500L11 8M16.500 4v15.500M13 16l3.500 3.500L20 16"/>',alarm:'<path d="M6 16.500V11a6 6 0 0112 0v5.500l1.500 2h-15zM10 21h4"/>',update:'<path d="M12 4v11M7.500 10.500L12 15l4.500-4.500M4 16.500V20h16v-3.500"/>'};
+/*Bereiche in der Liste und in der Auswahl: Schlüssel, Name, Arten mit Beschreibung*/
+const AREA=[['v','Deine Videos',[['comment','Kommentare und Antworten'],['lbc','LBC bekommen','Trinkgeld, Unterstützung, Verkäufe und Überweisungen']]],
+ ['f','Feed',[['reply','Antworten und Erwähnungen'],['like','Likes, Zitate und Weitergaben']]],
+ ['a','Abos',[['video','Neue Videos'],['live','Live-Streams']]],
+ ['h','Handel',[['swap','Fertige Swaps und Preisalarme']]],
+ ['n','Node',[['update','Neue Version']]]];
+let J=null,rev=-1,setv=false,more={},busy=false;
+const post=(p,o)=>fetch('/api/notes/'+p,{method:'POST',body:JSON.stringify(o)}).then(r=>r.json());
+const box=()=>$('bellp');
+function paint(n){badge.hidden=!n;badge.textContent=n>99?'99+':String(n)}
+/*Stand aus /api/status: [Zahl, Zähler]. Bei offener Liste kommt Neues gleich dazu*/
+window.bellStat=s=>{if(!s)return;paint(box()?0:s[0]);if(s[1]!==rev&&box()&&!setv&&rev>=0)load();rev=s[1]};
+async function load(look){if(busy)return;busy=true;try{const j=await (await fetch('/api/notes'+(look?'?look=1':''))).json();if(!j.ok)return;J=j;if(!box())return;draw();if(j.new){const k=await post('seen',{n:j.n});if(k.ok){rev=k.rev;paint(0)}}}catch(e){if(box()&&!J)draw()}finally{busy=false}}
+/*Zeit: bis zu einer Stunde wie lange her, heute die Uhrzeit, davor das Datum*/
+function when(t){const d=new Date(t*1000),n=new Date(),s=(n-d)/1000,en=LANG!=='de',uhr=d.toLocaleTimeString(LOC,{hour:'2-digit',minute:'2-digit'});
+ if(s<60)return T('gerade eben');if(s<3600){const m=Math.floor(s/60);return en?m+' min ago':'vor '+m+' min'}
+ if(d.toDateString()===n.toDateString())return uhr;const g=new Date(n);g.setDate(n.getDate()-1);if(d.toDateString()===g.toDateString())return (en?'yesterday ':'gestern ')+uhr;
+ return d.toLocaleDateString(LOC,Object.assign({day:en?'numeric':'2-digit',month:en?'short':'2-digit'},d.getFullYear()!==n.getFullYear()?{year:'numeric'}:{}))+(d.getFullYear()===n.getFullYear()?' '+uhr:'')}
+/*Livestream: „live seit 40 min“ oder „live seit 13:18“, danach „war live, gestern 18:20“*/
+function since(x){const s=Date.now()/1000-x.t,m=Math.max(1,Math.floor(s/60));return !x.on?T('war live')+', '+when(x.t):s<3600?(LANG==='de'?'live seit '+m+' min':'live for '+m+' min'):T('live seit')+' '+when(x.t)}
+const name=x=>rawEl(cleanName(x.name)||T('anonym'));
+const num=v=>(+v||0).toLocaleString(LOC,{maximumFractionDigits:8});
+const sum=s=>{const p=String(s).split(' ');return (isNaN(+p[0])?p[0]:num(p[0]))+' '+(p[1]||'')};
+const quote=s=>s?W('„','“')+s+W('“','”'):'';
+/*Eine Zeile: Bild, Text, Zeit*/
+function row(x,pic,l1,l2,l3){const r=sn('button','bnz'+(x.read?'':' neu'));r.type='button';const t=el('time','bnt',when(x.t));t.dateTime=new Date(x.t*1000).toISOString();
+ r.append(pic,sn('span','bnm',[sn('span','bn1',l1),l2?sn('span','bn2',[typeof l2==='string'?rawEl(l2):l2]):null,l3?sn('span','bn3',[typeof l3==='string'?rawEl(l3):l3]):null]),t);r.onclick=()=>go(x);return r}
+const face=x=>avatar(x.name||'?','bnav',x.ch),sign=k=>{const e=sn('span','bnav rund',[ic(I[k],19)]);return e},mu=s=>el('em',null,' '+s);
+const BD={comment:x=>row(x,face(x),[sn('b',null,[name(x)]),mu(x.num?T('antwortet unter'):W('zu','on')),' ',sn('em',null,[rawEl(x.about)])],x.text),
+ reply:x=>row(x,face(x),[sn('b',null,[name(x)]),mu(T('hat dir geantwortet'))],x.text),
+ mention:x=>row(x,face(x),[sn('b',null,[name(x)]),mu(T('hat dich erwähnt'))],x.text),
+ quote:x=>row(x,face(x),[sn('b',null,[name(x)]),mu(T('hat dich zitiert'))],x.text),
+ like:many,repost:many,
+ lbc:x=>{const n=lbcS(x.num);return x.text==='boost'?row(x,sign('lbc'),[el('b',null,n+' '+W('Unterstützung','support'))],null,x.about):row(x,sign('lbc'),[el('b',null,n+' '+W('bekommen','received'))],null,x.text==='tip'?T('Trinkgeld für')+' '+x.about:x.text==='sale'?T('Verkauf von')+' '+x.about:x.text==='mining'?'Mining':W('Überweisung','Transfer'))},
+ swap:x=>row(x,sign('swap'),[el('b',null,T(['Swap fertig','Swap gescheitert','Deine Order wurde angenommen'][x.num]||''))],x.num===2?T('Der Swap läuft, lass Node und KDF an.'):null,sum(x.text)+' '+W('gegen','for')+' '+sum(x.about)),
+ alarm:x=>row(x,sign('alarm'),[el('b',null,T('Preisalarm')+' LBC/'+x.name)],null,x.text+', '+W('jetzt','now')+' '+(+x.about).toPrecision(4)),
+ update:x=>row(x,sign('update'),[el('b',null,T('Neue Version')+' '+x.name)],null,T('Du hast')+' '+x.text),
+ video:film,live:film};
+/*Reaktionen auf denselben Beitrag stehen zusammen*/
+function many(x){const l=x.all,two=sn('span','bnst',l.slice(0,2).map(face)),n=l.length;
+ return row(x,n>1?two:face(x),[sn('b',null,[name(x)]),n>1?mu(W('und ','and ')+(n-1)+' '+(n===2?W('weiterer','other'):W('weitere','others'))):null],(x.k==='like'?(n>1?W('mögen','like'):W('mag','likes')):n>1?W('teilen','shared'):W('teilt','shared'))+' '+quote(x.about))}
+function film(x){const r=sn('button','bnv'+(x.read?'':' neu')),p=el('span','bnb'),u=thumbSrc(x.thumb);r.type='button';
+ if(u&&localStorage.getItem('thumbs')!=='0'){const i=new Image();i.alt='';i.loading='lazy';i.src=u;i.onerror=()=>i.remove();p.append(i)}else p.append(avatar(x.name||'?','bnav',x.ch));
+ if(x.on)p.append(el('s','live','Live'));else if(x.num)p.append(el('s',null,fmtDur(x.num)));
+ r.append(p,sn('span','bnm',[sn('span','bn1',[rawEl(x.text||T('Live'))]),sn('span','bn3',[name(x)]),el('time','bn3',x.k==='live'?since(x):when(x.t))]));r.onclick=()=>go(x);return r}
+function list(){const out=[],by={};(J.items||[]).forEach(x=>{if(x.k==='like'||x.k==='repost'){const k=x.k+x.to,o=by[k];if(o){o.all.push(x);o.read=o.read&&x.read;return}x=by[k]=Object.assign({},x,{all:[x]})}out.push(x)});return out}
+const btn=(i,t,f)=>{const e=sn('button',null,[ic(I[i],22)]);e.type='button';e.title=T(t);e.setAttribute('aria-label',T(t));e.onclick=f;return e};
+function draw(){const p=box();if(!p)return;const y=p.scrollTop;p.textContent='';
+ const h=sn('div','bnk',setv?[btn('zurueck','Zurück',()=>{setv=false;draw();load()}),el('b',null,T('Was soll erscheinen?'))]:[el('b',null,T('Benachrichtigungen')),btn('alle','Alle gelesen',async()=>{if(!J)return;const j=await post('read',{n:J.n});if(j.ok){J=j;rev=j.rev;draw()}}),btn('rad','Auswählen, was hier erscheint',()=>{setv=true;draw();p.scrollTop=0})]);
+ h.append(btn('zu','Schließen',shut));p.append(h);
+ if(setv){p.append(choice());return}
+ if(!J){p.append(el('div','bnl',T('lade …')));return}
+ const all=list();let any=false;
+ AREA.forEach(([k,n,arten])=>{const g=arten.map(a=>a[0]),l=all.filter(x=>g.includes(x.g)&&BD[x.k]);if(!l.length)return;any=true;
+  const neu=l.filter(x=>!x.read).length,show=more[k]?l.length:Math.max(3,Math.min(neu,6)),rest=l.length-show;
+  const s=sn('section','bns',[sn('div','bnh',[el('span',null,T(n)),neu?el('small',null,neu+' '+W('neu','new')):null])]);
+  l.slice(0,show).forEach(x=>s.append(BD[x.k](x)));
+  if(rest>0){const m=sn('button','bnx',[el('span',null,rest+' '+(k==='a'?rest===1?W('weiteres','more'):W('weitere','more'):W('ältere','older'))),ic(I.ab,16)]);m.type='button';m.onclick=()=>{more[k]=1;draw()};s.append(m)}
+  p.append(s)});
+ if(!any)p.append(el('div','bnl',T('Noch nichts da. Hier erscheinen Kommentare, Antworten, neue Videos deiner Abos und alles andere, was du über das Zahnrad auswählst.')));
+ p.scrollTop=y}
+/*Auswahl, was erscheint. Dieselben Schalter stehen unter Einstellungen → Benachrichtigungen*/
+function choice(){const w=sn('div','bnw',[el('p',null,T('Abgewähltes erscheint nicht in der Glocke.'))]),off=new Set(J?J.off:[]);
+ AREA.forEach(([k,n,arten])=>{if(k==='n'&&!(J&&J.version))return;const s=sn('div','bng',[el('b',null,T(n))]);
+  arten.forEach(([a,t,d])=>{const l=el('label'),c=el('input');c.type='checkbox';c.checked=!off.has(a);c.onchange=()=>set(a,c);l.append(c,sn('span',null,[el('span',null,T(t)),d?el('small',null,T(d)):null]));s.append(l)});w.append(s)});return w}
+async function set(k,c){const on=c.checked,o={};
+ if(k==='update')o.update_hint=on?'1':'0';else{const s=new Set(((J&&J.off)||[]).filter(x=>x!=='update'));on?s.delete(k):s.add(k);o.notes_off=[...s].join(',')}
+ try{const j=await (await fetch('/api/settings',{method:'POST',body:JSON.stringify(o)})).json();if(!j.ok)throw 0;J=await (await fetch('/api/notes')).json();rev=J.rev}catch(e){c.checked=!on}
+ rows();if(k==='update'&&window.newVer)newVer()}
+/*Einstellungen*/
+function rows(){if(!J)return;AREA.forEach(a=>a[2].forEach(([k])=>{const c=$(k==='update'?'set_new':'nt_'+k);if(c)c.checked=!J.off.includes(k)}))}
+AREA.forEach(a=>a[2].forEach(([k])=>{const c=$(k==='update'?'set_new':'nt_'+k);if(c)c.onchange=()=>set(k,c)}));
+window.bellRows=async()=>{try{J=await (await fetch('/api/notes')).json();rows()}catch(e){}};
+window.bellOff=()=>J?J.off.length:0;
+/*Wohin ein Tipp führt*/
+async function film1(id){try{const j=await (await fetch('/api/claims?ids='+id)).json();if(j&&j.ok&&j.items&&j.items[0])return window.watch(j.items[0])}catch(e){}rToast(T('Das Video lässt sich gerade nicht öffnen'))}
+function go(x){if(!x.read)post('read',{id:x.id}).then(j=>{if(j.ok){J=j;rev=j.rev}}).catch(()=>{});
+ const bleibt=['comment','video','update'].includes(x.k);shut(!bleibt);
+ if(x.k==='comment'||x.k==='video')film1(x.to);else if(x.k==='lbc'){showTab('wallet');walSet('hist');if(window.loadHist)loadHist()}
+ else if(x.k==='swap'||x.k==='alarm'){showTab('wallet');walSet('trade')}else if(x.k==='update')newVerGo();else if(x.k==='live')fdShow({live:x.to});else fdShow({post:x.to})}
+/*still: Gleich danach wechselt der Tab, und der trägt sich selbst in den Verlauf ein*/
+function shut(still){const p=box();if(p)p.remove();setv=false;more={};b.setAttribute('aria-expanded','false');if(still!==true)navSync()}
+window.bellClose=shut;
+function open(){const p=el('div');p.id='bellp';p.setAttribute('role','dialog');p.setAttribute('aria-label',T('Benachrichtigungen'));p.onclick=e=>e.stopPropagation();document.body.append(p);b.setAttribute('aria-expanded','true');draw();load(true);navSync()}
+b.onclick=e=>{e.stopPropagation();box()?shut():open()};
+document.addEventListener('click',()=>{if(box())shut()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&box())shut()});
+/*Bis 0.8.1 führte jeder Browser seine eigene Liste. Übernommen wird, was dort abgewählt war*/
+try{const o=JSON.parse(localStorage.getItem('bell:off')||'null');['items','seen','base','off'].forEach(k=>localStorage.removeItem('bell:'+k));
+ if(o){const m={comment:'comment',reply:'reply',live:'live',video:'video',like:'like',swap:'swap'},l=Object.keys(m).filter(k=>o[k]);if(l.length)fetch('/api/settings',{method:'POST',body:JSON.stringify({notes_off:l.join(',')})}).catch(()=>{})}}catch(e){}
 })();
 </script>
-<script>/*Neue Version von LBRY Oxide: Glocke, Zeile auf der Node-Seite, Schalter in den Einstellungen. Nachsehen tut der Node (newver.rs)*/
+<script>/*Neue Version von LBRY Oxide: Zeile auf der Node-Seite. Nachsehen tut der Node (newver.rs), in der Glocke meldet er es selbst (notes.rs)*/
 let NV=null;
 /*Dorthin, wo es die Version gibt: Projektseite in der App oder GitHub*/
 function newVerGo(){if(!NV)return;if(NV.via==='lbry'&&NV.channel&&typeof projOpen==='function'){projOpen(NV.channel,NV.project,'');return}const a=el('a');a.href=NV.url;a.target='_blank';a.rel='noopener noreferrer';document.body.appendChild(a);a.click();a.remove()}
 async function newVer(){if(GUEST)return;try{const j=await (await fetch('/api/update')).json();if(!j.ok)return;NV=j}catch(e){return}
- $('nv_row').hidden=!NV.newer;$('nv_ver').textContent=NV.version;$('nv_set').hidden=!NV.own;$('set_new').checked=NV.on;if(window.nodeDev)nodeDev();
- if(NV.newer&&window.bellPush)window.bellPush({id:'up:'+NV.version,t:Math.floor(Date.now()/1000),cid:'',n:NV.project,x:T0('Version')+' '+NV.version+' '+T0('ist da')+'. '+T0('Du hast')+' '+NV.own+'.',v:'',k:'update'})}
+ $('nv_row').hidden=!NV.newer;$('nv_ver').textContent=NV.version;$('nv_set').hidden=!NV.own;$('set_new').checked=NV.on;if(window.nodeDev)nodeDev();}
 if(!GUEST){$('nv_go').onclick=newVerGo;
- $('set_new').onchange=async e=>{const on=e.target.checked;try{const j=await (await fetch('/api/settings',{method:'POST',body:JSON.stringify({update_hint:on?'1':'0'})})).json();if(!j.ok)throw 0}catch(x){e.target.checked=!on}newVer()};
  setTimeout(newVer,6000);setInterval(()=>{if(!document.hidden)newVer()},3600000)}
 </script>
 <script>/*CHANNEL-NEW-V1*/
@@ -2920,7 +3033,7 @@ const E=(t,c,x,css)=>{const e=document.createElement(t);if(c)e.className=c;if(x!
 const J=async(u,o)=>{const r=await fetch(u,o?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}:undefined);return r.json()};
 const IC={re:'<path d="M4 5h16v11H9l-5 4z"/>',rp:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',lk:'<path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/>',bm:'<path d="M6 3h12v18l-6-4-6 4z"/>',eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',more:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',sh:'<path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 002 2h14"/><path d="M19 13v6"/>'};
 const svg=k=>'<svg viewBox="0 0 24 24">'+IC[k]+'</svg>';
-let mode='follow',query='',items=[],status=null,chans=[],detail=null,thread=null,pendingThread=null,busy=false,timer=null,lastTop=0;
+let mode='follow',query='',items=[],status=null,chans=[],detail=null,thread=null,pendingThread=null,pendingShow=null,busy=false,timer=null,lastTop=0;
 let modeSet=false;try{const m=localStorage.getItem('fd_mode');modeSet=!!m;mode=m==='all'||m==='saved'||m==='trade'?m:'follow'}catch(e){}
 function bmGet(){try{return JSON.parse(localStorage.getItem('fd_bm')||'[]')}catch(e){return[]}}
 function bmSet(a){try{localStorage.setItem('fd_bm',JSON.stringify(a.slice(0,200)))}catch(e){}}
@@ -2935,7 +3048,8 @@ function av(p){try{if(typeof avatar==='function')return avatar(p.name,'av',p.ch)
 /* Text anderer Leute steht in <code> (rawEl): die Übersetzung der Oberfläche lässt ihn in Ruhe */
 const U=(s,cls)=>{const c=window.rawEl?window.rawEl(s):E('code',null,s);if(cls)c.className=cls;return c};
 function rich(txt){const f=document.createDocumentFragment();String(txt).split(/(#[\p{L}\p{N}_]{1,40}|@[\p{L}\p{N}_.\-]{1,40})/u).forEach((s,i)=>{if(i%2){const c=U(s,'tg');c.style.cursor='pointer';c.onclick=e=>{e.stopPropagation();setQ(s)};f.appendChild(c)}else if(s)f.appendChild(U(s))});return f}
-function act(){let id='';try{id=localStorage.getItem('fd_ch')||''}catch(e){}return chans.find(c=>c.name===id)||chans[0]||null}
+/*Gepostet und geliked wird unter dem Kanal, der oben am Namen gewählt ist. Beim Schreiben gilt eine andere Wahl nur für diesen Beitrag*/
+function act(){const a=window.activeCh&&activeCh();return (a&&chans.find(c=>c.claim_id===a.claim_id))||chans[0]||null}
 async function loadChans(){try{const j=await J('/api/channel/list');chans=(j&&j.channels)||[]}catch(e){chans=[]}}
 function paintLive(){const l=$('fd_live');if(!status||!status.enabled){l.className='fdlive';l.textContent='';return}
  const n=status.nb_total!=null?status.nb_total:(status.topics||[]).reduce((a,t)=>a+t.neighbors,0);l.className='fdlive'+(n>0?' ok':'');l.textContent='';l.appendChild(E('i'));l.appendChild(document.createTextNode(n>0?T('Live mit')+' '+n+' '+T(n===1?'Nachbar':'Nachbarn'):(status.running?T('Suche Nachbarn …'):T('Feed startet …'))))}
@@ -3242,6 +3356,11 @@ function closeThread(){thread=null;detail=null;$('fd_detail').hidden=true;$('fd_
 window.fdAnnounce=async function(o){try{const rel=o.release&&o.release*1000>Date.now()+60000;const head=rel?T('Premiere')+' '+new Date(o.release*1000).toLocaleString()+'\n':'';const j=await send({kind:'post',channel:o.channel,text:head+'▶ '+String(o.title||o.url||'').slice(0,200)+'\n'+o.url,vid:o.claim_id},null);return j||{ok:false}}catch(e){return{ok:false,error:String(e&&e.message||e)}}};
 window.fdSend=o=>send(o,null);
 window.fdVideo=function(t){pendingThread=t;if(typeof showTab==='function')showTab('feed')};
+/*Aus der Glocke: einen Beitrag oder einen laufenden Stream zeigen*/
+window.fdShow=function(o){pendingShow=o;showTab('feed')};
+async function showPending(){const o=pendingShow;pendingShow=null;
+ if(o.live){await lvPoll();const x=(LV.items||[]).find(x=>x.sess===o.live);if(x)return lvWatch(x);rToast(T('Der Stream ist vorbei'));return false}
+ const j=await J('/api/feed?id='+o.post);if(j.ok&&j.posts&&j.posts.length){thread=null;await openDetail(j.posts[0]);return}rToast(T('Der Beitrag ist nicht mehr da'));return false}
 /* Schreiben */
 let sh=null;
 function openSheet(o){if(!chans.length){alert(T('Zum Mitmachen brauchst du einen Kanal (Tab Kanal).'));return}
@@ -3252,7 +3371,6 @@ function openSheet(o){if(!chans.length){alert(T('Zum Mitmachen brauchst du einen
 function closeSheet(){$('fd_sheet').hidden=true;sh=null}
 $('fd_info').onclick=gossipInfo;$('fd_sx').onclick=closeSheet;$('fd_sheet').onclick=e=>{if(e.target===$('fd_sheet'))closeSheet()};
 $('fd_ta').oninput=()=>{$('fd_cnt').textContent=$('fd_ta').value.length+' / 1000'};
-$('fd_as').onchange=()=>{try{localStorage.setItem('fd_ch',$('fd_as').value)}catch(e){}};
 $('fd_img').onclick=()=>$('fd_file').click();
 $('fd_file').onchange=async()=>{const f=$('fd_file').files[0];$('fd_file').value='';if(!f)return;$('fd_msg').textContent='…';try{const b=await shrink(f);if(!b)throw new Error('x');imgSet(b);$('fd_msg').textContent=''}catch(e){$('fd_msg').textContent=T('Das Bild konnte nicht gelesen werden.')}};
 $('fd_px').onclick=()=>imgSet(null);
@@ -3562,7 +3680,7 @@ $('fd_lvbr').onchange=lcapHint;lcapHint();
 async function lvdcLoad(){try{const se=await J('/api/settings');const x=((se&&se.settings)||[]).find(y=>y.key==='live_direct');$('fd_lvdc').value=(x&&x.value!=='')?x.value:(x?x.default:'5')}catch(e){}}
 $('fd_lvdc').onchange=async()=>{const n=Math.min(100,Math.max(1,parseInt($('fd_lvdc').value)||5));$('fd_lvdc').value=n;await J('/api/settings',{live_direct:String(n)});lcapHint()};lvdcLoad();setInterval(()=>{if(document.body.dataset.tab==='feed')lcapHint()},60000);
 $('fd_modbtn').hidden=GU;$('fd_modbtn').onclick=modManage;$('fd_modmx').onclick=()=>{$('fd_modm').hidden=true};$('fd_modx').onclick=()=>{$('fd_mod').hidden=true};$('fd_lvpm').onclick=()=>{if(LV.cur)lvModOpen(LV.cur)};
-window.fdOpen=async function(){paintMode();{const c=loadChans();/*Beim ersten Mal nicht auf die eigenen Kanäle warten*/if(!items.length&&!pendingThread&&!thread)load(true);await c}lvPoll();if(!LV.poll)LV.poll=setInterval(()=>{if(document.body.dataset.tab==='feed')lvPoll()},10000);if(pendingThread){const t=pendingThread;pendingThread=null;await openThread(t);if(!timer)timer=setInterval(poll,15000);return}if(thread)return;load(true);if(!timer)timer=setInterval(poll,15000)};
+window.fdOpen=async function(){paintMode();{const c=loadChans();/*Beim ersten Mal nicht auf die eigenen Kanäle warten*/if(!items.length&&!pendingThread&&!pendingShow&&!thread)load(true);await c}lvPoll();if(!LV.poll)LV.poll=setInterval(()=>{if(document.body.dataset.tab==='feed')lvPoll()},10000);if(pendingThread){const t=pendingThread;pendingThread=null;await openThread(t);if(!timer)timer=setInterval(poll,15000);return}if(pendingShow&&await showPending()!==false){if(!timer)timer=setInterval(poll,15000);return}if(thread)return;load(true);if(!timer)timer=setInterval(poll,15000)};
 /*Nach dem Start in Ruhe schon einmal holen (kommt vom eigenen Node): Dann steht der Feed beim ersten Öffnen sofort da*/
 if(!GU)addEventListener('load',()=>setTimeout(()=>{if(!items.length&&document.body.dataset.tab!=='feed'&&(mode==='follow'||mode==='all')&&!document.documentElement.classList.contains('lo')){paintMode();loadChans();loadStatus().then(on=>{if(on&&!items.length&&mode==='follow'){load(true);lvPoll()}})}},3500));
 })();

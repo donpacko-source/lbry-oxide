@@ -218,6 +218,7 @@ object Icons {
     val go = listOf("M5 12h14M13 6l6 6-6 6")
     val play = listOf("M6 4l14 8-14 8z")
     val load = listOf("M12 4v11", "M7 11l5 5 5-5", "M5 20h14")
+    val pause = listOf("M9 5v14M15 5v14")
     val repost = listOf("M17 2l4 4-4 4", "M3 11V9a3 3 0 0 1 3-3h15", "M7 22l-4-4 4-4", "M21 13v2a3 3 0 0 1-3 3H3")
     val more = listOf(circle(5f, 12f, 1.8f), circle(12f, 12f, 1.8f), circle(19f, 12f, 1.8f))
     val down = listOf("M6 10l6 6 6-6")

@@ -370,6 +370,12 @@ geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prü
   `viewer_keep_min`, mit `share_watched` = 1 frühestens nach einem Tag.
 - Wird ein Video gelöscht, während es noch lädt, hört auch das Laden auf.
 
+**Angehalten** (`src/content/pause.rs`, Liste in `paused.tsv`) **[im Test]**.
+
+- `POST /api/pause/<SD-Hash>` hält einen Download an, `/api/pause/all` alle laufenden. Die geladenen Stücke bleiben liegen. `POST /api/get/<SD-Hash>` macht weiter.
+- Solange er angehalten ist, startet ihn auch kein anderer Auftrag: weder Abos und Sicherung noch „Alle Videos laden“, und kein Neustart. Ansehen setzt ihn fort.
+- `GET /api/status` nennt ihn unter `jobs` mit `"state":"angehalten"` und wie viele Stücke da sind.
+
 ## 5. Ankündigen und Suchen im DHT
 
 - **Was angekündigt wird:** je vollständigem Video der SD-Blob und der erste Blob, erneuert alle 6 Stunden. Einträge verfallen nach 24.
@@ -421,8 +427,8 @@ beim ersten Start rund 480 MB Header laden müsste. Dort steht bei jeder Zahlung
 **Wenige Runden:** Zeit kostet hier vor allem der Weg. Der Node hält bis zu drei Verbindungen 60 Sekunden offen und fragt alles, was er schon weiß, in einem Zug: alle
 Transaktionen einer Seite zugleich, samt denen der Kanäle, die der Hub gleich mitnennt. Mit 100 ms Laufzeit braucht die erste Seite von „Entdecken“
 im Nachbau 0,3 bis 0,5 statt 2,9 Sekunden. Guthaben und Verlauf fragt er für viele Adressen zugleich: Mit 44 benutzten Adressen und 100 Zahlungen sind beide
-nach 0,5 und 0,6 statt 12 und 36 Sekunden da (28. Dezember, 100 ms Laufzeit). Was sich senden lässt, sucht er weiter Adresse für Adresse (`scan_account`), ein Test
-vergleicht beide Wege. Zahlungen abschicken und Header abgleichen: dafür nimmt er immer eine frische Verbindung.
+nach 0,5 und 0,6 statt 12 und 36 Sekunden da (28. Dezember, 100 ms Laufzeit). Was sich senden lässt, sucht er seit 0.8.2 genauso, bis zu
+20.000 Adressen je Kette. Ein Test vergleicht das mit der Suche Adresse für Adresse (`scan_account`). Zahlungen abschicken und Header abgleichen: dafür nimmt er immer eine frische Verbindung.
 
 **Listen der Startseite** (`src/net/hublists.rs`): An jeder neuen Liste rechnet der Hub selbst eine bis drei Sekunden, und wenige Sekunden später fängt er dafür wieder von
 vorn an (gemessen am 27. Dezember, `scripts/suchserver-messen.py`). Der Node gibt deshalb sofort, was er vor kurzem bekam, und frischt es nebenher auf: Trends und
@@ -431,6 +437,17 @@ Beliebtes bis 30 Minuten lang, Neues bis 10 Minuten. Er holt immer drei Seiten h
 **Große Kanäle:** Ein Hub zählt und liefert je Frage nur den Anfang einer Liste, ältere bis 10.000 Einträge, neuere bis 1.000. Der Node fragt danach mit dem
 Zeitpunkt des letzten Eintrags weiter (`channel_list` in `src/net/hub.rs`) und zeigt so jede Seite. Die ganze Zahl kommt aus seiner eigenen Zählung
 (`chansize.tsv`). Bis sie fertig ist, steht ein „+“ dahinter.
+
+**Mehrere Wallets [im Test]:** Das erste liegt in `wallet_vault.txt`, jedes weitere in `wallet_vault-<Nr>.txt`, daneben je seine Kanäle, Schlüssel, Käufe und
+Veröffentlichungen. `wallet_vault.txt.list` merkt sich das aktive und die Namen. `GET /api/wallet/list` nennt alle, `POST /api/wallet/switch {nr}` schaltet um,
+`POST /api/wallet/name {nr,name}` benennt um, `create` und `restore` legen mit `"more":1` ein weiteres an. Während einer Zahlung, einer laufenden Veröffentlichung
+oder eines eigenen Livestreams bleibt es beim bisherigen. `/api/status` nennt mit `wal` die Nummer des aktiven, daran merken alle offenen Seiten den Wechsel.
+
+**Einträge ändern:** `POST /api/update/preview` und `/send` nehmen den Eintrag (`txid`, `vout`) und nur das, was sich ändert: `title`, `description`, `tags`, `thumb`,
+`license`, `fee_cur`, `fee_amt`, `sd_hash` einer vorbereiteten Datei, bei Playlists `ids`. Alles Übrige bleibt Byte für Byte stehen, auch unbekannte Felder. Die Felder
+stehen in aufsteigender Reihenfolge, wie das lbry-sdk sie schreibt: Suchserver und andere Apps schreiben einen Eintrag neu, bevor sie die Unterschrift prüfen. Bis
+0.8.1 stimmte das nach einer Änderung oft nicht, dann fehlte dort der Kanal. In 52 Fällen ist das Ergebnis Byte
+für Byte mit dem verglichen, was die protobuf-Bibliothek nach dem Schema des lbry-sdk schreibt.
 
 Die Signatur von Kanal-Einträgen prüft der Node ebenfalls, weist ungültige aber erst mit `LBRY_SIG_ENFORCE=1` ab. Einen eigenen Suchindex gibt es noch nicht.
 
@@ -450,6 +467,18 @@ Die Signatur von Kanal-Einträgen prüft der Node ebenfalls, weist ungültige ab
 - **Was andere sehen:** Im DHT steht nur, dass unter einer IP der Feed läuft. Die gefragten Einstiege sehen, nach welchen Themen ein Node fragt, und könnten so
   Folger eines Kanals erkennen. Nachbarn im Schwarm sehen die IP-Adresse.
 - **Kein Archiv.** Gossip speichert nichts. Ein Node zeigt, was er empfangen hat oder was andere noch haben.
+
+- **Auch ohne zu folgen:** Eine Antwort, ein Like oder ein Zitat geht zusätzlich in das Thema des Kanals, dem der Beitrag gehört, ebenso bei jedem Kanal, der
+  im Text erwähnt wird. So erfährt er davon, auch wenn er dem Absender nicht folgt.
+
+### Benachrichtigungen
+
+- Der Node sammelt sie selbst (`src/social/notes.rs`, Stand in `notes.json`), auch wenn keine Oberfläche offen ist. Alle Geräte zeigen denselben Stand.
+- **Woher:** Feed, Live-Streams, Abos, Swaps und neue Versionen kommen aus dem, was der Node ohnehin weiß. Eigens gefragt wird nur nach Kommentaren (Kommentar-Server)
+  und eingegangenen LBC (Wallet-Server): alle 10 Minuten, auf dem Handy alle 28. Die fünf neuesten eigenen Videos sind in jeder Runde dran, die älteren reihum.
+- `GET /api/notes` liefert die Liste, mit `?rev=<n>` nur bei einer Änderung. `POST /api/notes/seen {n}` setzt die rote Zahl zurück, `/api/notes/read {id}` oder `{n}` gilt
+  als gelesen. `/api/status` nennt mit `bell` die Zahl der neuen und den Stand.
+- `notes_off` zählt auf, was nicht erscheinen soll: `comment`, `lbc`, `reply`, `like`, `video`, `live`, `swap`. Für `update` gilt `update_hint`.
 
 ### Livestreams
 
@@ -722,6 +751,7 @@ leerer Wert setzt auf den Standard zurück. Alles wird beim Speichern geprüft; 
 | `iroh_dht` | 1 | 1 = iroh-Adresse (öffentliche IP und iroh-UDP-Port) im LBRY-DHT ankündigen und andere Nodes dort suchen; 0 = aus. Ein Eintrag je Node (nicht je Blob), alle 6 Stunden erneuert; Suchen werden 5 bis 10 Minuten zwischengespeichert. Im Anonym-Modus immer aus. Die Einträge sind nicht signiert; iroh prüft die ID beim Verbinden. Eine gefundene Adresse bringt allein noch nicht durch NAT: sind beide Seiten hinter NAT, braucht es weiterhin einen Relay |
 | `census_public` | 1 | 1 = am Zensus der Nodes teilnehmen (melden und Kennzahlen geben), 0 = aus |
 | `views_public` | 0 | 1 = deine Aufrufzahlen öffentlich zeigen |
+| `notes_off` | leer | Benachrichtigungen, die nicht erscheinen sollen, durch Komma getrennt (Abschnitt 7) |
 | `update_hint` | 1 | Einmal am Tag nachsehen, ob es eine neuere Version gibt, 0 = aus. Siehe [HANDBUCH.md](HANDBUCH.md#12-datenschutz-und-sicherheit) |
 | `anon_mode` | 0 | Anonym-Modus (Tor), wirkt nach einem Neustart (auch `LBRY_ANON=1`). Siehe [HANDBUCH.md](HANDBUCH.md#12-datenschutz-und-sicherheit) |
 | `anon_socks` | 127.0.0.1:9050 | SOCKS5-Adresse von Tor (auch `LBRY_ANON_SOCKS`) |
@@ -854,6 +884,9 @@ Im Arbeitsordner des Nodes liegen unter anderem:
 | `newver.tsv` | Neueste bekannte Version und wann zuletzt nachgesehen wurde |
 | `pins.tsv`, `pin_channels.tsv` | Was langfristig gesichert ist: Videos und ganze Kanäle |
 | `seen.tsv` | Nur angesehene Videos und wann zuletzt |
+| `paused.tsv` | Angehaltene Downloads |
+| `notes.json` | Benachrichtigungen und was davon gelesen ist |
+| `wallet_vault.txt`, `wallet_vault-2.txt` … | Je ein Wallet, verschlüsselt. Dazu gehören gleichnamige Dateien mit `.channels`, `.chankeys`, `.buys`, `.sent` und `.published` |
 | `seed_days.txt` | Abgegebene Bytes je Tag, für das Tageslimit und die Anzeige der letzten 7 Tage |
 | `bridge_key.bin` | **Geheimer Schlüssel der Brücke/des Seeders.** Sichern, nicht teilen. Verloren = neue ID |
 | `bridge_id.txt` | Öffentliche ID dazu (zum Weitergeben) |
@@ -999,7 +1032,7 @@ Reihenfolge nach Nutzen und Aufwand, ohne Termine.
 1. **Home-Seeding in der Praxis:** Raspberry Pi mit echten Festplatten hinter einer Brücke, danach eine Anleitung.
 2. **Unabhängiger von fremden Servern:** ein eigener Suchindex auf Basis von lbcd und ein eigener iroh-Relay.
 3. **Apps:** signierter Windows-Installer, bei Apple angemeldete Mac-App, Desktop-App für Linux.
-4. **Große Dateien und Playlists:** Teile im Node zusammensetzen und als ein Video abspielen, Playlists bearbeiten und löschen.
+4. **Große Dateien:** Teile im Node zusammensetzen und als ein Video abspielen.
 5. **Direkte Verbindungen** zwischen zwei Nodes hinter Routern im Feld testen.
 6. **Livestreams:** Zuschauer tauschen auch untereinander Stücke.
 7. **Zensus:** Angaben mit Stichproben prüfen.

@@ -110,7 +110,7 @@ function libTile(x){
  if(type!=='video'){const e=(fext(x.title)||({audio:'AUDIO',image:'FOTO',doc:'DOK',model:'3D',ai:'KI',app:'SOFTWARE'})[type]||'').toUpperCase();const tb=el('div','tb'+(type==='app'?' w':''),e);th.appendChild(tb)}
  {const ss=seenState(x.sd),sm=seenMap[x.sd];if(ss==='done'){d.classList.add('seen');th.appendChild(el('div','seenb','✓ gesehen'))}else if(ss==='part'&&sm&&sm.d>0){const w=el('div','wp'),i=el('i');i.style.width=Math.min(100,100*sm.p/sm.d)+'%';w.appendChild(i);th.appendChild(w)}}
  if(x.complete){const pl=el('div','play');pl.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';th.appendChild(pl)}
- else{const fb=el('button','fetch','Nachladen · '+pct+' %');fb.onclick=e=>{e.stopPropagation();start(x.sd)};th.appendChild(fb)}
+ else{const run=ldIs(x.sd,'run'),fb=el('button','fetch',(run?ldAn():ldIs(x.sd,'hold')?ldAuf():T0('Nachladen'))+' · '+pct+' %');fb.onclick=e=>{e.stopPropagation();run?ldHold(x.sd):start(x.sd)};th.appendChild(fb)}
  th.onclick=()=>{if(selMode){sel.has(x.sd)?sel.delete(x.sd):sel.add(x.sd);d.classList.toggle('picked',sel.has(x.sd));selInfo()}else if(x.complete)libOpenItem(x,title,m)};
  d.appendChild(th);
  const goCh=()=>{if(selMode||!m.ch)return;showTab('suchen');window.scrollTo(0,0);if(m.cid){$('chead').textContent='Kanal';loadChannel(m.cid,0,m.ch)}else doSearch('@'+m.ch,'channel')};
@@ -127,7 +127,7 @@ function libTile(x){
  meta.appendChild(tx);
  const dots=el('button','dots','⋯');dots.title='Mehr';
  dots.onclick=e=>{e.stopPropagation();const it=[];
-  if(x.complete)it.push([/\.(md|markdown|txt)$/i.test(x.title||'')?'Lesen':'Abspielen',()=>libOpenItem(x,title,m)]);else it.push(['Fehlende Blobs nachladen',()=>start(x.sd)]);
+  if(x.complete)it.push([/\.(md|markdown|txt)$/i.test(x.title||'')?'Lesen':'Abspielen',()=>libOpenItem(x,title,m)]);else if(ldIs(x.sd,'run'))it.push([ldAn(),()=>ldHold(x.sd)]);else it.push([ldIs(x.sd,'hold')?ldAuf():'Fehlende Blobs nachladen',()=>start(x.sd)]);
   if(x.seen)it.push([T0('Behalten'),()=>{delete x.seen;start(x.sd);libSig='';showStreams();rToast('<span class="x">'+T0('Bleibt auf deinem Node')+'</span>')}]);
   it.push(x.pin?[T0('Nicht mehr sichern'),()=>pnDel(x.sd)]:[T0('Langfristig sichern'),()=>pnAdd([x.sd])]);
   if(x.complete)it.push(['An Reflector senden',()=>reflectStart(x.sd,title)]);
@@ -139,7 +139,7 @@ function libTile(x){
 function showStreams(list){
  if(list){allStreams=list;ldKeep(list)}
  const q=$('q').value.trim().toLowerCase();
- const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')+(x.seen||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
+ const sig=JSON.stringify([allStreams.map(x=>x.sd+x.have+x.total+x.title+(x.pin||'')+(x.seen||'')+(x.complete?'':(LD.get(x.sd)||{}).s||'')),q,libFilter,libStat,libChan,libSort,selMode,thumbs,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join()]);
  if(sig===libSig)return;libSig=sig;
  const box=$('streams');box.textContent='';box.classList.remove('mut');
  // Filterleiste mit Zahlen

@@ -52,6 +52,29 @@ fn n_of(j: &Json, k: &str) -> u64 {
     j.get(k).and_then(|x| x.as_f64()).filter(|v| *v >= 0.0).map(|v| v as u64).unwrap_or(0)
 }
 
+/// Ein Kommentar, soweit ihn die Benachrichtigungen brauchen.
+pub struct Fresh {
+    pub id: String,
+    pub text: String,
+    pub channel_name: String,
+    pub channel_id: String,
+    pub time: u64,
+    pub parent_id: String,
+}
+
+/// Die neuesten Kommentare unter einem Eintrag, ohne Likes (das spart die zweite Frage).
+pub fn latest(claim_id: &str) -> Result<Vec<Fresh>, String> {
+    if !is_hex(claim_id, 40) {
+        return Err("Claim-ID ungültig".into());
+    }
+    let r = rpc("comment.List", &format!("{{\"claim_id\":{},\"page\":1,\"page_size\":20,\"include_replies\":true,\"visible\":false,\"hidden\":false,\"top_level\":false,\"sort_by\":0}}", jstr(claim_id)))?;
+    let Some(Json::Arr(a)) = r.get("items") else { return Ok(Vec::new()) };
+    Ok(a.iter()
+        .map(|i| Fresh { id: s_of(i, "comment_id"), text: s_of(i, "comment"), channel_name: s_of(i, "channel_name"), channel_id: s_of(i, "channel_id").to_ascii_lowercase(), time: n_of(i, "timestamp"), parent_id: s_of(i, "parent_id") })
+        .filter(|c| is_hex(&c.id, 64) && !c.text.is_empty())
+        .collect())
+}
+
 /// Seite mit Kommentaren samt Zahl der Likes, als JSON für die Oberfläche.
 pub fn list(claim_id: &str, page: u32) -> Result<String, String> {
     if !is_hex(claim_id, 40) {

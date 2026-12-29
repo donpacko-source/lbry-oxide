@@ -97,6 +97,6 @@ function show(s){cur=s;document.documentElement.classList.toggle('phone',!!(s.wa
  // Jobs
  ldJobs(s.jobs||[]);
  const jb=$('jobs');jb.textContent='';
- (s.jobs||[]).filter(j=>j.running||j.state!=='fertig').forEach(j=>{const d=el('div','sm');d.appendChild(el('span','dot '+(j.running?'warn':j.state==='fertig'?'ok':'bad')));
+ (s.jobs||[]).filter(j=>j.running||j.state!=='fertig'&&j.state!=='angehalten').forEach(j=>{const d=el('div','sm');d.appendChild(el('span','dot '+(j.running?'warn':j.state==='fertig'?'ok':'bad')));
   d.appendChild(el('span',null,j.hash.slice(0,12)+'… '+j.state));jb.appendChild(d)});
 }

@@ -171,6 +171,18 @@ pub fn set_flags(id: &str, auto: Option<bool>, announce: Option<bool>) {
     save_subs(&s);
 }
 
+/// Abos prüfen, wenn das letzte Mal schon länger her ist als sonst zwischen zwei Prüfungen.
+pub fn catch_up() {
+    let now = stats::now();
+    let late = {
+        let s = st();
+        !s.busy && s.subs.iter().any(|x| now.saturating_sub(x.last_check) > 15 * 60)
+    };
+    if late {
+        let _ = check_all();
+    }
+}
+
 pub fn check_now() {
     crate::thr::spawn(|| {
         let _ = check_all();
@@ -206,6 +218,7 @@ fn check_all() -> Result<(), String> {
             };
             new_count = fresh.len() as u32;
             println!("abo: {name}: {} Videos gelesen (gesamt {}), {} neu", ans.items.len(), ans.total, new_count);
+            crate::notes::videos(&id, &name, &ans.items.iter().filter(|r| fresh.contains(&r.claim_id)).collect::<Vec<_>>());
             for cid in &fresh {
                 let Some(r) = ans.items.iter().find(|r| &r.claim_id == cid) else { continue };
                 let sd = r.info.sd_hash.to_ascii_lowercase();
@@ -226,7 +239,7 @@ fn check_all() -> Result<(), String> {
                         network::download_job(port, sd.clone());
                     }
                     let done = crate::streams::info(&sd).map(|i| i.complete()).unwrap_or(false);
-                    if !done {
+                    if !done && !crate::pause::is(&sd) {
                         // nicht als gesehen markieren: nächste Runde versucht es erneut (höchstens 6 Mal)
                         let mut s = st();
                         let n = s.fails.entry(cid.clone()).or_insert(0);

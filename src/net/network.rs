@@ -903,7 +903,7 @@ impl Network {
                     let (mut lacks, mut misses) = (std::collections::HashSet::new(), 0);
                     loop {
                         if cancels(&sd_h) != since {
-                            break; // Stream wurde gelöscht: nicht weiter laden
+                            break; // Stream wurde gelöscht oder angehalten: nicht weiter laden
                         }
                         let mut endgame = extra.is_some();
                         let hash = if let Some(h) = extra.take() {
@@ -1012,12 +1012,13 @@ impl Network {
             }
         });
         if cancels(&sd_hash) != since {
-            // Gelöscht, während noch Stücke unterwegs waren: Die gehören jetzt niemandem mehr, außer es lädt schon ein neuer Auftrag
-            if !crate::stats::running_hashes().contains(&sd_hash) {
+            // Gelöscht, während noch Stücke unterwegs waren: Die gehören jetzt niemandem mehr, außer jemand hat das Video seitdem neu
+            // bestellt. Nur angehalten: Alles bleibt liegen
+            if gone_for_good(&sd_hash) {
                 by_pos.iter().filter(|h| crate::shelf::remove(h).is_some()).for_each(|h| crate::blobindex::removed(h));
                 Self::used_invalidate();
             }
-            return Err("gelöscht".to_string());
+            return Err("abgebrochen".to_string());
         }
         // Nachfassen: was bei einem Peer fehlte und nicht mehr drankam, wird bei allen Peers gleichzeitig neu versucht
         let left: Vec<String> = retry.lock().map(|q| q.clone()).unwrap_or_default();
@@ -1479,22 +1480,31 @@ pub fn fixed_peers() -> Vec<String> {
         .collect()
 }
 
-// Abbruch laufender Downloads: Gezählt wird, wie oft ein Stream gelöscht wurde. Ein Auftrag merkt sich den Stand zu Beginn. Ändert er sich,
-// hört er beim nächsten Blob auf. Wer dasselbe Video gleich danach wieder öffnet, bekommt einen neuen Auftrag, den das nicht betrifft.
-static CANCELS: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> = std::sync::Mutex::new(None);
+// Abbruch laufender Downloads: Gezählt wird, wie oft ein Stream gelöscht oder angehalten wurde. Ein Auftrag merkt sich den Stand zu Beginn.
+// Ändert er sich, hört er beim nächsten Blob auf. Wer dasselbe Video gleich danach wieder öffnet, bekommt einen neuen Auftrag, den das nicht
+// betrifft. Dazu, ob der Stream seitdem gelöscht ist.
+static CANCELS: std::sync::Mutex<Option<std::collections::HashMap<String, (u64, bool)>>> = std::sync::Mutex::new(None);
 
-pub fn cancel_stream(sd_hash: &str) {
-    let mut g = CANCELS.lock().unwrap_or_else(|e| e.into_inner());
-    *g.get_or_insert_with(Default::default).entry(sd_hash.to_string()).or_insert(0) += 1;
+fn cancel<R>(sd_hash: &str, f: impl FnOnce(&mut (u64, bool)) -> R) -> R {
+    f(CANCELS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(sd_hash.to_string()).or_default())
+}
+
+pub fn cancel_stream(sd_hash: &str, deleted: bool) {
+    cancel(sd_hash, |c| *c = (c.0 + 1, deleted));
 }
 
 fn cancels(sd_hash: &str) -> u64 {
-    CANCELS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(sd_hash)).copied().unwrap_or(0)
+    CANCELS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(sd_hash)).map_or(0, |c| c.0)
 }
 
-/// Der Auftrag endet, weil der Stream gelöscht wurde. Kam die Beschreibung danach noch an, geht auch sie.
+/// Gelöscht und seitdem nicht neu bestellt?
+fn gone_for_good(sd_hash: &str) -> bool {
+    cancel(sd_hash, |c| c.1)
+}
+
+/// Der Auftrag endet vorzeitig. Kam nach dem Löschen noch die Beschreibung an, geht auch sie.
 fn leave(sd_hash: &str) {
-    if !crate::stats::running_hashes().iter().any(|h| h == sd_hash) && crate::shelf::remove(sd_hash).is_some() {
+    if gone_for_good(sd_hash) && crate::shelf::remove(sd_hash).is_some() {
         crate::blobindex::removed(sd_hash);
         crate::streams::invalidate();
     }
@@ -1506,8 +1516,11 @@ pub fn download_job(tcp_port: u16, sd_hash: String) {
     // Der Nutzer will diesen Stream selbst haben: er gehört nicht mehr dem Onramp-Zwischenspeicher (kein Ablauf).
     crate::onramp_cache::forget_stream(&sd_hash);
     let limit = crate::config::NodeConfig::limit_gb();
-    let since = cancels(&sd_hash);
-    // Gelöscht, während geladen wurde: aufhören und den Zustand nicht mehr anfassen, er gehört vielleicht schon einem neuen Auftrag
+    let since = cancel(&sd_hash, |c| {
+        c.1 = false;
+        c.0
+    });
+    // Gelöscht oder angehalten, während geladen wurde: aufhören und den Zustand nicht mehr anfassen, er gehört vielleicht schon einem neuen Auftrag
     let gone = || cancels(&sd_hash) != since;
     // Sofort bei den festen Servern bestellen, die Suche im LBRY-Netz läuft nebenher.
     let fixed = fixed_peers();

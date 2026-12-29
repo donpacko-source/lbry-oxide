@@ -119,7 +119,8 @@ Dazu gekommen sind Shorts, Artikel, Bücher, Musik und Fotos als eigene Bereiche
 | Kosten | Vorschau auf Wunsch | stehen immer vor dem Senden da |
 | Vorschau&shy;bild | die Adresse eines Bildes, das schon im Netz liegt | ebenso, oder ein eigenes Bild, das dein Node ausliefert, wenn er von außen erreichbar ist |
 | Sehr große Dateien | bis rund 22 GB, mehr fasst das Format nicht | ab 20 GB teilt der Node sie auf, die Teile gehören sichtbar zusammen |
-| Überblick | Befehle zum Auflisten | Kalender, Playlists, viele Einträge auf einmal ändern, Aufrufe über deinen Node **[im Test]** |
+| Später ändern | jede Angabe, je Eintrag ein Befehl | Titel, Text, Schlagworte, Preis, Lizenz, Vorschaubild und Datei, auch viele Einträge auf einmal. Playlists und Kanäle ebenso **[im Test]** |
+| Überblick | Befehle zum Auflisten | Kalender, Playlists, Aufrufe über deinen Node **[im Test]** |
 
 ## 8. Software und Quellcode
 
@@ -151,6 +152,8 @@ Die Einträge sind gewöhnliche LBRY-Einträge. Andere LBRY-Apps zeigen sie als 
 | Umziehen | liest seine eigenen Dateien | übernimmt die 12 Wörter, Wallet-Dateien und Kanal-Schlüssel aus LBRY Desktop |
 | Wallet-Server fällt aus | nimmt den schnellsten aus einer Liste | sucht einmal am Tag Ersatz und prüft ihn vorher: richtige Blockchain, aktueller Block, richtige Treffer **[im Test]** |
 | Eigene Blockchain | von Hand einrichten | lbcd, der volle Knoten, mit einem Klick **[im Test]** |
+| Mehrere Wallets | in einem Node, dazu mehrere Konten je Wallet | in einem Node, jedes mit eigenem Passwort. Umschalten oben am Namen **[im Test]** |
+| Verlauf | als Befehl, seitenweise | alle Zahlungen, auch als Tabelle (CSV) mit dem Guthaben nach jeder Zahlung |
 | Supports | ein Befehl | eine Liste, du holst sie mit einem Knopf zurück |
 
 Beide rechnen die Blockchain-Beweise selbst nach und glauben dem Server nicht blind. Nur die Handy-App von LBRY Oxide lässt das aus, weil sie dafür rund
@@ -207,14 +210,12 @@ Ein Video von LBRY Oxide läuft in jeder LBRY-App, und umgekehrt.
 ## 15. Was das lbry-sdk kann und LBRY Oxide nicht
 
 - **Programme, die `lbrynet` steuern,** laufen nicht mit LBRY Oxide. Es hat eine eigene Schnittstelle, die 94 Befehle des lbry-sdk versteht es nicht.
-- **Mehrere Wallets und Konten** in einem Node. LBRY Oxide führt ein Wallet mit einem Konto.
+- **Mehrere Konten in einem Wallet.** In LBRY Oxide ist jedes Konto ein eigenes Wallet, und aktiv ist immer eins.
 - **Wallet und Einstellungen zwischen Geräten abgleichen.**
 - **Preise in US-Dollar oder Bitcoin** beim Veröffentlichen. LBRY Oxide verkauft nur in LBC. Kaufen kann es in LBC und US-Dollar, nicht in Bitcoin.
-- **Nachträglich ändern** lassen sich in LBRY Oxide Titel, Beschreibung, Schlagworte und Preis, aber nicht Datei, Vorschaubild oder Lizenz.
-- **Playlists ändern oder löschen,** die schon auf der Blockchain stehen, und Kanäle löschen.
-- **Orte** in Einträgen angeben.
+- **Orte** in Einträgen angeben. **Sprache, Autor und Datum** eines Eintrags stehen in LBRY Oxide nach dem Veröffentlichen fest.
 - **Kanal-Schlüssel ausgeben,** damit ein anderes Programm sie einliest.
-- **Einzelne Münzen verwalten** und Buchungen auswerten. Der Verlauf zeigt die letzten 100 Zahlungen.
+- **Einzelne Münzen verwalten** und Buchungen im Programm auswerten. Dafür gibt es in LBRY Oxide die Tabelle.
 - **Die Suche mit allen Filtern.** LBRY Oxide bietet eine feste Auswahl.
 - **BitTorrent,** UDP-Tracker und Messwerte für Prometheus.
 
@@ -230,13 +231,15 @@ Das lbry-sdk ist außerdem seit Jahren im Einsatz. LBRY Oxide ist jung, und viel
 | `settings_get`, `settings_set`, `settings_clear` | ja |
 | `preference_get`, `preference_set`, `sync_hash`, `sync_apply` | nein, es gibt keinen Abgleich zwischen Geräten |
 | `wallet_create`, `wallet_import`, `wallet_balance`, `wallet_status`, `wallet_lock`, `wallet_unlock`, `wallet_encrypt`, `wallet_send`, `wallet_remove`, `wallet_reconnect` | ja |
-| `wallet_list`, `wallet_add`, `wallet_export`, `wallet_decrypt` | nein. Es gibt ein Wallet je Node, immer mit Passwort |
-| `account_balance`, `account_send` | ja, für das eine Konto |
-| `account_list`, `account_create`, `account_add`, `account_remove`, `account_set`, `account_max_address_gap`, `account_fund`, `account_deposit` | nein |
+| `wallet_list`, `wallet_add` | ja **[im Test]** |
+| `wallet_export`, `wallet_decrypt` | nein. Ein Wallet hat immer ein Passwort |
+| `account_balance`, `account_send` | ja, für das aktive Wallet |
+| `account_list`, `account_create`, `account_add`, `account_remove` | ja, jedes Konto als eigenes Wallet **[im Test]** |
+| `account_set`, `account_max_address_gap`, `account_fund`, `account_deposit` | nein |
 | `address_list`, `address_unused` | ja |
 | `address_is_mine` | nein |
 | `file_list`, `file_delete`, `file_save` | ja, unter Bibliothek |
-| `file_set_status` | teilweise: laden und weiterladen. Angehalten wird nur durch Löschen |
+| `file_set_status` | ja: anhalten und fortsetzen **[im Test]** |
 | `file_reflect` | ja, unter Netzwerk → Reflector |
 | `blob_reflect`, `blob_reflect_all` | nein, nur ganze Videos |
 | `purchase_list`, `purchase_create` | ja, bei Preisen in LBC und US-Dollar |
@@ -244,14 +247,15 @@ Das lbry-sdk ist außerdem seit Jahren im Einsatz. LBRY Oxide ist jung, und viel
 | `claim_search` | teilweise, mit fester Auswahl an Filtern |
 | `support_sum` | nein |
 | `channel_create`, `channel_update`, `channel_import` | ja |
-| `channel_abandon`, `channel_export`, `channel_sign` | nein |
+| `channel_abandon` | ja **[im Test]** |
+| `channel_export`, `channel_sign` | nein |
 | `channel_new` | dort veraltet und ohne Funktion |
 | `publish`, `stream_create`, `stream_repost`, `stream_abandon`, `stream_cost_estimate` | ja |
-| `stream_update` | teilweise: Titel, Text, Tags und Preis |
+| `stream_update` | ja, außer Sprache, Autor, Datum und Ort **[im Test]** |
 | `collection_create`, `collection_list`, `collection_resolve` | ja, als Playlists **[im Test]** |
-| `collection_update`, `collection_abandon` | nein |
+| `collection_update`, `collection_abandon` | ja **[im Test]** |
 | `support_create`, `support_list`, `support_abandon` | ja |
-| `transaction_list` | teilweise: die letzten 100 |
+| `transaction_list` | ja |
 | `transaction_show`, `txo_list`, `txo_spend`, `txo_sum`, `txo_plot`, `utxo_list`, `utxo_release` | nein |
 | `blob_get`, `blob_delete`, `blob_list`, `blob_clean` | ja, als ganze Videos |
 | `blob_announce` | geschieht von selbst |

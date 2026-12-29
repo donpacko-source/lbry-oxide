@@ -645,7 +645,8 @@ pub fn delete_as(sd_hash: &str, why: &str) -> Result<(usize, u64), String> {
     invalidate();
     let sd_hash = sd_hash.trim().to_ascii_lowercase();
     let sd = read_sd(&sd_hash).ok_or_else(|| "Stream nicht vorhanden".to_string())?;
-    crate::network::cancel_stream(&sd_hash); // laufenden Download dieses Streams stoppen
+    crate::network::cancel_stream(&sd_hash, true); // laufenden Download dieses Streams stoppen
+    crate::pause::forget(&sd_hash);
     crate::seen::forget(&sd_hash);
     crate::stats::job_drop(&sd_hash);
     meta_forget(&sd_hash);

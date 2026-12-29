@@ -200,6 +200,12 @@ fun ItemMenu(x: Item) {
             MenuRow(Icons.left, "Zurück") { pick = false }
             return@Sheet
         }
+        // In der Rasteransicht hat die Kachel keinen Knopf dafür
+        val load = Loads.of[x.sd]
+        if (load != null && !load.end && !load.bad) MenuRow(if (load.hold) Icons.load else Icons.pause, if (load.hold) Loads.on else Loads.stop, raw = true) {
+            close()
+            if (load.hold) Loads.go(x) else Loads.pause(x.sd)
+        }
         MenuRow(Icons.repost, "Auf meiner Seite empfehlen", x.claim in Lists.picks) { Lists.pick(x) }
         if (x.sd.isNotEmpty()) MenuRow(Icons.repost, "Reposten (LBRY-Netz) …") {
             close()

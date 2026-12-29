@@ -107,6 +107,11 @@ pub fn check(rel: &str, bid: Option<f64>, ask: Option<f64>) -> Vec<Alarm> {
     hit
 }
 
+/// Ausgelöste Alarme, solange sie in der Liste stehen.
+pub fn fired() -> Vec<Alarm> {
+    load().into_iter().filter(|a| a.fired > 0).collect()
+}
+
 pub fn list_json() -> String {
     let rows: Vec<String> = load()
         .iter()

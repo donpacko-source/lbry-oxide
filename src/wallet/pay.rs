@@ -22,8 +22,7 @@ fn js(s: &str) -> String {
 }
 
 /// Zeilen `Zeit \t Claim-ID \t txid \t Betrag`.
-fn rows() -> Vec<[String; 4]> {
-    let text = std::fs::read_to_string(file()).unwrap_or_default();
+fn read(text: &str) -> Vec<[String; 4]> {
     text.lines()
         .filter_map(|l| {
             let v: Vec<String> = l.split('\t').map(String::from).collect();
@@ -33,8 +32,13 @@ fn rows() -> Vec<[String; 4]> {
         .collect()
 }
 
+fn rows() -> Vec<[String; 4]> {
+    read(&std::fs::read_to_string(file()).unwrap_or_default())
+}
+
+/// Gekauft ist gekauft, egal mit welchem Wallet dieses Nodes.
 pub fn bought(claim_id: &str) -> bool {
-    rows().iter().any(|r| r[1].eq_ignore_ascii_case(claim_id))
+    w::every(".buys").iter().any(|t| read(t).iter().any(|r| r[1].eq_ignore_ascii_case(claim_id)))
 }
 
 /// Merkt einen Kauf (nach dem Senden oder beim Lesen des Verlaufs, z. B. nach einer Wiederherstellung).

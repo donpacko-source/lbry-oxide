@@ -326,16 +326,20 @@ private fun Home() {
     LaunchedEffect(Own.at) { if (Own.at > 0) Make.comments() }
     val all = Own.list
     val reps = Own.reposts
+    val lists = Own.lists
     val info = Own.info.size
     val kinds = remember(all, info) { all.groupingBy { Own.kind(it) }.eachCount() }
-    val have = Own.KINDS.filter { (k, _, _) -> if (k == "rep") reps.isNotEmpty() else (kinds[k] ?: 0) > 0 }
+    val many = { k: String -> if (k == "rep") reps.size else if (k == "list") lists.size else kinds[k] ?: 0 }
+    val have = Own.KINDS.filter { many(it.first) > 0 }
     if (Sel.kind.isNotEmpty() && have.none { it.first == Sel.kind }) Sel.kind = ""
     val q = Sel.q.trim().lowercase()
     val shown = remember(all, info, q, Sel.kind) {
-        if (Sel.kind == "rep") emptyList() else all.filter { (q.isEmpty() || q in (it.title + " " + it.name).lowercase()) && (Sel.kind.isEmpty() || Own.kind(it) == Sel.kind) }
+        if (Sel.kind == "rep" || Sel.kind == "list") emptyList() else all.filter { (q.isEmpty() || q in (it.title + " " + it.name).lowercase()) && (Sel.kind.isEmpty() || Own.kind(it) == Sel.kind) }
             .sortedWith(compareBy<Own.C> { if (it.waits) 0 else 1 }.thenByDescending { it.release }.thenByDescending { it.height })
     }
     val rr = remember(reps, info, q, Sel.kind) { if (Sel.kind.isNotEmpty() && Sel.kind != "rep") emptyList() else reps.filter { q.isEmpty() || q in (it.name + " " + Own.info[it.of]?.title.orEmpty()).lowercase() } }
+    val ll = remember(lists, q, Sel.kind) { if (Sel.kind.isNotEmpty() && Sel.kind != "list") emptyList() else lists.filter { q.isEmpty() || q in (it.title + " " + it.name).lowercase() } }
+    val none = all.isEmpty() && reps.isEmpty() && lists.isEmpty()
     val cut = shown.take(Sel.most)
     LazyColumn(Modifier.fillMaxSize(), s, contentPadding = PaddingValues(Side, 10.dp, Side, 100.dp)) {
         item("up") {
@@ -361,7 +365,7 @@ private fun Home() {
             Column {
                 Row(Modifier.fillMaxWidth().padding(top = 30.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     T("Meine Inhalte", 20f, 600)
-                    val n = all.size + reps.size
+                    val n = all.size + reps.size + lists.size
                     T(if (n > 0) nf(n) else "", 14f, 400, p.mut, Modifier.weight(1f).padding(start = 9.dp), raw = true)
                     if (n >= 8 || Sel.q.isNotEmpty()) Box(Modifier.size(44.dp).tap {
                         Sel.find = !Sel.find
@@ -369,14 +373,14 @@ private fun Home() {
                     }, Alignment.Center) { Ic(Icons.search, 20.dp, p.mut) }
                 }
                 if (Sel.find) Field(Sel.q, "In deinen Inhalten suchen …", Modifier.fillMaxWidth().padding(bottom = 6.dp), search = true) { Sel.q = it; Sel.most = 30; Sel.open = "" }
-                if (have.size > 1) Chips(listOf(Triple("", "Alle", -1)) + have.map { (k, n, _) -> Triple(k, tr(n).replaceFirstChar { it.uppercase() }, if (k == "rep") reps.size else kinds[k] ?: 0) }, Sel.kind) {
+                if (have.size > 1) Chips(listOf(Triple("", "Alle", -1)) + have.map { (k, n, _) -> Triple(k, tr(n).replaceFirstChar { it.uppercase() }, many(k)) }, Sel.kind) {
                     Sel.kind = it
                     Sel.most = 30
                     Sel.open = ""
                 }
                 if (Own.note.isNotEmpty()) T(Own.note, 13f, 400, p.mut, Modifier.padding(vertical = 14.dp), lh = 19f, raw = true)
-                if (all.isEmpty() && reps.isEmpty() && Own.note.isEmpty()) T(if (Own.at > 0) "Noch nichts veröffentlicht oder noch nicht bestätigt." else "Lädt …", 13f, 400, p.mut, Modifier.padding(vertical = 14.dp), lh = 19f)
-                else if (shown.isEmpty() && rr.isEmpty() && all.isNotEmpty()) T("Nichts gefunden.", 13f, 400, p.mut, Modifier.padding(vertical = 14.dp))
+                if (none && Own.note.isEmpty()) T(if (Own.at > 0) "Noch nichts veröffentlicht oder noch nicht bestätigt." else "Lädt …", 13f, 400, p.mut, Modifier.padding(vertical = 14.dp), lh = 19f)
+                else if (shown.isEmpty() && rr.isEmpty() && ll.isEmpty() && !none) T("Nichts gefunden.", 13f, 400, p.mut, Modifier.padding(vertical = 14.dp))
             }
         }
         var mo = ""
@@ -386,18 +390,19 @@ private fun Home() {
                 mo = m
                 item("m$m" + c.claim) { T(m, 12.5f, 400, p.mut, Modifier.padding(top = 20.dp, bottom = 2.dp), raw = true) }
             }
-            item(c.claim, "row") { Entry1(c, false) }
+            item(c.claim, "row") { Entry1(c, Own.kind(c)) }
         }
         if (shown.size > Sel.most) item("mehr") { Btn(tr("Mehr zeigen") + " (" + nf(shown.size - Sel.most) + ")", Modifier.padding(top = 12.dp)) { Sel.most += 30 } }
-        else if (rr.isNotEmpty()) {
-            if (Sel.kind.isEmpty()) item("rep") { T("Reposts", 12.5f, 400, p.mut, Modifier.padding(top = 20.dp, bottom = 2.dp)) }
-            items(rr, key = { "r" + it.claim }) { Entry1(it, true) }
+        else listOf("list" to ll, "rep" to rr).filter { it.second.isNotEmpty() }.forEach { (k, l) ->
+            if (Sel.kind.isEmpty()) item(k) { T(if (k == "rep") "Reposts" else "Playlists", 12.5f, 400, p.mut, Modifier.padding(top = 20.dp, bottom = 2.dp)) }
+            items(l, key = { k + it.claim }) { Entry1(it, k) }
         }
     }
 }
 
 /** Den Eintrag so öffnen, wie es zum Format passt */
 private fun openIt(c: Own.C, k: String) {
+    if (k == "list") return NewList.show(c)
     val i = Own.info[if (k == "rep") c.of else c.claim]
     if (i == null || i.sd.isEmpty()) return Store.say(if (k == "rep") "nicht erreichbar" else "Der Eintrag ist noch nicht im Netz lesbar. Versuche es nach der Bestätigung noch einmal.")
     val x = i.copy(local = Own.here(c) == true)
@@ -407,20 +412,21 @@ private fun openIt(c: Own.C, k: String) {
 }
 
 @Composable
-private fun Entry1(c: Own.C, rep: Boolean) {
+private fun Entry1(c: Own.C, k: String) {
     val p = pal
     val ctx = LocalContext.current
+    val rep = k == "rep"
+    val list = k == "list"
     val i = Own.info[if (rep) c.of else c.claim]
-    val k = if (rep) "rep" else Own.kind(c)
     val open = Sel.open == c.claim
     Column {
         Row(Modifier.fillMaxWidth().tap { openIt(c, k) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(124.dp).aspectRatio(16 / 9f).clip(RoundedCornerShape(11.dp)).background(p.soft), Alignment.Center) {
                 Ic(Own.KINDS.first { it.first == k }.third, 26.dp, p.ac.copy(alpha = .85f), stroke = 1.6f)
-                thumbUrl(i?.thumb.orEmpty())?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                thumbUrl(if (list) c.thumb else i?.thumb.orEmpty())?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                 val lab = when (k) {
                     "video", "audio" -> Fmt.dur(i?.duration ?: 0)
-                    "post", "image", "rep" -> ""
+                    "post", "image", "rep", "list" -> ""
                     else -> i?.file.orEmpty().substringAfterLast('.', "").uppercase().take(8)
                 }
                 if (lab.isNotEmpty()) T(lab, 11f, 400, Color(0xffeef1f4), Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xd1080a0d)).padding(6.dp, 1.dp), raw = true)
@@ -431,11 +437,13 @@ private fun Entry1(c: Own.C, rep: Boolean) {
                 price(c.fee).let { if (it.isNotEmpty()) m.add(it) }
                 val n = if (rep) 0 else Own.views[i?.sd.orEmpty()]?.optLong("t") ?: 0
                 if (n > 0) m.add(nf(n) + " " + tr(if (n == 1L) "Aufruf" else "Aufrufe"))
-                if (rep) m.add(tr("Repost")) else if (k !in setOf("video", "audio", "post", "image") && c.size > 0) m.add(Fmt.size(c.size))
+                if (rep) m.add(tr("Repost")) else if (list) c.ids.orEmpty().size.let { m.add("$it " + tr(if (it == 1) "Eintrag" else "Einträge")) } else if (k !in setOf("video", "audio", "post", "image") && c.size > 0) m.add(Fmt.size(c.size))
                 if (c.release > 0) m.add((if (c.release > System.currentTimeMillis() / 1000) tr("Premiere am") + " " else "") + Own.day(c.release))
                 T(m.joinToString(" · "), 12.5f, 400, p.mut, Modifier.padding(top = 3.dp), lh = 18f, raw = true, coin = false)
-                if (c.waits) Flag(if (c.changed) "Änderung wird bestätigt" else "wird bestätigt", GOLD)
-                else if (!rep && Own.missing(c)) Flag(if (Own.partly(c)) "nicht vollständig auf deinem Node" else "fehlt auf deinem Node", ROSE)
+                if (c.waits) Flag(if (c.changed) "Änderung wird bestätigt" else "wird bestätigt", GOLD) else {
+                    if (c.unsigned) Flag("Andere LBRY-Apps zeigen das ohne deinen Kanal. Einmal ändern und senden behebt es.", ROSE, 4)
+                    if (!rep && !list && Own.missing(c)) Flag(if (Own.partly(c)) "nicht vollständig auf deinem Node" else "fehlt auf deinem Node", ROSE)
+                }
             }
             Box(Modifier.size(40.dp, 48.dp).tap {
                 Sel.open = if (open) "" else c.claim
@@ -448,7 +456,10 @@ private fun Entry1(c: Own.C, rep: Boolean) {
             val note = @Composable { s: String -> T(s, 12.5f, 400, p.mut, Modifier.padding(14.dp, 11.dp), lh = 18.5f, raw = true, coin = false); Line() }
             note(tr("Adresse") + ": " + c.name + " · " + tr("Einsatz") + " " + Fmt.lbc(c.bid) + if (c.size > 0) " · " + Fmt.size(c.size) else "")
             if (c.waits) note(tr("Ändern und Löschen geht, sobald der Eintrag bestätigt ist. Das dauert meist wenige Minuten."))
-            if (!rep) {
+            if (list) {
+                if (!c.waits) Act(EDIT, "Ändern") { NewList.edit(c) }
+                Act(Own.KINDS.first { it.first == "list" }.third, "Öffnen") { NewList.show(c) }
+            } else if (!rep) {
                 if (!c.waits) Act(EDIT, "Ändern") { Edit.start(c); Sel.form = "edit" }
                 if (i != null && i.sd.isNotEmpty()) {
                     Act(Icons.share, "Teilen") { share(ctx, i) }
@@ -458,17 +469,17 @@ private fun Entry1(c: Own.C, rep: Boolean) {
             }
             if (!c.waits) Act(Icons.bin, "Löschen", ROSE) { Del.start(c); Sel.form = "del" }
         }
-        if (Sel.form == "edit" && Edit.c?.claim == c.claim) EditForm()
-        if (Sel.form == "del" && Del.c?.claim == c.claim) DelForm()
+        if (Sel.form == "edit" && Edit.c?.claim == c.claim) EditForm { Sel.form = "" }
+        if (Sel.form == "del" && Del.id == c.claim) DelForm()
     }
 }
 
 private val EDIT = listOf("M4 20h4L19 9l-4-4L4 16z", "M13.500 6.500l4 4")
 
 @Composable
-private fun Flag(s: String, c: Color) = Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Dot(c, 6.dp)
-    T(s, 12f, 400, c, Modifier.padding(start = 6.dp), max = 1)
+private fun Flag(s: String, c: Color, lines: Int = 1) = Row(Modifier.padding(top = 4.dp), verticalAlignment = if (lines > 1) Alignment.Top else Alignment.CenterVertically) {
+    Dot(c, 6.dp, if (lines > 1) Modifier.padding(top = 6.dp) else Modifier)
+    T(s, 12f, 400, c, Modifier.padding(start = 6.dp), max = lines, lh = 17f)
 }
 
 @Composable
@@ -484,125 +495,8 @@ private fun Act(icon: List<String>, s: String, c: Color = pal.fg, on: () -> Unit
 fun price(f: JSONObject?): String = if (f == null) "" else if (f.optString("cur") == "USD") num(f.optLong("amount") / 100.0, 2) + " $"
 else java.text.NumberFormat.getInstance(Fmt.loc).apply { maximumFractionDigits = 8 }.format(f.optLong("amount") / 1e8) + " " + f.optString("cur")
 
-/** Titel, Beschreibung, Tags und Preis eines Eintrags ändern: erst Kosten prüfen, dann mit Passwort senden. */
-object Edit {
-    var c by mutableStateOf<Own.C?>(null)
-        private set
-    var title by mutableStateOf("")
-    var desc by mutableStateOf("")
-    var tags by mutableStateOf("")
-
-    /** leer: kostenlos, lbc, alt: bisheriger Preis in anderer Währung bleibt stehen */
-    var cur by mutableStateOf("")
-    var amt by mutableStateOf("")
-    var quote by mutableStateOf<JSONObject?>(null)
-    var pw by mutableStateOf("")
-    var msg by mutableStateOf("")
-    var busy by mutableStateOf(false)
-    var sent by mutableStateOf("")
-
-    fun start(x: Own.C) {
-        c = x
-        title = x.title
-        desc = x.desc
-        tags = x.tags
-        val f = x.fee
-        cur = if (f == null) "" else if (f.optString("cur") == "LBC") "lbc" else "alt"
-        amt = if (cur == "lbc") java.math.BigDecimal(f!!.optLong("amount")).movePointLeft(8).stripTrailingZeros().toPlainString() else ""
-        sent = ""
-        dirty()
-        msg = ""
-    }
-
-    fun dirty() {
-        quote = null
-        pw = ""
-    }
-
-    /** Preis nur mitschicken, wenn er sich geändert hat */
-    private fun fee(o: JSONObject): Boolean {
-        val f = c?.fee
-        if (cur == "alt") return false
-        val a = amt.trim().replace(',', '.')
-        if (f == null && cur.isEmpty() || f != null && f.optString("cur") == "LBC" && cur == "lbc" && a.toDoubleOrNull() == f.optLong("amount") / 1e8) return false
-        o.put("fee_cur", cur).put("fee_amt", if (cur.isEmpty()) "" else a)
-        return true
-    }
-
-    private fun body() = JSONObject().put("txid", c!!.txid).put("vout", c!!.vout).put("title", title).put("description", desc).put("tags", tags)
-
-    fun newPrice(): String? = JSONObject().let { if (fee(it)) it.optString("fee_amt").ifEmpty { null }?.let { a -> "$a LBC" } ?: tr("Kostenlos") else null }
-
-    fun go() {
-        if (busy || c == null) return
-        if (title.isBlank()) {
-            msg = "Bitte einen Titel angeben"
-            return
-        }
-        val q = quote
-        if (q != null && pw.isEmpty()) {
-            msg = "Bitte das Passwort eingeben"
-            return
-        }
-        busy = true
-        msg = if (q == null) "prüfe …" else "signiere und sende …"
-        work {
-            try {
-                val o = body()
-                fee(o)
-                if (q == null) {
-                    val j = ask("/api/update/preview", o)
-                    if (j.optBoolean("ok")) {
-                        quote = j
-                        msg = ""
-                    } else msg = j.optString("error").ifEmpty { "Fehler" }
-                } else {
-                    val j = ask("/api/update/send", o.put("pw", pw).put("expect_fee", q.optLong("fee")))
-                    pw = ""
-                    if (j.optBoolean("ok")) {
-                        sent = j.optString("txid")
-                        quote = null
-                        msg = ""
-                        Own.touched()
-                    } else msg = j.optString("error").ifEmpty { "Fehler" }
-                }
-            } catch (e: Exception) {
-                msg = if (q == null) "nicht erreichbar" else LOST
-            } finally {
-                busy = false
-            }
-        }
-    }
-}
-
 /** Käufer zahlen direkt an die Wallet, mehr kann der Preis nicht leisten. */
 const val PAYNOTE = "Käufer zahlen in LBC direkt an deine Wallet. Bezahlen ist Vertrauenssache: Die Daten liegen offen im Netz, wer technisch versiert ist, kommt auch ohne Kauf daran."
-
-@Composable
-private fun EditForm() = Card(Modifier.padding(bottom = 14.dp), 13.dp) {
-    val e = Edit
-    if (e.sent.isNotEmpty()) return@Card Sent("Gesendet. Transaktion", e.sent, "Die Änderung erscheint nach der Bestätigung.")
-    T(if (german) "„${e.c?.head}“ ändern" else "Edit “${e.c?.head}”", 15f, 600, lh = 20f, raw = true)
-    Field(e.title, "Titel", Modifier.padding(top = 9.dp).fillMaxWidth()) { e.title = it.take(200); e.dirty() }
-    Field(e.desc, "Beschreibung", Modifier.padding(top = 9.dp).fillMaxWidth().heightIn(min = 96.dp), single = false) { e.desc = it.take(1500); e.dirty() }
-    Field(e.tags, "Tags, durch Komma getrennt (höchstens 5)", Modifier.padding(top = 9.dp).fillMaxWidth()) { e.tags = it; e.dirty() }
-    Price(e.cur, e.amt, e.c?.fee?.let { it.optString("cur") != "LBC" } == true) { c, a -> e.cur = c; e.amt = a; e.dirty() }
-    e.quote?.let { q ->
-        Column(Modifier.padding(top = 9.dp)) {
-            Say("Adresse", q.optString("name"))
-            e.newPrice()?.let { Say("Neuer Preis", it) }
-            Say("Gebühr", feeLine(q))
-            Say("Einsatz", tr("bleibt unverändert") + " (" + Fmt.lbc(q.optLong("bid")) + ")")
-            Hint("Die Änderung ist nach der Bestätigung (ca. 5 Minuten) im Netz sichtbar.", Modifier.padding(top = 4.dp))
-        }
-        PwField(e.pw, { e.pw = it }, "Passwort zur Bestätigung", Modifier.padding(top = 9.dp).fillMaxWidth()) { e.go() }
-    }
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Btn(if (e.quote == null) "Kosten prüfen" else "Änderung senden", main = true, live = !e.busy) { e.go() }
-        Btn("Abbrechen", Modifier.padding(start = 8.dp)) { Sel.form = "" }
-    }
-    if (e.msg.isNotEmpty()) Hint(e.msg, Modifier.padding(top = 2.dp, bottom = 4.dp))
-}
 
 /** Preis: kostenlos oder in LBC. old: Es gibt schon einen Preis in anderer Währung. */
 @Composable
@@ -615,30 +509,39 @@ fun Price(cur: String, amt: String, old: Boolean = false, set: (String, String) 
     if (cur == "lbc") Hint(PAYNOTE, Modifier.padding(top = 6.dp))
 }
 
-/** Einen Eintrag aus dem Netz löschen: Der Einsatz kommt zurück. */
+/** Einen Eintrag oder einen ganzen Kanal aus dem Netz löschen: Der Einsatz kommt zurück. */
 object Del {
-    var c by mutableStateOf<Own.C?>(null)
+    /** Claim-ID dessen, was gelöscht werden soll */
+    var id by mutableStateOf("")
         private set
     var quote by mutableStateOf<JSONObject?>(null)
         private set
     var pw by mutableStateOf("")
+
+    /** Bei einem Kanal: der Name, zur Bestätigung eingetippt */
+    var word by mutableStateOf("")
     var msg by mutableStateOf("")
         private set
     var busy by mutableStateOf(false)
         private set
     var sent by mutableStateOf("")
         private set
+    val chan: Boolean get() = quote?.optString("kind") == "channel"
 
-    fun start(x: Own.C) {
-        c = x
+    fun start(x: Own.C) = check(x.claim, JSONObject().put("txid", x.txid).put("vout", x.vout))
+    fun start(x: Acc.Ch) = check(x.id, JSONObject().put("channel", x.id))
+
+    private fun check(x: String, o: JSONObject) {
+        id = x
         quote = null
         pw = ""
+        word = ""
         sent = ""
         msg = "prüfe …"
         work {
             msg = try {
-                val j = ask("/api/abandon/preview", JSONObject().put("txid", x.txid).put("vout", x.vout))
-                if (c !== x) return@work
+                val j = ask("/api/abandon/preview", o)
+                if (id != x) return@work
                 if (j.optBoolean("ok")) {
                     quote = j
                     ""
@@ -650,9 +553,14 @@ object Del {
     }
 
     fun go() {
-        val x = c ?: return
         val q = quote ?: return
         if (busy) return
+        val name = q.optString("name")
+        val ch = chan
+        if (ch && !word.trim().removePrefix("@").equals(name.removePrefix("@"), true)) {
+            msg = "Der Name stimmt nicht"
+            return
+        }
         if (pw.isEmpty()) {
             msg = "Bitte das Passwort eingeben"
             return
@@ -661,12 +569,20 @@ object Del {
         msg = "signiere und sende …"
         work {
             try {
-                val j = ask("/api/abandon/send", JSONObject().put("pw", pw).put("txid", x.txid).put("vout", x.vout).put("expect_amount", q.optLong("amount")).put("expect_fee", q.optLong("fee")))
+                val j = ask("/api/abandon/send", JSONObject().put("pw", pw).put("txid", q.optString("txid")).put("vout", q.optInt("vout")).put("expect_amount", q.optLong("amount")).put("expect_fee", q.optLong("fee")))
                 pw = ""
                 if (j.optBoolean("ok")) {
                     sent = j.optString("txid")
+                    quote = null
                     msg = ""
                     Own.touched()
+                    if (ch) {
+                        // Die Seite zeigt danach einen anderen Kanal, dort soll nichts mehr offen sein
+                        Mine.part = ""
+                        Mine.edit = false
+                        Store.say("Kanal gelöscht. Er verschwindet nach der Bestätigung (ca. 5 Minuten) für alle.")
+                        Acc.pull()
+                    }
                 } else msg = j.optString("error").ifEmpty { "Fehler" }
             } catch (e: Exception) {
                 msg = LOST
@@ -682,14 +598,25 @@ fun DelBody(cancel: () -> Unit) {
     val d = Del
     if (d.sent.isNotEmpty()) return Sent("Gesendet. Transaktion", d.sent, "Der Eintrag verschwindet nach der Bestätigung.")
     val q = d.quote ?: return Hint(d.msg)
-    val n = q.optString("title").ifEmpty { q.optString("name") }
-    T(if (german) "„$n“ löschen?" else "Delete “$n”?", 15f, 600, lh = 20f, raw = true)
+    val ch = d.chan
+    val name = q.optString("name")
+    val n = q.optString("title").ifEmpty { name }
+    T(if (ch) (if (german) "Kanal $name löschen?" else "Delete channel $name?") else if (german) "„$n“ löschen?" else "Delete “$n”?", 15f, 600, lh = 20f, raw = true)
     Column(Modifier.padding(top = 6.dp)) {
-        Say("Adresse", q.optString("name"))
+        Say("Adresse", name)
         Say("Einsatz zurück", f8(q.optLong("amount")))
         Say("Gebühr", feeLine(q))
-        Hint("Der Eintrag verschwindet nach der Bestätigung (ca. 5 Minuten) aus dem Netz. Wer ihn schon geladen hat, behält seine Kopie.", Modifier.padding(top = 6.dp))
+        if (ch) {
+            Hint("Der Kanal verschwindet nach der Bestätigung (ca. 5 Minuten) für alle und kommt nicht wieder. Wer ihm folgt, verliert ihn. Kommentare gehen in seinem Namen nicht mehr.", Modifier.padding(top = 6.dp), c = pal.fg)
+            val k = q.optInt("entries")
+            if (k > 0) Hint(
+                if (german) (if (k == 1) "Ein Eintrag von dir gehört" else "$k Einträge von dir gehören") + " zu diesem Kanal. Sie bleiben im Netz, stehen dann aber ohne Kanal da und lassen sich nur noch löschen, nicht mehr ändern. Willst du sie nicht behalten, lösche zuerst sie."
+                else (if (k == 1) "One of your entries belongs" else "$k of your entries belong") + " to this channel. They stay on the network, but without a channel, and can only be deleted, no longer changed. If you do not want to keep them, delete them first.",
+                Modifier.padding(top = 6.dp), raw = true, c = pal.fg,
+            )
+        } else Hint(if (q.optString("kind") == "collection") "Die Playlist verschwindet nach der Bestätigung (ca. 5 Minuten) aus dem Netz. Die Videos darin bleiben." else "Der Eintrag verschwindet nach der Bestätigung (ca. 5 Minuten) aus dem Netz. Wer ihn schon geladen hat, behält seine Kopie.", Modifier.padding(top = 6.dp))
     }
+    if (ch) PlainField(d.word, (if (german) "Zur Bestätigung den Namen eintippen: " else "Type the name to confirm: ") + name, Modifier.padding(top = 10.dp)) { d.word = it }
     PwField(d.pw, { d.pw = it }, "Passwort zur Bestätigung", Modifier.padding(top = 10.dp).fillMaxWidth()) { d.go() }
     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         T("Endgültig löschen", 14.5f, 500, Color.White, Modifier.clip(RoundedCornerShape(10.dp)).background(BAD.copy(alpha = if (d.busy) .5f else 1f)).tap { d.go() }.padding(13.dp, 11.dp))

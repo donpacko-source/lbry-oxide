@@ -49,6 +49,7 @@ function kopf(){const h=mk('header');h.id='klb';
  D.body.append(h)}
 /*---- Baum in der Seitenleiste, in schmalen Fenstern die Seite „Alle Bereiche“ ----*/
 function baum(){const s=id('side'),n=mk('nav');n.id='klbaum';n.setAttribute('aria-label',T('Bereiche'));n.append(mk('h1',null,T('Alle Bereiche')));
+ /*In schmalen Fenstern ist oben kein Platz für den Namen: Kanal, Wallet und Abmelden gibt es hier*/{const b=mk('button','klich','<span></span>');b.setAttribute('aria-label',T('Kanal wechseln'));b.onclick=e=>{e.stopPropagation();chMenu()};n.append(b)}
  B.forEach(b=>{if(!b){n.append(mk('hr'));return}const e=mk('button',b[3]?'unten':'',ic(b[2])+'<span></span><small></small>');q('span',e).textContent=T(b[1]);e.dataset.k=b[0];e.onclick=()=>geh(b[0]);n.append(e)});
  s.insertBefore(n,q('.sl',s));const f=q('.sf',s),sw=id('top_sw');if(f&&sw)f.prepend(sw)}
 function status(){const f=mk('footer');f.id='kls';f.innerHTML='<span class="klnd"><i></i><b></b></span><span id="kls_k"></span><span id="kls_m"></span><span id="kls_s"></span><span id="kls_l"></span>';D.body.append(f)}
@@ -82,6 +83,7 @@ let an2=0;function spaeter(){if(!an2)an2=setTimeout(()=>{an2=0;stand()},150)}
 function stand(){const t=seite(),ber=bereich(),n=id('klbaum');if(!n||!t||!sek(t))return;
  WEG.concat(DORT).forEach(s=>qa(s).forEach(l=>{schau(l);if(!l.classList.contains('klweg'))l.classList.add('klweg')}));
  const u=(UNTER[ber]?UNTER[ber]():[]);
+ {const b=q('.klich',n),name=id('whoami')?id('whoami').textContent:'';if(b&&b._n!==name){b._n=name;b.textContent='';const c=window.activeCh&&activeCh();b.append(avatar(name,'av',c&&c.claim_id),mk('span',null,''),mk('i',null,'▾'));q('span',b).textContent=name}}
  qa('button[data-k]',n).forEach(b=>{const on=b.dataset.k===ber;if(b.classList.contains('on')!==on)b.classList.toggle('on',on)});
  const k=ber+'|'+u.map(x=>x.t+':'+x.z+':'+(x.an?1:0)).join('|');
  if(n.klK!==k){n.klK=k;const a=q('.klu',n);if(a)a.remove();const o=q('button.on',n);if(o&&u.length>1){const d=mk('div','klu');u.forEach((x,i)=>{const b=mk('button',x.an?'an':'');b.append(x.t.replace(/^blobs$/,'Blobs'));if(x.z){const z=mk('small');z.textContent=x.z;b.append(z)}b.onclick=()=>{const y=(UNTER[bereich()]||(()=>[]))()[i];if(y)y.tun();zu();gleich()};d.append(b)});o.after(d)}}
@@ -94,7 +96,7 @@ const gr=b=>{const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1000&&i<4){b/=10
 const kz=(e,v)=>{e=id(e);if(e&&e.textContent!==v)e.textContent=v};
 function zahlen(s){if(!s)return;const f=id('kls'),l=q('.klnd',f),on=window.NODEON!==false;l.className='klnd'+(on?s.dht_running&&s.dht_contacts?' ok':' wa':'');const nt=T(on?'Node läuft':'Node ist aus');if(q('b',l).textContent!==nt)q('b',l).textContent=nt;
  kz('kls_k',s.dht_contacts!=null?nf(s.dht_contacts)+' '+T('Kontakte'):'');{const a=gr(s.used_bytes||0),l=gr(s.limit_bytes||0);kz('kls_s',s.used_bytes==null?'':T('{x} belegt').replace('{x}',(s.limit_bytes?(a[1]===l[1]?a[0]:a.join(' '))+' '+T('von')+' '+l.join(' '):a.join(' '))))}
- const j=(s.jobs||[]).filter(x=>!x.done&&!x.error);kz('kls_l',j.length?j.length+' '+T(j.length===1?'Download':'Downloads'):'')}
+ const j=(s.jobs||[]).filter(x=>x.running);kz('kls_l',j.length?j.length+' '+T(j.length===1?'Download':'Downloads'):'')}
 async function speicher(){if(D.hidden||!breit())return;try{const j=await (await fetch('/api/resources')).json();if(j.ok&&j.rss)kz('kls_m',fmt(j.rss).replace(/[.,]\d+(?= )/,'')+' '+T('Arbeitsspeicher').replace('Memory','memory'))}catch(e){}}
 function zahl(k,v){const e=q('#klbaum [data-k="'+k+'"] small');if(e&&e.textContent!==String(v||''))e.textContent=v||''}
 function guthaben(v){const b=id('klw');if(b){b.hidden=!v;b.textContent=v||''}zahl('wallet',breit()?'':v||'')}

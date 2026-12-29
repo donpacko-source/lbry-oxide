@@ -89,14 +89,24 @@ pub struct Meta<'a> {
 
 /// Tags aus Komma-Liste: klein, ohne Leerraum am Rand, höchstens 5, je höchstens 50 Zeichen.
 pub fn parse_tags(s: &str) -> Vec<String> {
+    keep_tags(s, &[])
+}
+
+/// Tags beim Ändern eines Eintrags. Andere LBRY-Apps schreiben mehr als fünf und steuern mit manchen etwas, zum Beispiel, wer ein
+/// Video sehen darf: Was schon drin steht, bleibt genau so stehen, solange man es nicht selbst löscht.
+pub fn keep_tags(s: &str, old: &[String]) -> Vec<String> {
+    if !old.is_empty() && s == old.join(", ") {
+        return old.to_vec();
+    }
     let mut v: Vec<String> = Vec::new();
-    for t in s.split(',') {
-        let t = t.trim().to_lowercase();
-        if t.is_empty() || t.chars().count() > 50 || t.chars().any(|c| c.is_control()) || v.contains(&t) {
+    for t in s.split(',').map(str::trim) {
+        let had = old.iter().any(|o| o == t);
+        let t = if had { t.to_string() } else { t.to_lowercase() };
+        if t.is_empty() || !had && (t.chars().count() > 50 || t.chars().any(|c| c.is_control())) || v.contains(&t) {
             continue;
         }
         v.push(t);
-        if v.len() == TAGS_MAX {
+        if v.len() == TAGS_MAX.max(old.len()) {
             break;
         }
     }
@@ -148,6 +158,11 @@ pub fn lang_num(code: &str) -> Option<u64> {
     LANGS.iter().position(|l| *l == c).map(|i| i as u64)
 }
 
+/// Sprachcode zu einer Zahl aus dem Claim
+pub fn lang_code(n: u64) -> Option<&'static str> {
+    LANGS.get(n as usize).copied().filter(|l| !l.is_empty())
+}
+
 /// Lizenz-Schlüssel der Oberfläche → (Name, Adresse). Der Name steht so im Claim.
 pub fn license_info(key: &str) -> Option<(&'static str, &'static str)> {
     Some(match key {
@@ -162,6 +177,14 @@ pub fn license_info(key: &str) -> Option<(&'static str, &'static str)> {
         "arr" => ("All rights reserved", ""),
         _ => return None,
     })
+}
+
+/// Alle Schlüssel, die `license_info` kennt
+pub const LICENSES: [&str; 9] = ["pd", "cc0", "by", "by-sa", "by-nc", "by-nd", "by-nc-sa", "by-nc-nd", "arr"];
+
+/// Schlüssel zu einem Lizenznamen aus einem Eintrag, leer bei unbekannten
+pub fn license_key(name: &str) -> &'static str {
+    LICENSES.into_iter().find(|k| license_info(k).is_some_and(|l| l.0 == name)).unwrap_or("")
 }
 
 const AUTHOR_MAX: usize = 100;
@@ -199,22 +222,33 @@ pub struct Source<'a> {
     pub media_type: &'a str,
 }
 
-/// Prüft Titel, Beschreibung und Vorschaubild-Adresse.
-fn check_meta(meta: &Meta) -> Result<(), String> {
+/// Prüft Titel und Beschreibung. `was` ist der bisherige Eintrag: Andere LBRY-Apps erlauben längere Texte, so lang wie bisher dürfen sie bleiben.
+fn check_text(title: &str, description: &str, was: &crate::claim::ClaimInfo) -> Result<(), String> {
+    for (what, new, old, max) in [("Titel", title, &was.title, TITLE_MAX), ("Beschreibung", description, &was.description, DESC_MAX)] {
+        let max = max.max(old.chars().count());
+        if new.chars().count() > max {
+            return Err(format!("{what} zu lang (höchstens {max} Zeichen)"));
+        }
+        if new.chars().any(|c| c.is_control() && c != '\n' && !old.contains(c)) {
+            return Err("Titel/Beschreibung enthalten Steuerzeichen".into());
+        }
+    }
+    Ok(())
+}
+
+/// Der Eintrag, wie er bisher dasteht (Protobuf ohne Versionsbyte)
+fn info_of(m: &[u8]) -> Result<crate::claim::ClaimInfo, String> {
+    crate::claim::decode_value(&[&[0u8][..], m].concat())
+}
+
+/// Prüft Titel, Beschreibung und Vorschaubild-Adresse. `was`: der bisherige Eintrag, bei einem neuen leer
+fn check_meta(meta: &Meta, was: &crate::claim::ClaimInfo) -> Result<(), String> {
     if meta.title.trim().is_empty() {
         return Err("Titel fehlt".into());
     }
-    if meta.title.chars().count() > TITLE_MAX {
-        return Err(format!("Titel zu lang (höchstens {TITLE_MAX} Zeichen)"));
-    }
-    if meta.description.chars().count() > DESC_MAX {
-        return Err(format!("Beschreibung zu lang (höchstens {DESC_MAX} Zeichen)"));
-    }
-    if meta.title.chars().chain(meta.description.chars()).any(|c| c.is_control() && c != '\n') {
-        return Err("Titel/Beschreibung enthalten Steuerzeichen".into());
-    }
+    check_text(meta.title, meta.description, was)?;
     let u = meta.thumbnail_url.trim();
-    if !u.is_empty() && (!(u.starts_with("https://") || u.starts_with("http://")) || u.len() > 400 || u.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '<' || c == '>')) {
+    if !u.is_empty() && u != was.thumbnail_url.trim() && (!(u.starts_with("https://") || u.starts_with("http://")) || u.len() > 400 || u.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '<' || c == '>')) {
         return Err("Vorschaubild-Adresse ungültig (nur http/https, ohne Leerzeichen)".into());
     }
     Ok(())
@@ -223,16 +257,13 @@ fn check_meta(meta: &Meta) -> Result<(), String> {
 /// Höchstzahl Einträge einer Playlist (hält den Claim weit unter der Größengrenze der Chain).
 pub const COLLECTION_MAX: usize = 200;
 
-/// Protobuf einer Sammlung (Playlist), Schema lbryio/types v2: Claim.collection = 3, ClaimList { list_type = 1 (0 = COLLECTION,
-/// wird als Standardwert nicht geschrieben), claim_references = 2 (je ClaimReference { claim_hash = 1, 20 Byte in Chain-Reihenfolge }) }.
-/// `ids` sind Claim-IDs in Anzeige-Reihenfolge (Hex); die Reihenfolge der Playlist bleibt erhalten.
-pub fn collection_message(ids: &[String], meta: &Meta) -> Result<Vec<u8>, String> {
-    check_meta(meta)?;
+/// Verweise einer Playlist (Feld 2 der ClaimList), in der Reihenfolge der Anzeige
+fn references(ids: &[String], max: usize) -> Result<Vec<u8>, String> {
     if ids.is_empty() {
         return Err("Die Playlist ist leer".into());
     }
-    if ids.len() > COLLECTION_MAX {
-        return Err(format!("Zu viele Einträge (höchstens {COLLECTION_MAX})"));
+    if ids.len() > max {
+        return Err(format!("Zu viele Einträge (höchstens {max})"));
     }
     let mut seen = std::collections::HashSet::new();
     let mut list = Vec::new();
@@ -250,8 +281,16 @@ pub fn collection_message(ids: &[String], meta: &Meta) -> Result<Vec<u8>, String
         put_bytes(1, &h, &mut r);
         put_bytes(2, &r, &mut list);
     }
+    Ok(list)
+}
+
+/// Protobuf einer Sammlung (Playlist), Schema lbryio/types v2: Claim.collection = 3, ClaimList { list_type = 1 (0 = COLLECTION,
+/// wird als Standardwert nicht geschrieben), claim_references = 2 (je ClaimReference { claim_hash = 1, 20 Byte in Chain-Reihenfolge }) }.
+/// `ids` sind Claim-IDs in Anzeige-Reihenfolge (Hex); die Reihenfolge der Playlist bleibt erhalten.
+pub fn collection_message(ids: &[String], meta: &Meta) -> Result<Vec<u8>, String> {
+    check_meta(meta, &Default::default())?;
     let mut m = Vec::new();
-    put_bytes(3, &list, &mut m);
+    put_bytes(3, &references(ids, COLLECTION_MAX)?, &mut m);
     append_meta(meta, &mut m);
     Ok(m)
 }
@@ -286,42 +325,111 @@ fn read_varint(m: &[u8], j: &mut usize) -> Result<u64, String> {
     Err("Claim-Wert: Zahl zu lang".into())
 }
 
-/// Ändert Titel, Beschreibung, Vorschaubild und Tags eines bestehenden Stream-Claims (Protobuf ohne Signatur).
-/// Alles andere (Datei, Hashes, Zeitpunkt, unbekannte Felder) wird unverändert übernommen.
-pub fn edit_message(old: &[u8], meta: &Meta) -> Result<Vec<u8>, String> {
-    check_meta(meta)?;
-    let mut out = Vec::with_capacity(old.len() + 64);
+/// Felder eines Claims und seines Stream-Teils (Schema lbryio/types v2)
+const CLAIM_FIELDS: [u32; 10] = [1, 2, 3, 4, 8, 9, 10, 11, 12, 13];
+const STREAM_FIELDS: [u32; 10] = [1, 2, 3, 4, 5, 6, 10, 11, 12, 13];
+
+/// Setzt Felder in aufsteigender Reihenfolge zusammen, Unbekanntes ans Ende: So schreibt sie auch das lbry-sdk. Das ist Pflicht, denn
+/// Suchserver und andere LBRY-Apps lesen einen Eintrag ein, schreiben ihn neu und prüfen damit die Unterschrift des Kanals. Stünden die
+/// Felder anders, gälte der Eintrag dort als nicht unterschrieben.
+fn ordered(mut parts: Vec<(u32, Vec<u8>)>, known: &[u32]) -> Vec<u8> {
+    parts.sort_by_key(|(f, _)| if known.contains(f) { *f } else { u32::MAX });
+    parts.into_iter().flat_map(|x| x.1).collect()
+}
+
+fn parts_of(m: &[u8]) -> Result<Vec<(u32, Vec<u8>)>, String> {
+    Ok(raw_fields(m)?.into_iter().map(|(f, a, b)| (f, m[a..b].to_vec())).collect())
+}
+
+/// Inhalt eines Feldes mit Längenangabe
+fn inner(field: &[u8]) -> Result<&[u8], String> {
     let mut j = 0usize;
-    let mut has_stream = false;
-    while j < old.len() {
-        let start = j;
-        let tag = read_varint(old, &mut j)?;
-        let field = (tag >> 3) as u32;
-        match tag & 7 {
-            0 => {
-                read_varint(old, &mut j)?;
-            }
-            1 => j = j.checked_add(8).filter(|e| *e <= old.len()).ok_or("Claim-Wert: unerwartetes Ende")?,
-            2 => {
-                let n = read_varint(old, &mut j)? as usize;
-                j = j.checked_add(n).filter(|e| *e <= old.len()).ok_or("Claim-Wert: unerwartetes Ende")?;
-            }
-            5 => j = j.checked_add(4).filter(|e| *e <= old.len()).ok_or("Claim-Wert: unerwartetes Ende")?,
-            _ => return Err("Claim-Wert: unbekannter Feldtyp".into()),
-        }
-        if field == 1 {
-            has_stream = true;
-        }
-        if matches!(field, 8..=11) {
-            continue;
-        }
-        out.extend_from_slice(&old[start..j]);
-    }
-    if !has_stream {
+    read_varint(field, &mut j)?;
+    let n = read_varint(field, &mut j)? as usize;
+    field.get(j..j + n).ok_or_else(|| "Claim-Wert: unerwartetes Ende".to_string())
+}
+
+/// Stehen die Felder so, dass andere Apps die Unterschrift anerkennen? Bis 0.8.1 stimmte das nach einer Änderung nicht immer.
+pub fn is_ordered(m: &[u8]) -> bool {
+    let up = |m: &[u8]| raw_fields(m).is_ok_and(|f| f.windows(2).all(|w| w[0].0 <= w[1].0));
+    up(m) && parts_of(m).is_ok_and(|p| p.iter().filter(|x| x.0 == 1).all(|x| inner(&x.1).is_ok_and(up)))
+}
+
+/// Ändert den Stream-Teil eines Eintrags. Alles andere bleibt, wie es ist.
+fn map_stream(old: &[u8], f: impl FnOnce(&mut Vec<(u32, Vec<u8>)>)) -> Result<Vec<u8>, String> {
+    let mut top = parts_of(old)?;
+    let at: Vec<usize> = top.iter().enumerate().filter(|x| x.1 .0 == 1).map(|x| x.0).collect();
+    let [i] = at[..] else { return Err("Das ist kein Stream-Claim".into()) };
+    let mut parts = parts_of(inner(&top[i].1)?)?;
+    f(&mut parts);
+    let mut n = Vec::new();
+    put_bytes(1, &ordered(parts, &STREAM_FIELDS), &mut n);
+    top[i].1 = n;
+    Ok(ordered(top, &CLAIM_FIELDS))
+}
+
+/// Ändert Titel, Beschreibung, Vorschaubild und Tags eines bestehenden Eintrags (Protobuf ohne Signatur).
+/// Alles andere (Datei, Hashes, Zeitpunkt, Sprache, unbekannte Felder) wird unverändert übernommen.
+fn with_meta(old: &[u8], meta: &Meta) -> Result<Vec<(u32, Vec<u8>)>, String> {
+    check_meta(meta, &info_of(old)?)?;
+    let mut top = parts_of(old)?;
+    top.retain(|x| !matches!(x.0, 8..=11));
+    let mut m = Vec::new();
+    append_meta(meta, &mut m);
+    top.extend(parts_of(&m)?);
+    Ok(top)
+}
+
+pub fn edit_message(old: &[u8], meta: &Meta) -> Result<Vec<u8>, String> {
+    let top = with_meta(old, meta)?;
+    if !top.iter().any(|x| x.0 == 1) {
         return Err("Das ist kein Stream-Claim".into());
     }
-    append_meta(meta, &mut out);
-    Ok(out)
+    map_stream(&ordered(top, &CLAIM_FIELDS), |_| ())
+}
+
+/// Ändert eine Playlist: Titel, Beschreibung, Vorschaubild, Tags und auf Wunsch die Einträge. Die Art der Liste und alles Übrige bleiben.
+pub fn collection_edit_message(old: &[u8], ids: Option<&[String]>, meta: &Meta) -> Result<Vec<u8>, String> {
+    let mut top = with_meta(old, meta)?;
+    let at = top.iter().position(|x| x.0 == 3).ok_or("Das ist keine Playlist")?;
+    if let Some(ids) = ids {
+        let mut list = parts_of(inner(&top[at].1)?)?;
+        let had = list.iter().filter(|x| x.0 == 2).count();
+        list.retain(|x| x.0 != 2);
+        // Anderswo angelegte Playlists dürfen länger sein
+        list.extend(parts_of(&references(ids, COLLECTION_MAX.max(had))?)?);
+        let mut n = Vec::new();
+        put_bytes(3, &ordered(list, &[1, 2]), &mut n);
+        top[at].1 = n;
+    }
+    Ok(ordered(top, &CLAIM_FIELDS))
+}
+
+/// Setzt Name und Adresse der Lizenz neu, leer = keine Angabe.
+pub fn with_license(old: &[u8], name: &str, url: &str) -> Result<Vec<u8>, String> {
+    check_extra(&Extra { license: name.into(), license_url: url.into(), ..Default::default() })?;
+    map_stream(old, |p| {
+        p.retain(|x| !matches!(x.0, 3 | 4));
+        for (f, v) in [(3, name.trim()), (4, url.trim())] {
+            if !v.is_empty() {
+                let mut b = Vec::new();
+                put_bytes(f, v.as_bytes(), &mut b);
+                p.push((f, b));
+            }
+        }
+    })
+}
+
+/// Tauscht die Datei eines Eintrags aus. Maße und Länge gehören zur Datei und werden mit ersetzt, der Zeitpunkt der Veröffentlichung bleibt.
+pub fn with_file(old: &[u8], src: &Source, width: u32, height: u32, duration: u32) -> Result<Vec<u8>, String> {
+    // Den Stream-Teil so bauen wie bei einer neuen Veröffentlichung und daraus nur nehmen, was die Datei beschreibt
+    let m = stream_message_ex(src, &Meta { title: "x", description: "", thumbnail_url: "", tags: vec![] }, 1, &Extra { width, height, duration, ..Default::default() })?;
+    let stream = parts_of(&m)?.into_iter().find(|x| x.0 == 1).ok_or("Das ist kein Stream-Claim")?;
+    let fresh = parts_of(inner(&stream.1)?)?;
+    map_stream(old, |p| {
+        p.retain(|x| !matches!(x.0, 1 | 10..=13));
+        p.extend(fresh.into_iter().filter(|x| matches!(x.0, 1 | 10..=13)));
+    })
 }
 
 /// Angaben eines Kanals, die sich ändern lassen (alles optional außer dass die Längen stimmen).
@@ -339,27 +447,16 @@ fn url_ok(u: &str) -> bool {
     u.is_empty() || ((u.starts_with("https://") || u.starts_with("http://")) && u.len() <= 400 && !u.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '<' || c == '>'))
 }
 
-fn check_chan(m: &ChanMeta) -> Result<(), String> {
-    if m.title.chars().count() > TITLE_MAX {
-        return Err(format!("Titel zu lang (höchstens {TITLE_MAX} Zeichen)"));
-    }
-    if m.description.chars().count() > DESC_MAX {
-        return Err(format!("Beschreibung zu lang (höchstens {DESC_MAX} Zeichen)"));
-    }
-    if m.title.chars().chain(m.description.chars()).any(|c| c.is_control() && c != '\n') {
-        return Err("Titel/Beschreibung enthalten Steuerzeichen".into());
-    }
-    if !url_ok(m.thumbnail_url.trim()) {
-        return Err("Profilbild-Adresse ungültig (nur http/https, ohne Leerzeichen)".into());
-    }
-    if !url_ok(m.cover_url.trim()) {
-        return Err("Banner-Adresse ungültig (nur http/https, ohne Leerzeichen)".into());
-    }
-    if !url_ok(m.website_url.trim()) {
-        return Err("Website-Adresse ungültig (nur http/https, ohne Leerzeichen)".into());
+/// Prüft, was sich gegenüber dem bisherigen Kanal ändert. Was andere LBRY-Apps hineingeschrieben haben, darf stehen bleiben.
+fn check_chan(m: &ChanMeta, was: &crate::claim::ClaimInfo) -> Result<(), String> {
+    check_text(m.title, m.description, was)?;
+    for (what, new, old) in [("Profilbild", m.thumbnail_url, &was.thumbnail_url), ("Banner", m.cover_url, &was.cover_url), ("Website", m.website_url, &was.website_url)] {
+        if new.trim() != old.trim() && !url_ok(new.trim()) {
+            return Err(format!("{what}-Adresse ungültig (nur http/https, ohne Leerzeichen)"));
+        }
     }
     let e = m.email.trim();
-    if !e.is_empty() && (e.len() > 100 || !e.contains('@') || e.chars().any(|c| c.is_whitespace() || c.is_control())) {
+    if !e.is_empty() && e != was.email.trim() && (e.len() > 100 || !e.contains('@') || e.chars().any(|c| c.is_whitespace() || c.is_control())) {
         return Err("E-Mail-Adresse ungültig".into());
     }
     Ok(())
@@ -393,7 +490,7 @@ fn raw_fields(old: &[u8]) -> Result<Vec<(u32, usize, usize)>, String> {
 /// Kanal-Claims. Öffentlicher Schlüssel, ausgewählte Claims (featured) und unbekannte Felder bleiben unverändert.
 /// `old` ist die Protobuf-Nachricht ohne das Versionsbyte.
 pub fn channel_edit_message(old: &[u8], m: &ChanMeta) -> Result<Vec<u8>, String> {
-    check_chan(m)?;
+    check_chan(m, &info_of(old)?)?;
     let top = raw_fields(old)?;
     let mut out = Vec::with_capacity(old.len() + 128);
     let mut found = false;
@@ -462,7 +559,7 @@ pub fn channel_edit_message(old: &[u8], m: &ChanMeta) -> Result<Vec<u8>, String>
     for tg in &m.tags {
         put_bytes(11, tg.as_bytes(), &mut out);
     }
-    Ok(out)
+    Ok(ordered(parts_of(&out)?, &CLAIM_FIELDS))
 }
 
 /// Protobuf des Stream-Claims (ohne Versionsbyte und Signatur).
@@ -494,35 +591,16 @@ pub fn parse_fee(cur: &str, amount: &str) -> Result<Option<crate::claim::Fee>, S
     Ok(Some(crate::claim::Fee { currency, amount, address: Vec::new() }))
 }
 
-/// Setzt oder entfernt den Preis in einer bestehenden Claim-Nachricht. Alles andere bleibt Byte für Byte gleich.
+/// Setzt oder entfernt den Preis in einer bestehenden Claim-Nachricht. Alles andere bleibt, wie es ist.
 pub fn with_fee(old: &[u8], fee: Option<&crate::claim::Fee>) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(old.len() + 48);
-    let mut found = false;
-    for (num, a, b) in raw_fields(old)? {
-        if num != 1 {
-            out.extend_from_slice(&old[a..b]);
-            continue;
-        }
-        found = true;
-        let mut j = a;
-        read_varint(old, &mut j)?;
-        read_varint(old, &mut j)?;
-        let st = &old[j..b];
-        let mut n = Vec::with_capacity(st.len() + 48);
-        for (f, x, y) in raw_fields(st)? {
-            if f != 6 {
-                n.extend_from_slice(&st[x..y]);
-            }
-        }
+    map_stream(old, |p| {
+        p.retain(|x| x.0 != 6);
         if let Some(f) = fee {
-            put_bytes(6, &fee_message(f), &mut n);
+            let mut b = Vec::new();
+            put_bytes(6, &fee_message(f), &mut b);
+            p.push((6, b));
         }
-        put_bytes(1, &n, &mut out);
-    }
-    if !found {
-        return Err("Das ist kein Stream-Claim".into());
-    }
-    Ok(out)
+    })
 }
 
 /// Repost wie im lbry-sdk: Claim { repost = 4: ClaimReference { claim_hash = 1 } }.
@@ -542,7 +620,7 @@ pub fn stream_message_ex(src: &Source, meta: &Meta, release_time: u64, extra: &E
     if src.file_hash.len() != 48 || src.sd_hash.len() != 48 {
         return Err("Hash hat nicht 48 Byte".into());
     }
-    check_meta(meta)?;
+    check_meta(meta, &Default::default())?;
     check_extra(extra)?;
     let mut source = Vec::new();
     put_bytes(1, src.file_hash, &mut source);
@@ -734,6 +812,101 @@ mod tests {
         assert!(edit_message(&old, &Meta { title: " ", description: "", thumbnail_url: "", tags: vec![] }).is_err());
         assert!(edit_message(&[0x42, 0x01], &Meta { title: "x", description: "", thumbnail_url: "", tags: vec![] }).is_err());
         assert!(edit_message(&old[..old.len() - 3], &Meta { title: "x", description: "", thumbnail_url: "", tags: vec![] }).is_err());
+    }
+
+    #[test]
+    fn aenderungen_stimmen_mit_lbry_sdk_ueberein() {
+        // Zeilen: Art, alt (hex), Titel, Beschreibung (\n=\\n), Bild, Tags, Preis, Lizenz, Datei, Einträge, neu (hex). „-“ = unverändert
+        let (mut n, mut lang) = (0, 0);
+        for l in include_str!("edit_vectors.txt").lines() {
+            let f: Vec<&str> = l.split('\t').collect();
+            assert_eq!(f.len(), 11, "{l}");
+            let (old, desc) = (crate::claim::from_hex(f[1]).unwrap(), f[3].replace("\\n", "\n"));
+            let meta = Meta { title: f[2], description: &desc, thumbnail_url: f[4], tags: parse_tags(f[5]) };
+            let mut m = if f[0] == "collection" { collection_edit_message(&old, Some(&f[9].split(',').map(|x| x.to_string()).collect::<Vec<_>>()), &meta).unwrap() } else { edit_message(&old, &meta).unwrap() };
+            if f[6] == "0" {
+                m = with_fee(&m, None).unwrap();
+            } else if f[6] != "-" {
+                let p: Vec<&str> = f[6].split(':').collect();
+                m = with_fee(&m, Some(&crate::claim::Fee { currency: p[0].parse().unwrap(), amount: p[1].parse().unwrap(), address: crate::claim::from_hex(p[2]).unwrap() })).unwrap();
+            }
+            if let Some((name, url)) = f[7].split_once('|') {
+                m = with_license(&m, name, url).unwrap();
+            }
+            if f[8] != "-" {
+                let p: Vec<&str> = f[8].split('|').collect();
+                let x = |i: usize| p[i].parse().unwrap();
+                m = with_file(&m, &Source { file_hash: &[0x77; 48], sd_hash: &[0x88; 48], file_name: p[0], size: p[1].parse().unwrap(), media_type: p[2] }, x(3), x(4), x(5)).unwrap();
+            }
+            assert_eq!(crate::claim::to_hex(&m), f[10], "{l}");
+            assert!(is_ordered(&old) && is_ordered(&m));
+            lang += crate::claim::decode_value(&[&[0u8][..], &m].concat()).unwrap().languages.len();
+            n += 1;
+        }
+        assert!(n == 52 && lang > 20, "{n} {lang}");
+        // So schrieb es 0.8.1: die Sprache vor dem Titel, der Preis hinter dem Video
+        let mut bad = Vec::new();
+        put_bytes(1, &[0x28, 1], &mut bad);
+        put_bytes(12, &[8, 34], &mut bad);
+        put_bytes(8, b"T", &mut bad);
+        assert!(!is_ordered(&bad));
+        let fixed = edit_message(&bad, &Meta { title: "T", description: "", thumbnail_url: "", tags: vec![] }).unwrap();
+        assert!(is_ordered(&fixed) && fixed.len() == bad.len());
+        let mut bad = Vec::new();
+        put_bytes(1, &[0x5a, 2, 8, 1, 0x32, 2, 8, 1], &mut bad);
+        assert!(!is_ordered(&bad) && is_ordered(&map_stream(&bad, |_| ()).unwrap()));
+    }
+
+    /// Odysee und LBRY Desktop erlauben längere Texte und mehr Tags. Wer nur den Titel ändert, darf davon nichts verlieren.
+    #[test]
+    fn fremde_angaben_bleiben_beim_aendern() {
+        let info = |m: &[u8]| info_of(m).unwrap();
+        let src = Source { file_hash: &[1; 48], sd_hash: &[2; 48], file_name: "a.mp4", size: 1, media_type: "video/mp4" };
+        let mut old = stream_message(&src, &Meta { title: "Alt", description: "", thumbnail_url: "", tags: vec![] }, 5).unwrap();
+        let long = "Zeile\tä\r\n".repeat(300);
+        let tags: Vec<String> = ["a", "b", "c", "d", "e", "f", "c:members-only", "C:Groß, mit Komma"].map(String::from).to_vec();
+        put_bytes(9, long.as_bytes(), &mut old);
+        put_bytes(10, &[&[0x2a, 9][..], b"lbry://x#"].concat(), &mut old);
+        tags.iter().for_each(|t| put_bytes(11, t.as_bytes(), &mut old));
+        assert_eq!((info(&old).description.chars().count(), info(&old).tags.len()), (2700, 8));
+        // Nur der Titel ist neu: Text, Bild und Tags stehen danach genau so da
+        let was = info(&old);
+        let new = info(&edit_message(&old, &Meta { title: "Neu", description: &was.description, thumbnail_url: &was.thumbnail_url, tags: keep_tags(&was.tags.join(", "), &was.tags) }).unwrap());
+        assert_eq!((new.title.as_str(), &new.description, new.thumbnail_url.as_str(), &new.tags), ("Neu", &long, "lbry://x#", &tags));
+        // Der Text darf so lang bleiben, wie er war, aber nicht länger werden. Neue Steuerzeichen gibt es nicht
+        let go = |d: &str| edit_message(&old, &Meta { title: "Neu", description: d, thumbnail_url: "", tags: vec![] });
+        assert!(go(&long[1..]).is_ok() && go(&format!("{}\u{7}", &long[4..])).is_err());
+        assert_eq!(go(&format!("{long}x")).unwrap_err(), "Beschreibung zu lang (höchstens 2700 Zeichen)");
+        // Bei neuen Einträgen gelten die gewohnten Grenzen
+        assert!(stream_message(&src, &Meta { title: "T", description: &long, thumbnail_url: "", tags: vec![] }, 5).is_err());
+        // Tags: einer weg, einer dazu, die Schreibweise der alten bleibt
+        let old_tags: Vec<String> = ["Musik", "b", "c", "d", "e", "c:unlisted"].map(String::from).to_vec();
+        assert_eq!(keep_tags("Musik, c, d, e, c:unlisted, NEU", &old_tags), ["Musik", "c", "d", "e", "c:unlisted", "neu"]);
+        assert_eq!(keep_tags("Musik, b, c, d, e, c:unlisted, neu", &old_tags).len(), 6);
+        assert_eq!(keep_tags("", &old_tags), Vec::<String>::new());
+        // Kanal: dieselbe Regel, auch für eine Website ohne https
+        let mut ch = crate::channel::channel_value(&[7u8; 33], "Kanal", "").unwrap()[1..].to_vec();
+        put_bytes(9, long.as_bytes(), &mut ch);
+        let mut web = parts_of(&ch).unwrap();
+        let at = web.iter().position(|x| x.0 == 2).unwrap();
+        let mut c2 = inner(&web[at].1).unwrap().to_vec();
+        put_bytes(3, b"www.x.test", &mut c2);
+        let mut n = Vec::new();
+        put_bytes(2, &c2, &mut n);
+        web[at].1 = n;
+        let ch: Vec<u8> = web.into_iter().flat_map(|x| x.1).collect();
+        let c = info(&ch);
+        let m = |site: &str| channel_edit_message(&ch, &ChanMeta { title: "Neu", description: &c.description, thumbnail_url: "", cover_url: "", website_url: site, email: "", tags: vec![] });
+        assert_eq!((c.website_url.as_str(), info(&m("www.x.test").unwrap()).website_url.as_str()), ("www.x.test", "www.x.test"));
+        assert!(m("www.y.test").is_err());
+    }
+
+    #[test]
+    fn lizenz_schluessel() {
+        for k in LICENSES {
+            assert_eq!(license_key(license_info(k).unwrap().0), k);
+        }
+        assert_eq!((license_key(""), license_key("LBRY Inc")), ("", ""));
     }
 
     #[test]

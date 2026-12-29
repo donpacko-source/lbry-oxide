@@ -149,7 +149,12 @@ fn fake_hub(break_tx: bool) -> String {
                             let all = HDRS.lock().unwrap().clone();
                             let (s, n) = (ps[0] as usize, ps[1] as usize);
                             let end = (s + n).min(all.len() / 112);
-                            let hex = crate::claim::to_hex(&all[(s.min(end)) * 112..end * 112]);
+                            let mut hex = crate::claim::to_hex(&all[(s.min(end)) * 112..end * 112]);
+                            if n == 1 && hex.is_empty() {
+                                let mut hdr = vec![0u8; 112];
+                                hdr[100..104].copy_from_slice(&1_700_000_000u32.to_le_bytes());
+                                hex = crate::claim::to_hex(&hdr);
+                            }
                             format!("{{\"jsonrpc\":\"2.0\",\"result\":{{\"count\":{},\"hex\":\"{hex}\",\"max\":2016}},\"id\":{id}}}", end - s.min(end))
                         }
                         "blockchain.headers.subscribe" => {
@@ -164,11 +169,6 @@ fn fake_hub(break_tx: bool) -> String {
                                 Some((_, pos, br)) => format!("{{\"jsonrpc\":\"2.0\",\"result\":{{\"block_height\":3,\"pos\":{pos},\"merkle\":[{}]}},\"id\":{id}}}", br.iter().map(|b| format!("\"{b}\"")).collect::<Vec<_>>().join(",")),
                                 None => format!("{{\"jsonrpc\":\"2.0\",\"error\":{{\"code\":1,\"message\":\"kein Beweis\"}},\"id\":{id}}}"),
                             }
-                        }
-                        "blockchain.block.header" => {
-                            let mut hdr = vec![0u8; 112];
-                            hdr[100..104].copy_from_slice(&1_700_000_000u32.to_le_bytes());
-                            format!("{{\"jsonrpc\":\"2.0\",\"result\":\"{}\",\"id\":{id}}}", crate::claim::to_hex(&hdr))
                         }
                         "blockchain.estimatefee" => format!("{{\"jsonrpc\":\"2.0\",\"result\":0.0001,\"id\":{id}}}"),
                         "blockchain.transaction.broadcast" => {
@@ -403,7 +403,7 @@ fn aufloesen_und_suchen_gegen_attrappen_hub() {
         ];
         *HIST.lock().unwrap() = vec![(rx.txid(), 7), (sp.txid(), 0)];
         std::env::set_var("LBRY_HUBS", &good);
-        let (_srv, items) = wallet_history(&xpub).unwrap();
+        let (_srv, _, items) = wallet_history(&xpub, 0, HISTORY_PAGE).unwrap();
         assert_eq!(items.len(), 2);
         assert_eq!(items[0].txid, sp.txid()); // unbestätigt zuerst
         assert_eq!(
@@ -415,8 +415,17 @@ fn aufloesen_und_suchen_gegen_attrappen_hub() {
             (items[1].net, items[1].kind, items[1].time),
             (3 * DEWIES as i64, "Empfangen", Some(1_700_000_000))
         );
-        let js = parse_json(&history_json("x", &items)).unwrap();
+        let js = parse_json(&history_json("x", items.len(), &items)).unwrap();
         assert!(matches!(js.get("items"), Some(Json::Arr(a)) if a.len() == 2));
+        // Nur die neueste Seite: Die Münze stammt aus einer älteren Zahlung und wird dazugeholt, der Betrag stimmt trotzdem
+        let (_, total, page) = wallet_history(&xpub, 0, 1).unwrap();
+        assert_eq!((total, page.len(), page[0].net, page[0].fee, page[0].kind), (2, 1, -(DEWIES as i64) - 3100, Some(3100), "Gesendet"));
+        let (_, total, page) = wallet_history(&xpub, 1, HISTORY_PAGE).unwrap();
+        assert_eq!((total, page.len(), page[0].txid == rx.txid()), (2, 1, true));
+        assert!(wallet_history(&xpub, 9, HISTORY_PAGE).unwrap().2.is_empty());
+        // Für die Benachrichtigungen: alle Zahlungen, ausgewertet nur die neuen
+        let (all, new) = wallet_news(&xpub, 40, |_, h| h > 0).unwrap();
+        assert_eq!((all.len(), new.len(), new[0].kind), (2, 1, "Empfangen"));
         // veränderte Transaktion: Hash passt nicht zur ID -> Fehler statt falscher Anzeige
         let mut bad = rx.serialize();
         bad[6] ^= 1;
@@ -424,7 +433,7 @@ fn aufloesen_und_suchen_gegen_attrappen_hub() {
             (rx.txid(), crate::claim::to_hex(&bad)),
             (sp.txid(), crate::claim::to_hex(&sp.serialize())),
         ];
-        assert!(wallet_history(&xpub)
+        assert!(wallet_history(&xpub, 0, HISTORY_PAGE)
             .unwrap_err()
             .contains("Hash passt nicht"));
         // einzelne fremde Adresse ansehen (Großschreibung der Tastatur wird verziehen)
@@ -477,24 +486,24 @@ fn aufloesen_und_suchen_gegen_attrappen_hub() {
         *MERKLE.lock().unwrap() = vec![(rx.txid(), 0, vec![disp(&i1)]), (sp.txid(), 1, vec![disp(&i0)])];
         *TXS.lock().unwrap() = vec![(rx.txid(), crate::claim::to_hex(&rx.serialize())), (sp.txid(), crate::claim::to_hex(&sp.serialize()))];
         *HIST.lock().unwrap() = vec![(rx.txid(), 3), (sp.txid(), 3)];
-        let (_s, items) = wallet_history(&xpub).unwrap();
+        let (_s, _, items) = wallet_history(&xpub, 0, HISTORY_PAGE).unwrap();
         assert_eq!(items.len(), 2);
         for it in &items {
             assert_eq!((it.proof, it.confirmations), ("ok", 5), "{:?}", it);
             assert_eq!(it.time, Some(1_000_000 + 3 * 150)); // Zeit aus dem eigenen Header
         }
-        let js = parse_json(&history_json("x", &items)).unwrap();
+        let js = parse_json(&history_json("x", items.len(), &items)).unwrap();
         assert!(matches!(js.get("items"), Some(Json::Arr(a)) if a[0].get("proof").and_then(|x| x.as_str()) == Some("ok")));
         // falscher Beweis vom Hub -> "fail"
         *MERKLE.lock().unwrap() = vec![(rx.txid(), 1, vec![disp(&i1)]), (sp.txid(), 1, vec![disp(&i0)])];
         crate::hub::clear_proven_for_tests();
-        let (_s, items2) = wallet_history(&xpub).unwrap();
+        let (_s, _, items2) = wallet_history(&xpub, 0, HISTORY_PAGE).unwrap();
         let by = |id: &str| items2.iter().find(|i| i.txid == id).unwrap().proof;
         assert_eq!((by(&rx.txid()), by(&sp.txid())), ("fail", "ok"));
         // kein Beweis vom Hub -> "none" (unbekannt), nicht "ok"
         *MERKLE.lock().unwrap() = vec![];
         crate::hub::clear_proven_for_tests();
-        let (_s, items3) = wallet_history(&xpub).unwrap();
+        let (_s, _, items3) = wallet_history(&xpub, 0, HISTORY_PAGE).unwrap();
         assert!(items3.iter().all(|i| i.proof == "none"));
         *TXS.lock().unwrap() = vec![];
         *HIST.lock().unwrap() = vec![];

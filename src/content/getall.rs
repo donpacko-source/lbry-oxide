@@ -168,6 +168,8 @@ fn run(id: &str, tcp_port: u16) {
                 if matches!(crate::streams::info(&sd), Some(i) if i.complete()) {
                     fails_in_row = 0;
                     with(|s| s.done += 1);
+                } else if crate::pause::is(&sd) {
+                    with(|s| s.skipped += 1);
                 } else {
                     fails_in_row += 1;
                     with(|s| s.failed += 1);

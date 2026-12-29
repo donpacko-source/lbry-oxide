@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter
 PKG = "org.lbryoxide.app"
 PORT = "5780"
 # Der Prüflauf ist auf drei Rechner verteilt (siehe android.yml). NUR: von Hand gewählte Teile, dann nur auf einem
-TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("tempo", "bereiche", "studio", "kdf", "laden", "sichern", "klassisch"), "drei": ("system", "creator", "artikel", "live", "passwort", "zeichen", "melden")}
+TEILE = {"eins": ("wallet", "handel", "bild", "software", "kanal"), "zwei": ("tempo", "bereiche", "studio", "kdf", "laden", "sichern", "klassisch"), "drei": ("system", "creator", "artikel", "live", "passwort", "konten", "zeichen", "melden")}
 NUR = os.environ.get("NUR", "").strip()
 MEINE = tuple(NUR.split()) if NUR else TEILE.get(os.environ.get("TEIL", ""), sum(TEILE.values(), ()))
 
@@ -494,6 +494,18 @@ def handel():
         press(t, 3, up=False)
         pages("h0_" + t.lower(), 2 if t != "Send" else 1)
         oben(1)
+    # Eine Einzahlung muss erscheinen, ohne dass man die App neu startet
+    press("Overview", 2, up=False)
+    v, h = pruef_daten.wallet("/api/wallet/view"), pruef_daten.wallet("/api/wallet/history")
+    v.update(confirmed=v["confirmed"] + 500000000)
+    h["items"].insert(0, dict(h["items"][0], net=500000000, height=1700200, time=int(time.time()) - 60, txid="12" * 32))
+    MELD.update({"/api/wallet/view": v, "/api/wallet/history": h})
+    da = next((5 * i for i in range(1, 13) if time.sleep(5) or find(r".*17[.,]34567890.*")), None)
+    shot("h0_einzahlung")
+    press("History", 3, up=False)
+    print("EINZAHLUNG", f"steht nach {da} s da" if da else "FEHLT, die App hat nicht nachgesehen", "| im Verlauf:", [t for t in texts(40) if re.search(r"\+?5[.,]0{8}", t)] or "FEHLT")
+    MELD.clear()
+    oben(1)
     press("Trading", 9, up=False)
     pages("h1_chart", 2)
     print("  Chart", texts(60))
@@ -577,8 +589,13 @@ def punkte(title):
 
 def creator():
     """Mein Kanal und Creator mit einem erdachten Kanal, danach das Hochladen einer echten Datei."""
-    falsch(("/api/",), "creator")
+    falsch(("/api/", "/file/"), "creator")
     neu()
+    tap(400, 180)
+    time.sleep(2)
+    shot("m0_namensmenue")
+    print("MENÜ AM NAMEN", texts(30))
+    adb("shell", "input", "keyevent", "4")
     area("kanal", 9)
     pages("m1_kanal", 1)
     print("KANAL", texts(40))
@@ -603,6 +620,11 @@ def creator():
     press("Comments", 1, up=False)
     press("Followers", 3)
     shot("m8_follower")
+    press("Followers", 1, up=False)
+    if press("Delete channel", 4):
+        pages("m9_kanal_loeschen", 2)
+        print("  Kanal löschen", texts(60)[-14:])
+        press("Delete channel", 1, up=False)
     mem("kanal")
     area("upload", 9)
     print("CREATOR", texts(60))
@@ -611,9 +633,27 @@ def creator():
     punkte("Mein erstes Video.*")
     shot("n2_menue")
     if press("Edit", 2):
-        press("Check cost", 3)
-        shot("n3_aendern")
-        print("  Ändern", texts(40))
+        pages("n3_aendern", 2)
+        if press("License: not specified", 2):
+            shot("n3_lizenz")
+            direkt("CC BY 4.0.*", 2)
+        if press("Or take a prepared file", 2):
+            direkt("urlaub.mp4.*", 4)
+        press("Check cost", 4)
+        shot("n3_kosten")
+        print("  Ändern", texts(60))
+        press("Cancel", 2)
+        oben(5)
+    punkte("Notizen zum LBRY-Netz")
+    if press("Edit", 2) and press("Edit text", 5):
+        shot("n3_text")
+        print("  Text ändern", texts(60))
+        press("Cancel", 2)
+    oben(5)
+    if roll("Bild vom neuen Aufbau", n=12):
+        shot("n3_ohne_kanal")
+        print("  Hinweis zur Unterschrift", [x for x in texts(60) if "Other LBRY apps" in x] or "FEHLT")
+    oben(8)
     punkte("Mein erstes Video.*") if roll("Mein erstes Video.*", up=False) else None
     punkte("Mein erstes Video.*")
     if press("Delete", 3):
@@ -625,6 +665,15 @@ def creator():
         if not press(name, 5):
             continue
         if key == "pq":
+            shot("o_pq_eigene")
+            if press("Edit", 6):
+                pages("o_pq_aendern", 2)
+                print("  Playlist ändern", texts(60))
+                press("Cancel", 2)
+            oben(4)
+            if press("Delete", 4):
+                shot("o_pq_loeschen")
+                press("Cancel", 1)
             press("Load my videos", 3)
             oben()
         if key == "bk":
@@ -1456,6 +1505,33 @@ def sichern():
     print("ECHT mit WLAN nach", i * 4 + 4, "s (erwartet open 0)", stand())
 
 
+def glocke(l):
+    """Antwortet wie die Glocke des Nodes. `l`: Nachrichten, die neueste zuletzt. Was gesehen und gelesen ist, merkt sie sich wie der Node."""
+    s = dict(rev=1, seen=0, off="")
+
+    def stand(q=None, b=None):
+        rev = s["rev"] * 1000 + len(l)
+        if q and q.get("rev") == str(rev):
+            return dict(ok=True, same=True, rev=rev)
+        if q and q.get("look"):
+            s["seen"] = len(l)
+        return dict(ok=True, n=len(l), seen=s["seen"], new=sum(i >= s["seen"] and not x.get("read") for i, x in enumerate(l)), off=[], version=True, rev=rev,
+                    items=[dict(dict(g="", about="", to="", thumb="", num=0, read=False, on=False), **x, n=i + 1, new=i >= s["seen"]) for i, x in reversed(list(enumerate(l)))])
+
+    def seen(q, b):
+        s["seen"], s["rev"] = max(s["seen"], json.loads(b)["n"]), s["rev"] + 1
+        return stand()
+
+    def read(q, b):
+        j = json.loads(b)
+        for i, x in enumerate(l):
+            if x["id"] == j.get("id") or i < j.get("n", 0):
+                x["read"] = True
+        s["rev"] += 1
+        return stand()
+    MELD.update({"/api/notes": stand, "/api/notes/seen": seen, "/api/notes/read": read})
+
+
 def melden():
     """Benachrichtigungen: nur wenn die App nicht zu sehen ist, von allen Arten, und ein Tipp führt an die richtige Stelle."""
     adb("root")
@@ -1463,30 +1539,32 @@ def melden():
     adb("forward", "tcp:" + PORT, "tcp:" + PORT)
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     falsch(("/api/",), "creator")
-    leer = {"/api/feed/notes": dict(ok=True, notes=[]), "/api/plive/list": dict(ok=True, items=[]), "/api/subs": dict(ok=True, subs=[], now=0), "/api/feed": dict(ok=True, posts=[]), "/api/comments": dict(ok=True, items=[])}
-    MELD.update(leer)
+    l = []
+    glocke(l)
     neu(20)
     t = int(time.time())
-    note = lambda i, k, n, x, on="": dict(id=i, ts=t + 5, ch="d1" * 20, name=n, t=x, on=on, k=k)
-    MELD["/api/feed/notes"] = dict(ok=True, notes=[note("a0", "reply", "@anna", "Kam schon an, während die App offen ist")])
+    note = lambda i, k, n, x, **z: dict(id=i, t=t + 5, ch="d1" * 20, name=n, text=x, k=k, **z)
+    MELD["/api/channel"] = dict(ok=True, total=2, items=[dict(kind="stream", claim_id="c%d" % i * 20, name="v%d" % i, title=x, url="lbry://@technikkanal#d/v%d" % i, channel_id="d5" * 20, sd_hash="ab" * 48, size=9 ** 8, media_type="video/mp4", duration=300, release_time=t - i * 86400 * 9) for i, x in enumerate(("Neuer Akku im Test", "Älteres Video"))])
+    l.append(note("a0", "reply", "@anna", "Kam schon an, während die App offen ist", g="f"))
     time.sleep(65)
     meldungen("App offen, etwas Neues ist da (erwartet: keine)")
     shot("x0_offen")
     adb("shell", "input", "keyevent", "3")
     time.sleep(3)
     print("WECKER", [z.strip()[:200] for z in adb("shell", "dumpsys", "alarm").splitlines() if "TICK" in z][:4])
-    MELD["/api/feed/notes"]["notes"] += [note("a1", "reply", "@ben", "Bei mir läuft es seit gestern ohne Probleme.", "Neue Version"), note("a2", "mention", "@werk", "Frag am besten @donpacko"), note("a3", "like", "@anna", ""), note("a4", "repost", "@ben", "")]
-    MELD["/api/plive/list"] = dict(ok=True, items=[dict(sess="s1", name="@garten", title="Werkstatt am Abend", follow=True, mine=False)])
-    MELD["/api/subs"] = dict(ok=True, now=t, subs=[dict(id="d5" * 20, name="@technikkanal", auto=False, announce=False, last_check=int(time.time()) + 2, last_new=1), dict(id="d6" * 20, name="@alt", auto=False, announce=False, last_check=int(time.time()), last_new=0)])
-    MELD["/api/channel"] = dict(ok=True, total=2, items=[dict(kind="stream", claim_id="c%d" % i * 20, name="v%d" % i, title=x, url="lbry://@technikkanal#d/v%d" % i, channel_id="d5" * 20, sd_hash="ab" * 48, size=9 ** 8, media_type="video/mp4", duration=300, release_time=t - i * 86400 * 9) for i, x in enumerate(("Neuer Akku im Test", "Älteres Video"))])
-    MELD["/api/comments"] = dict(ok=True, total=1, items=[dict(id="k9", channel_id="d2" * 20, channel_name="@ben", text="Läuft das auch auf dem Pi 5?", time=t + 9, parent_id="")])
+    m = pruef_daten.CL[0]["claim_id"]
+    l += [note("a1", "reply", "@ben", "Bei mir läuft es seit gestern ohne Probleme.", g="f", about="Neue Version", to="51" * 32), note("a2", "mention", "@werk", "Frag am besten @donpacko", g="f", to="52" * 32),
+          note("a3", "like", "@anna", "", g="f", about="Neue Version", to="51" * 32), note("a4", "repost", "@ben", "", g="f", about="Neue Version", to="51" * 32),
+          note("a5", "comment", "@ben", "Läuft das auch auf dem Pi 5?", g="v", about="Mein erstes Video über den Node", to=m, on=True), note("a6", "lbc", "", "tip", g="v", num=500000000, about="Mein erstes Video über den Node", to="ab" * 32),
+          note("a7", "lbc", "", "", g="v", num=100000000000, to="ac" * 32), note("a8", "video", "@technikkanal", "Neuer Akku im Test", g="a", to="c0" * 20, on=True), note("a9", "live", "@garten", "Werkstatt am Abend", g="a", to="s1"),
+          note("b1", "swap", "LTC", "1840.50000000 LBC", g="h", num=0, about="0.04400000 LTC", to="u1")]
     # Bildschirm aus, Handy in Ruhe, dann der Wecker, den sonst Android alle 15 Minuten schickt
     adb("shell", "input", "keyevent", "223")
     adb("shell", "dumpsys", "deviceidle", "force-idle")
     time.sleep(62)
     print("WECKEN", adb("shell", "am", "broadcast", "-a", "org.lbrynode.TICK", "-p", PKG).strip()[-120:])
     time.sleep(25)
-    l = meldungen("App im Hintergrund, Bildschirm aus (erwartet: Kommentar, Antwort, Erwähnung, live, Video, Reaktionen)")
+    n = meldungen("App im Hintergrund, Bildschirm aus (erwartet: Antwort, Erwähnung, Kommentar, zweimal LBC, Video, live, Swap, zwei Reaktionen in einer)")
     adb("shell", "dumpsys", "deviceidle", "unforce")
     adb("shell", "input", "keyevent", "224")
     adb("shell", "wm", "dismiss-keyguard")
@@ -1494,7 +1572,7 @@ def melden():
     adb("shell", "cmd", "statusbar", "expand-notifications")
     time.sleep(3)
     shot("x1_leiste")
-    if len(l) > 3:
+    if len(n) > 3:
         press("technikkanal.*|LBRY Oxide", 5)
         shot("x2_gruppe")
         print("NACH TIPP", texts(16))
@@ -1506,8 +1584,8 @@ def melden():
     # Dasselbe noch einmal: nichts darf doppelt kommen
     adb("shell", "cmd", "notification", "cancel-all")
     time.sleep(190)
-    meldungen("nach weiteren drei Minuten")
-    for k, w in (("comment", "km"), ("swap", "handel"), ("reply", "feed")):
+    meldungen("nach weiteren drei Minuten (erwartet: keine)")
+    for k, w in (("comment", "km"), ("swap", "handel"), ("lbc", "verlauf"), ("reply", "feed")):
         adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity", "--es", "bell", k)
         time.sleep(5)
         shot("x3_" + w)
@@ -1518,9 +1596,19 @@ def melden():
     if b:
         tap(b[0] + 160, b[1])
         time.sleep(3)
-        shot("x4_glocke")
-        print("IN DER GLOCKE", texts(40))
+        pages("x4_glocke", 2)
+        print("IN DER GLOCKE", texts(60))
         meldungen("Glocke gelesen (erwartet: keine)")
+        oben(2)
+        k = re.search(r'content-desc="Choose what appears here"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', BAUM[0]) or (nodes() and re.search(r'content-desc="Choose what appears here"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', BAUM[0]))
+        if k:
+            a, b, c, d = map(int, k.groups())
+            tap((a + c) // 2, (b + d) // 2)
+            time.sleep(2)
+            shot("x5_auswahl")
+            print("AUSWAHL", texts(40))
+        else:
+            print("AUSWAHL: Zahnrad nicht gefunden")
     MELD.clear()
     falsch(())
     crash()
@@ -1585,9 +1673,18 @@ def kanal():
     falsch(("/api/nichts",))
     own = re.search(r'versionName = "([0-9.]+)"', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "app/build.gradle.kts"), encoding="utf-8").read()).group(1)
     nxt = own.rsplit(".", 1)[0] + "." + str(int(own.rsplit(".", 1)[1]) + 1)
+    l = []
+    glocke(l)
     MELD["/api/update"] = dict(ok=True, on=True, own=own, version=nxt, newer=True, via="github", checked=int(time.time()), project="LBRY Oxide", channel="", url="https://github.com/donpacko-source/lbry-oxide/releases/latest")
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     neu(16)
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(3)
+    l.append(dict(id="u" + nxt, k="update", g="n", t=int(time.time()), ch="", name=nxt, text=own, to=""))
+    time.sleep(75)
+    print("MITTEILUNG", [z.strip() for z in adb("shell", "dumpsys", "notification", "--noredact").splitlines() if "android.title=" in z or "android.text=" in z][:8])
+    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
+    time.sleep(4)
     b = find("LBRY OXIDE")
     if b:
         tap(b[0] + 160, b[1])
@@ -1603,15 +1700,7 @@ def kanal():
         adb("shell", "input", "swipe", "1000", "1900", "1000", "1000", "300")
         time.sleep(1)
     shot("w7_node")
-    print("AUF DER NODE-SEITE", [x for x in texts(60) if re.search(r"ersion|0\.7", x)])
-    adb("shell", "am", "force-stop", PKG)
-    adb("shell", f"sed -i '/bell:/d' /data/data/{PKG}/shared_prefs/app.xml")
-    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
-    time.sleep(3)
-    adb("shell", "input", "keyevent", "3")
-    time.sleep(75)
-    print("MITTEILUNG", [z.strip() for z in adb("shell", "dumpsys", "notification", "--noredact").splitlines() if "android.title=" in z or "android.text=" in z][:8])
-    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity")
+    print("AUF DER NODE-SEITE", [x for x in texts(60) if re.search(r"ersion|0\.\d+\.\d", x)])
     MELD.clear()
     falsch(())
     crash()
@@ -1643,6 +1732,83 @@ def ecke():
     crash()
 
 
+def langsam(t):
+    """Einzeln tippen: Der langsame Emulator verschluckt sonst Tasten (eine echte Tastatur schreibt über einen anderen Weg)"""
+    for z in t:
+        adb("shell", "input", "text", "%s" if z == " " else z)
+
+
+def feld(pat, s):
+    """Wie type_in, nur langsam. Für Passwörter, bei denen kein Zeichen fehlen darf"""
+    if not press(pat, 1.5):
+        return False
+    langsam(s)
+    adb("shell", "input", "keyevent", "4")
+    time.sleep(1.5)
+    return True
+
+
+def konten():
+    """Mehrere Wallets am echten Node: ein zweites in der App anlegen, umbenennen, umschalten, am anderen anmelden. Nur leere Wegwerf-Wallets,
+    die Wörter kommen in kein Bild und in keine Ausgabe."""
+    adb("forward", "tcp:" + PORT, "tcp:" + PORT)
+    stand = lambda: [(w["nr"], w["name"], "aktiv" if w["active"] else "-", "offen" if w["unlocked"] else "zu") for w in api("/api/wallet/list").get("wallets", [])]
+    alt = "zweites.passwort.2"
+    if not api("/api/wallet/state").get("exists"):
+        api("/api/wallet/create", json.dumps(dict(pw=alt)))
+    print("KONTEN vorher", stand(), api("/api/wallet/unlock", json.dumps(dict(pw=alt))).get("unlocked"))
+    neu()
+    tap(400, 180)
+    time.sleep(2)
+    direkt("Another wallet", 4)
+    shot("k1_weiteres")
+    print("  Formular", texts(30))
+    if feld("Password \\(at least 12 characters\\)", "wallet.nummer.zwei") and feld("Repeat password", "wallet.nummer.zwei"):
+        press("Create wallet", 9)
+        print("  Wörter zu sehen:", bool(find("Your words.*|YOUR WORDS.*")), stand())
+        # Der Status des Nodes meldet inzwischen das neue Wallet. Die Wörter müssen trotzdem stehen bleiben
+        time.sleep(15)
+        print("  nach 15 s noch da:", bool(find("Your words.*|YOUR WORDS.*")))
+        press("I have written the words.*", 1.5)
+        press("Continue", 6)
+    area("wallet", 6)
+    roll("WALLETS ON THIS NODE|Wallets on this node")
+    shot("k2_liste")
+    print("  Liste", texts(60))
+    if press("Rename", 1.5):
+        langsam("Zweitkonto")
+        press("Save", 4)
+        print("  umbenannt", stand())
+    if press("Switch", 6):
+        print("  umgeschaltet", stand())
+        oben(3)
+        shot("k3_umgeschaltet")
+    adb("shell", "am", "start", "-n", PKG + "/org.lbrynode.droid.MainActivity", "--es", "area", "abos")
+    time.sleep(4)
+    tap(400, 180)
+    time.sleep(2)
+    shot("k4_menue")
+    print("  Menü", texts(24))
+    direkt("Log out", 3)
+    print("  abgemeldet", stand())
+    tap(400, 180)
+    time.sleep(2)
+    direkt("Log in", 3)
+    shot("k5_anmelden")
+    # Das andere Wallet wählen und mit dessen Passwort anmelden
+    n = [w["name"] for w in api("/api/wallet/list")["wallets"] if not w["active"]]
+    a = [w["name"] for w in api("/api/wallet/list")["wallets"] if w["active"]]
+    if direkt(re.escape(a[0]), 2) and direkt(re.escape(n[0]), 2):
+        direkt("Wallet password", 1.5)
+        langsam("wallet.nummer.zwei")
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1.5)
+        direkt("Log in", 9)
+    print("  angemeldet", stand())
+    shot("k6_angemeldet")
+    crash()
+
+
 def passwort():
     """Passwort vergessen: Wegwerf-Wallet anlegen, mit den Wörtern ein neues Passwort setzen."""
     adb("forward", "tcp:" + PORT, "tcp:" + PORT)
@@ -1664,10 +1830,6 @@ def passwort():
         g = [z for z in nodes() if z[0].startswith("12 words, sep")]
         tap(*g[0][1:3])
         time.sleep(1.5)
-        # Einzeln tippen: Der langsame Emulator verschluckt sonst Tasten (eine echte Tastatur schreibt über einen anderen Weg)
-        def langsam(t):
-            for z in t:
-                adb("shell", "input", "text", "%s" if z == " " else z)
         langsam(w)
         adb("shell", "input", "keyevent", "4")
         time.sleep(1.5)
@@ -2521,7 +2683,7 @@ try:
         bereiche()
     if "studio" in MEINE:
         studio()
-    for k in ("software", "artikel", "live", "ecke", "passwort", "zeichen", "melden", "laden", "sichern", "kanal", "klassisch"):
+    for k in ("software", "artikel", "live", "ecke", "passwort", "konten", "zeichen", "melden", "laden", "sichern", "kanal", "klassisch"):
         if k in MEINE:
             globals()[k]()
     adb("shell", "input", "keyevent", "4")

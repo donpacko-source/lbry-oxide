@@ -848,6 +848,11 @@ pub fn trade_cancel(uuid: &str) -> Result<String, String> {
     call(port, &pass, format!("{{\"method\":\"cancel_order\",\"uuid\":\"{uuid}\"}}"))
 }
 
+/// Läuft KDF gerade mit dem Handelskonto?
+pub fn account_on() -> bool {
+    mode_name() == "konto" && get_run().is_some()
+}
+
 /// Eigene Orders (`orders`) oder letzte Swaps (`swaps`), nur im Kontomodus.
 pub fn trade_list(kind: &str) -> Result<String, String> {
     if mode_name() != "konto" {

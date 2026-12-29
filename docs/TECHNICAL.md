@@ -362,6 +362,12 @@ damage appears in a short time, the check stops, because that points to a dying 
   `viewer_keep_min`, with `share_watched` = 1 after one day at the earliest.
 - If a video is deleted while it is still downloading, the download stops too.
 
+**Paused** (`src/content/pause.rs`, list in `paused.tsv`) **[in test]**.
+
+- `POST /api/pause/<SD hash>` pauses a download, `/api/pause/all` all that are running. The pieces already there stay. `POST /api/get/<SD hash>` continues.
+- While it is paused, no other task starts it either: not subscriptions, preserving or “Download all videos”, and not a restart. Watching it continues it.
+- `GET /api/status` lists it under `jobs` with `"state":"angehalten"` and the number of pieces that are there.
+
 ## 5. Announcing and searching in the DHT
 
 - **What is announced:** the SD blob and the first blob of every complete video, renewed every 6 hours. Entries expire after 24.
@@ -409,7 +415,8 @@ download about 480 MB of headers at the first start. There, every payment is mar
 **Few round trips:** what costs time here is mostly the distance. The node keeps up to three connections open for 60 seconds and asks for everything it already knows in one
 go: all transactions of a page at once, together with those of the channels the hub names along with them. With 100 ms of latency the first page of “Discover” takes 0.3 to
 0.5 instead of 2.9 seconds in a rebuilt setup. Balance and history are asked for many addresses at once: with 44 used addresses and 100 payments they are there after 0.5
-and 0.6 instead of 12 and 36 seconds (28 December, 100 ms of latency). What can be spent is still looked up address by address (`scan_account`), a test compares both ways.
+and 0.6 instead of 12 and 36 seconds (28 December, 100 ms of latency). What can be spent is looked up the same way
+since 0.8.2, for up to 20,000 addresses per chain. A test compares that with a search address by address (`scan_account`).
 For sending payments and syncing headers it always uses a fresh connection.
 
 **Lists of the home page** (`src/net/hublists.rs`): for every new list the hub itself computes for one to three seconds, and a few seconds later it starts all over again for it
@@ -419,6 +426,16 @@ to 30 minutes, new items for up to 10. It always fetches three pages in a row, s
 **Large channels:** per question a hub counts and returns only the beginning of a list, older ones up to 10,000 entries, newer ones up to 1,000. After that the
 node goes on asking with the time of the last entry (`channel_list` in `src/net/hub.rs`) and can show every page. The full number comes from its own count
 (`chansize.tsv`). Until that is finished, a “+” stands behind it.
+
+**Several wallets [in test]:** the first one is in `wallet_vault.txt`, every further one in `wallet_vault-<no>.txt`, each with its channels, keys, purchases and
+publications next to it. `wallet_vault.txt.list` remembers the active one and the names. `GET /api/wallet/list` lists all, `POST /api/wallet/switch {nr}` switches,
+`POST /api/wallet/name {nr,name}` renames, `create` and `restore` add another one with `"more":1`. During a payment, while something is being published or during your own
+live stream the node does not switch. `/api/status` gives the number of the active one as `wal`, which is how all open pages notice the change.
+
+**Changing entries:** `POST /api/update/preview` and `/send` take the entry (`txid`, `vout`) and only what changes: `title`, `description`, `tags`, `thumb`, `license`,
+`fee_cur`, `fee_amt`, the `sd_hash` of a prepared file, and `ids` for playlists. Everything else stays byte for byte, unknown fields included. The fields are in ascending
+order, the way the lbry-sdk writes them: search servers and other apps rewrite an entry before they check the signature. Up to 0.8.1 this was often wrong after a
+change, and the channel was missing there. In 52 cases the result has been compared byte for byte with what the protobuf library writes using the schema of the lbry-sdk.
 
 The node also checks the signature of channel entries, but rejects invalid ones only with `LBRY_SIG_ENFORCE=1`. There is no search index of its own yet.
 
@@ -438,6 +455,17 @@ The node also checks the signature of channel entries, but rejects invalid ones 
 - **What others see:** the DHT only shows that a feed runs at an IP. The entry nodes that are asked see which topics a node asks for and could recognise followers of a channel
   that way. Neighbours in the swarm see the IP address.
 - **No archive.** Gossip stores nothing. A node shows what it has received or what others still have.
+- **Even without following:** a reply, a like or a quote also goes to the topic of the channel that owns the post, and to every channel mentioned in the text. That way
+  the channel learns about it even if it does not follow the sender.
+
+### Notifications
+
+- The node collects them itself (`src/social/notes.rs`, state in `notes.json`), even if no interface is open. All devices show the same state.
+- **Where from:** feed, live streams, subscriptions, swaps and new versions come from what the node knows anyway. It asks only for comments (comment server) and incoming
+  LBC (wallet server): every 10 minutes, on a phone every 28. The five newest videos of your own are checked in every round, the older ones in turn.
+- `GET /api/notes` returns the list, with `?rev=<n>` only if something changed. `POST /api/notes/seen {n}` resets the red number, `/api/notes/read {id}` or `{n}` marks as
+  read. `/api/status` gives the number of new ones and the state as `bell`.
+- `notes_off` lists what should not appear: `comment`, `lbc`, `reply`, `like`, `video`, `live`, `swap`. For `update` there is `update_hint`.
 
 ### Live streams
 
@@ -705,6 +733,7 @@ resets to the default. Everything is validated on save; wallet secrets are not s
 | `iroh_dht` | 1 | 1 = announce the iroh address (public IP and iroh UDP port) in the LBRY DHT and look up other nodes there; 0 = off. One entry per node (not per blob), refreshed every 6 hours; lookups are cached for 5 to 10 minutes. Always off in anonymous mode. Entries are unsigned; iroh checks the ID on connect. Finding an address does not get through NAT by itself: both sides behind NAT still need a relay |
 | `census_public` | 1 | 1 = take part in the census of nodes (announce and give key figures), 0 = off |
 | `views_public` | 0 | 1 = show your view counts publicly |
+| `notes_off` | empty | Notifications that should not appear, separated by commas (section 7) |
 | `update_hint` | 1 | Check once a day whether there is a newer version, 0 = off. See [HANDBOOK.md](HANDBOOK.md#12-privacy-and-security) |
 | `anon_mode` | 0 | Anonymous mode (Tor), takes effect after a restart (also `LBRY_ANON=1`). See [HANDBOOK.md](HANDBOOK.md#12-privacy-and-security) |
 | `anon_socks` | 127.0.0.1:9050 | SOCKS5 address of Tor (also `LBRY_ANON_SOCKS`) |
@@ -838,6 +867,9 @@ In the node's working folder you will find, among others:
 | `newver.tsv` | Newest known version and when the node last looked |
 | `pins.tsv`, `pin_channels.tsv` | What is preserved long-term: videos and whole channels |
 | `seen.tsv` | Videos that were only watched, and when last |
+| `paused.tsv` | Paused downloads |
+| `notes.json` | Notifications and which of them have been read |
+| `wallet_vault.txt`, `wallet_vault-2.txt` … | One wallet each, encrypted. Files of the same name with `.channels`, `.chankeys`, `.buys`, `.sent` and `.published` belong to it |
 | `seed_days.txt` | Bytes shared per day, for the daily limit and the display of the last 7 days |
 | `bridge_key.bin` | **Secret key of the bridge/seeder.** Back it up, do not share. Lost = new ID |
 | `bridge_id.txt` | The matching public ID (to hand out) |
@@ -980,7 +1012,7 @@ Ordered by benefit and effort, without dates.
 1. **Home seeding in practice:** a Raspberry Pi with real disks behind a bridge, then a guide.
 2. **Less dependent on other people's servers:** a search index of its own based on lbcd, and an iroh relay of its own.
 3. **Apps:** a signed Windows installer, a Mac app registered with Apple, a desktop app for Linux.
-4. **Large files and playlists:** join parts in the node and play them as one video, edit and delete playlists.
+4. **Large files:** join parts in the node and play them as one video.
 5. **Direct connections** between two nodes behind routers, tested in the field.
 6. **Live streams:** viewers also exchange pieces with each other.
 7. **Census:** check the figures with samples.

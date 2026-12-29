@@ -66,6 +66,7 @@ object Sets {
         Cat("play", "Wiedergabe", listOf("M8 5.500v13l10.500-6.500z")) {
             tr(if (Prefs.on("autoplay")) "Sofort abspielen" else "Startet nicht von selbst") + " · " + tr(listOf("fragt nie", "fragt beim Laden", "fragt immer")[Prefs.ask])
         },
+        Cat("nt", "Benachrichtigungen", Icons.bell) { if (!Bell.known) "" else if (Bell.off.isEmpty()) tr("alles an") else "${Bell.off.size} " + tr("abgewählt") },
         Cat("wal", "Wallet", listOf("M6 6h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-12a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3z", "M3 10h18", "M16.500 14.500h.01")) {
             if (!Cfg.known) "" else tr("Grenze") + " " + Cfg["pay_limit_lbc"] + " LBC · " + if ((Cfg["lock_min"].toIntOrNull() ?: 0) > 0) tr("sperrt nach") + " " + Cfg["lock_min"] + " min" else tr("sperrt nie")
         },
@@ -135,6 +136,7 @@ private fun opts(k: String): List<Sets.Opt> = when (k) {
     "look" -> looks()
     "anim" -> anim()
     "play" -> play()
+    "nt" -> Bell.AREAS.flatMap { notes(it) }
     "wal" -> money()
     "srv" -> servers()
     else -> emptyList()
@@ -160,6 +162,14 @@ fun SetScreen() {
                 when (at.key) {
                     "mob" -> Phone()
                     "acc" -> Access()
+                    "nt" -> {
+                        Bell.AREAS.forEach { a ->
+                            val l = notes(a).filter { it.show() }
+                            if (l.isNotEmpty()) T(a.name, 15.5f, 600, modifier = Modifier.padding(top = 18.dp, bottom = 2.dp))
+                            l.forEach { OptRow(it) }
+                        }
+                        Allowed()
+                    }
                     else -> {
                         val l = opts(at.key).filter { it.show() }
                         l.filter { !it.less }.forEach { OptRow(it) }
@@ -218,6 +228,17 @@ private fun OptRow(o: Sets.Opt) {
     }
     if (open) Hint(o.info, Modifier.padding(bottom = 10.dp))
     Line()
+}
+
+/** Was die Glocke zeigt und als Mitteilung kommt */
+private fun notes(a: Bell.Area): List<Sets.Opt> = a.kinds.map { x ->
+    val info = when (x.k) {
+        "comment" -> "Dein Node fragt dafür etwa jede halbe Stunde den Kommentar-Server (voreingestellt Odysee), auch wenn die App nicht zu sehen ist. Abgewählt fragt er nicht."
+        "lbc" -> "Trinkgeld, Unterstützung, Verkäufe und Überweisungen. Dein Node fragt dafür etwa jede halbe Stunde einen Suchserver nach deinen Adressen. Abgewählt fragt er nicht."
+        "update" -> "Der Node sieht einmal am Tag bei GitHub nach. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert."
+        else -> ""
+    }
+    Sets.Opt(x.name, info, show = { x.k != "update" || Bell.version }) { Toggle(x.k !in Bell.off, x.name) { Bell.toggle(x.k) } }
 }
 
 private fun sel(name: String, key: String, def: String, l: List<Pair<String, String>>, info: String = "", less: Boolean = false, show: () -> Boolean = { true }, after: (String) -> Unit = {}) =
@@ -286,12 +307,6 @@ private fun looks(): List<Sets.Opt> {
         Sets.Opt("Sprache / Language") { Choice(listOf("de" to "Deutsch", "en" to "English"), Lang.code, raw = true) { Lang.pick(it) } },
         Sets.Opt("Name der App") {
             Line1(Cfg["app_name"].ifEmpty { "LBRY Oxide" }, "LBRY Oxide", 180) { v -> if (v.isNotBlank()) work { Cfg.set("app_name" to v.trim().take(40))?.let { Store.say(it) } } }
-        },
-        Sets.Opt(
-            "Auf neue Versionen hinweisen",
-            "Der Node sieht einmal am Tag bei GitHub nach. GitHub sieht dabei deine Internet-Adresse. Es wird nichts von allein geladen oder installiert.",
-        ) {
-            Toggle(Cfg["update_hint"] != "0", "Auf neue Versionen hinweisen") { v -> work { Cfg.set("update_hint" to if (v) "1" else "0")?.let { Store.say(it) }; Fresh.look() } }
         },
         sel("Breite des Inhalts", "lay_mw", "1040", listOf("760" to "Schmal", "1040" to "Normal", "1400" to "Breit", "100000" to "Volle Breite"), "Wirkt auf Tablets und quer gehaltenen Handys.", less = true),
         sel("Größe der Kacheln", "lay_tw", "250", listOf("190" to "Klein", "250" to "Mittel", "340" to "Groß"), "Gilt für die Kachel-Ansicht auf der Startseite.", less = true),

@@ -17,11 +17,11 @@
 Written in Rust, used in the browser or as an app. LBRY Oxide speaks the protocols of the LBRY network. Existing wallets, channels and videos keep
 working, and LBRY apps can download from you.
 
-> **Early version (0.8.1).** The node runs every day on the maintainer's server, PC and phone. What is marked `in test` here has not been tried by
+> **Early version (0.8.2).** The node runs every day on the maintainer's server, PC and phone. What is marked `in test` here has not been tried by
 > many people yet. Keep wallet amounts small and keep your 12 words.
 
-**New in 0.8.1:** [NAS, Raspberry Pi and Docker, used from your phone](#nas-raspberry-pi-and-home-server) · [Census: how big is the network?](#how-big-is-the-network) · [Classic look](#also-in-a-classic-look)<br>
-**Shortly before:** [Share what you watch](#share-what-you-watch) · [Seeding without an open port](#from-home-without-an-open-port) · [Preserve long-term](#preserve-long-term)
+**New in 0.8.2:** [change or delete](docs/HANDBOOK.md#4-publishing) entries, playlists and channels later · pause downloads · [several wallets, all payments as a table](docs/HANDBOOK.md#10-wallet-wallet-servers-and-your-own-blockchain) · new notifications<br>
+**Shortly before:** [NAS, Raspberry Pi and Docker, used from your phone](#nas-raspberry-pi-and-home-server) · [Census: how big is the network?](#how-big-is-the-network) · [Classic look](#also-in-a-classic-look) · [Share what you watch](#share-what-you-watch) · [Preserve long-term](#preserve-long-term)
 
 ## Preserve and share
 
@@ -119,7 +119,8 @@ your password.
   limit. Not yet tried with a real export.
 - **Software and source code** `in test`: project pages with versions, README and discussion. Others get the code with `git clone` straight from your
   node.
-- **And more** `in test`: prices in LBC, reposts, playlists, a calendar and whole folders at once.
+- **Change it later** `in test`: title, text, price, license, thumbnail and even the file. Playlists and channels can be changed and deleted as well.
+- **And more** `in test`: prices in LBC, reposts, a calendar and whole folders at once.
 
 ### Studio
 

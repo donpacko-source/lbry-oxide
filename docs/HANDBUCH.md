@@ -146,6 +146,8 @@ Handy, aber nur im WLAN und höchstens 2 GB am Tag. Wählst du dort die Rolle Se
   sehen willst.
 - **Behalten:** Nur angesehen heißt noch nicht behalten. **Laden** unter einem Video holt es ganz auf deinen Node. Der Knopf zeigt, wie weit es ist, und am Ende **Fertig**. Fehlt gerade ein
   Teil, macht **Nochmal** an derselben Stelle weiter.
+- **Anhalten [im Test]:** Tippst du auf den Knopf, während es lädt, hält der Download an. Noch ein Tipp, und er geht an derselben Stelle weiter, auch
+  nach einem Neustart. Unter **Bibliothek → Lädt** hältst du alle auf einmal an.
 - **Langfristig sichern [im Test]:** Tippe auf das Schild unter einem Video. Der Node lädt es ganz, löscht es nie von selbst, prüft es alle
   30 Tage und zeigt, wie viele andere Nodes es noch haben. Alles beisammen steht unter **Bibliothek → Gesichert**, das Seltenste zuerst. Gezählt
   wird, wer sich im LBRY-Netz meldet. Server wie die von Odysee tun das nicht.
@@ -169,8 +171,13 @@ Einsatz und Gebühr da, jede Zahlung braucht dein Passwort.
 - **Premiere:** Ein Erscheinungsdatum bis 7 Tage im Voraus. Das Video liegt dann schon im Netz, es erscheint nur später in den Listen.
 - **Preis:** Videos mit einem Preis in LBC anbieten **[im Test]**. Das ist kein Kopierschutz: Der Schlüssel steht im LBRY-Netz immer in der
   Stream-Beschreibung.
-- **Reposts, Playlists, Kalender, viele ändern:** ebenfalls unter **Creator** **[im Test]**. Playlists lassen sich anlegen und lesen, aber
-  noch nicht bearbeiten.
+- **Nachträglich ändern [im Test]:** Unter **Creator → Meine Inhalte** änderst du Titel, Text, Schlagworte, Preis, Lizenz, Vorschaubild und die Datei
+  selbst, bei Artikeln auch den Inhalt. Adresse, Kanal und Datum bleiben. Es kostet nur die kleine Netzwerkgebühr. Wer die alte Datei schon geladen hat,
+  behält sie.
+- **Löschen:** ebenfalls dort, der Einsatz kommt zurück. Einen ganzen Kanal löschst du unter **Mein Kanal → Bearbeiten → Kanal löschen** **[im Test]**. Der
+  Node sagt dir vorher, wie viele deiner Einträge dann ohne Kanal dastehen, und du bestätigst mit dem Namen. Rückgängig machen lässt es sich nicht.
+- **Playlists, Reposts, Kalender, viele ändern:** ebenfalls unter **Creator** **[im Test]**. Eigene Playlists änderst und löschst du unter
+  **Creator → Playlists**.
 - **Große Dateien** ab etwa 20 GB teilt der Node in zusammengehörige Teile.
 - **Ordner:** ein ganzer Ordner auf einmal. Titel kommen aus den Dateinamen, Schlagworte aus den Ordnernamen, genauer geht es mit einer
   CSV-Datei. Fotos enthalten oft den Aufnahmeort, der Node entfernt ihn nicht.
@@ -315,7 +322,18 @@ Unter **Node → Speicher**. Alles liegt als Dateien im Ordner `blobs`, eine Dat
 ## 10. Wallet, Wallet-Server und eigene Blockchain
 
 Das Wallet liegt mit deinem Passwort verschlüsselt auf dem Gerät. Die 12 Wörter gibt es nur einmal, schreibe sie auf. Guthaben, Suche und
-Kanäle fragt der Node bei einem **Wallet-Server** (Hub) ab. Transaktionen und den Verlauf rechnet er selbst nach.
+Kanäle fragt der Node bei einem **Wallet-Server** (Hub) ab. Transaktionen und den Verlauf rechnet er selbst nach. Kommt LBC an, siehst du es nach etwa
+einer halben Minute, zuerst als unbestätigt.
+
+**Wohin geht der Rest?** Eine Zahlung gibt immer ganze Münzen aus. Was übrig bleibt, kommt als Wechselgeld auf eine neue Adresse deiner Wallet. Ein Explorer
+zeigt das wie eine Zahlung an jemand Fremden, das Geld gehört aber weiter dir. Alle deine Adressen stehen unter **Empfangen**.
+
+**Verlauf.** Er zeigt alle Zahlungen. **Als Tabelle speichern** legt sie mit Betrag, Gebühr und freiem Guthaben nach jeder Zahlung in eine CSV-Datei, zum
+Beispiel für die Steuer.
+
+**Mehrere Wallets [im Test].** Auf einem Node können mehrere liegen, jedes mit eigenem Passwort, Guthaben und eigenen Kanälen. **Weiteres Wallet** steht im
+Menü oben am Namen, dort schaltest du auch um. Aktiv ist immer eins: Es bestimmt, wessen Kanäle du siehst und womit du zahlst. Jedes hat eigene 12 Wörter. Eine
+Wallet-Datei aus LBRY Desktop mit mehreren Konten bringt sie alle mit.
 
 **Ersatz-Server [im Test].** Eingetragen sind zwei Hubs, einer gehört Odysee. Der Node sucht einmal am Tag nach weiteren, prüft sie und nimmt
 einen davon, wenn keiner der eingetragenen antwortet. Er sieht dann deine Suchanfragen und Adressen, wie jeder Wallet-Server. Der Schalter
@@ -345,6 +363,8 @@ Du kannst zum Beispiel einen Node zu Hause, einen Server und ein Handy betreiben
   bekommt von ihm Kennzahlen (Zahl der Videos, Größe, Laufzeit, Version) und eine Stichprobe von bis zu 512 Videos als kurze Codes. Titel und Namen sind
   nicht dabei, aber wer ein Video kennt, kann seinen Code ausrechnen. Genannt wird deshalb nur, was dein Node ohnehin allen anbietet. Abschalten unter
   **Netzwerk → Zensus** ganz unten oder mit `census_public` = 0.
+- **Benachrichtigungen:** Für die Glocke fragt der Node etwa alle zehn Minuten den Kommentar-Server nach deinen Videos und den Wallet-Server nach deinen
+  Adressen, auf dem Handy etwa jede halbe Stunde. Wählst du am Zahnrad der Glocke „Kommentare und Antworten“ und „LBC bekommen“ ab, fragt er nicht.
 - **Neue Versionen:** Einmal am Tag sieht der Node bei GitHub nach, ob es eine neuere Version gibt. GitHub sieht dabei deine IP-Adresse. Er lädt und
   installiert nichts von selbst. Abschalten unter **Einstellungen → Aussehen** oder mit `update_hint` = 0.
 - **Sichere diese Dateien:** `bridge_key.bin`, dein Wallet und seine `.chankeys`-Datei.
@@ -377,7 +397,7 @@ Alle Einstellungen und Umgebungsvariablen stehen in [TECHNIK.md](TECHNIK.md#10-e
 | Datei im Datenordner | Inhalt |
 |---|---|
 | `blobs/` | die Videos und Dateien, in verschlüsselten Stücken |
-| `wallet_vault.txt`, `wallet_vault.txt.chankeys` | **dein Wallet und alte Kanal-Schlüssel**, mit deinem Passwort verschlüsselt |
+| `wallet_vault.txt`, `wallet_vault.txt.chankeys` | **dein Wallet und alte Kanal-Schlüssel**, mit deinem Passwort verschlüsselt. Weitere Wallets heißen `wallet_vault-2.txt`, `wallet_vault-3.txt` und so weiter |
 | `bridge_key.bin` | **der geheime Schlüssel deines Seeders oder deiner Brücke** |
 | `kdf/konto.vault` | das Handelskonto, verschlüsselt |
 | `node_settings.tsv` | deine Einstellungen |

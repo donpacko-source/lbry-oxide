@@ -299,10 +299,10 @@ object Kd {
             val r = o.sub("result").sub("result")
             val l = listOf("maker_orders", "taker_orders").flatMap { k -> r.sub(k).let { m -> m.keys().asSequence().mapNotNull { i -> m.optJSONObject(i)?.let { Ord(i, k == "maker_orders", it.optJSONObject("order") ?: it) } }.toList() } }
             val now = l.map { it.id }.toSet()
-            ids?.forEach { if (it !in now && it !in canceled) note("✓ " + tr("Order") + " " + it.take(8) + " " + tr("ist nicht mehr offen (ausgeführt oder abgebrochen). Siehe Swaps."), "o:$it") }
+            ids?.forEach { if (it !in now && it !in canceled) note("✓ " + tr("Order") + " " + it.take(8) + " " + tr("ist nicht mehr offen (ausgeführt oder abgebrochen). Siehe Swaps.")) }
             ids = now
             l.forEach { x ->
-                started[x.id]?.let { if (x.started > it) note("🔔 " + tr("Jemand hat deine Order angenommen. Ein Swap läuft, Node und KDF online lassen."), "s:${x.id}:${x.started}") }
+                started[x.id]?.let { if (x.started > it) note("🔔 " + tr("Jemand hat deine Order angenommen. Ein Swap läuft, Node und KDF online lassen.")) }
                 started[x.id] = x.started
             }
             orders = l
@@ -343,17 +343,15 @@ object Kd {
             val i = it.sub("my_info")
             if (old.isNotEmpty()) note(
                 (if (Swap.bad(it)) "✗ " else "✓ ") + tr("Swap beendet") + ": " + i.optString("my_amount", "?") + " " + i.optString("my_coin") + " → " + i.optString("other_amount", "?") + " " + i.optString("other_coin"),
-                it.optString("uuid"),
             )
         }
         Store.put("kdSwSeen", JSONArray(seen.toList().takeLast(300)).toString())
     }
 
-    /** Meldung im Formular, unten am Bildschirm und in der Glocke */
-    fun note(s: String, id: String) {
+    /** Meldung im Formular und unten am Bildschirm. In der Glocke meldet es der Node selbst */
+    fun note(s: String) {
         tmsg = s
         Store.say(s)
-        Bell.push(Bell.N("kd:$id", System.currentTimeMillis() / 1000, "", "Swap", s, "", "swap"))
     }
 
     suspend fun alarmsPull() {
@@ -364,7 +362,7 @@ object Kd {
         if (old.isNotEmpty()) JSONArray(old).let { a -> for (i in 0 until a.length()) seen.add(a.optString(i)) }
         l.filter { it.optLong("fired") > 0 }.forEach {
             val k = it.optString("id") + ":" + it.optLong("fired")
-            if (seen.add(k)) note("🔔 LBC/" + it.optString("rel") + (if (it.optString("dir") == ">") " ≥ " else " ≤ ") + px(it.dec("price")) + " (" + tr("jetzt") + " " + prec(it.dec("fired_px"), 4) + ")", k)
+            if (seen.add(k)) note("🔔 LBC/" + it.optString("rel") + (if (it.optString("dir") == ">") " ≥ " else " ≤ ") + px(it.dec("price")) + " (" + tr("jetzt") + " " + prec(it.dec("fired_px"), 4) + ")")
         }
         Store.put("kdAlSeen", JSONArray(seen.toList().takeLast(100)).toString())
     }

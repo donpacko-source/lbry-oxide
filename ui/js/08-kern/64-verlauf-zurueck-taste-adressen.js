@@ -14,7 +14,8 @@ const NAVOV=[
  ['f',()=>!!$('fdlg')&&!$('fdlg').hidden,()=>fClose()],
  ['tip',()=>!!$('tipdlg')&&$('tipdlg').style.display==='flex',()=>$('tdclose').click()],
  ['share',()=>!!$('sharedlg')&&$('sharedlg').style.display==='flex',()=>$('shclose').click()],
- ['sh',()=>!!$('shsheet')&&$('shsheet').classList.contains('on'),()=>shCloseSheet()]
+ ['sh',()=>!!$('shsheet')&&$('shsheet').classList.contains('on'),()=>shCloseSheet()],
+ ['bn',()=>!!$('bellp'),()=>bellClose()]
 ];
 const NAV={ov:[],pend:false,want:null,silent:false,ok:!!(window.history&&history.pushState)};
 function navUrl(t){return '#/'+t}

@@ -176,7 +176,8 @@ object Up {
         return if (src || g.version.isNotEmpty()) Hit("file", ask = listOf("prog", "file")) else Hit("file")
     }
 
-    private fun look(c: Context, u: Uri): F {
+    /** Name und Größe einer ausgewählten Datei */
+    fun meta(c: Context, u: Uri): Pair<String, Long> {
         var n = u.lastPathSegment?.substringAfterLast('/') ?: "datei"
         var size = 0L
         c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
@@ -186,6 +187,11 @@ object Up {
             }
         }
         if (size <= 0) c.contentResolver.openFileDescriptor(u, "r")?.use { size = maxOf(0, it.statSize) }
+        return n to size
+    }
+
+    private fun look(c: Context, u: Uri): F {
+        val (n, size) = meta(c, u)
         val f = F(u, n, size)
         val e = f.ext
         val own = byName(e)
@@ -326,6 +332,30 @@ object Up {
 
     // ---- Auf den Node ----
 
+    /** Kopiert eine Datei in den Ordner des Nodes und liefert den Namen, unter dem sie dort liegt. `tell` bekommt jedes Stück gemeldet. */
+    suspend fun copy(c: Context, u: Uri, name: String, tell: suspend (Int) -> Unit): String = withContext(Dispatchers.IO) {
+        val n = Studio.free(Studio.clean(name).ifEmpty { "datei" })
+        val t = File(Studio.dir, "$n.part")
+        try {
+            (c.contentResolver.openInputStream(u) ?: throw Failed("Diese Datei lässt sich nicht lesen.")).use { s ->
+                t.outputStream().use { o ->
+                    val b = ByteArray(1 shl 18)
+                    while (true) {
+                        coroutineContext.ensureActive()
+                        val k = s.read(b)
+                        if (k < 0) break
+                        o.write(b, 0, k)
+                        tell(k)
+                    }
+                }
+            }
+            if (!t.renameTo(File(Studio.dir, n))) throw Failed("Die Datei ließ sich nicht ablegen.")
+        } finally {
+            t.delete()
+        }
+        n
+    }
+
     /** Dateien nacheinander in den Ordner des Nodes kopieren. Danach geht es mit den neuen Namen weiter. */
     fun send(c0: Context, then: suspend (List<String>) -> Unit) {
         if (busy) return
@@ -338,48 +368,27 @@ object Up {
         val t0 = System.currentTimeMillis()
         job = Store.scope.launch {
             val names = ArrayList<String>()
-            var tmp: File? = null
             try {
                 val lim = Api.get("/api/upload", 10_000).optLong("max_bytes")
                 if (lim > 0 && l.any { it.size > lim }) throw Failed("Die Datei ist größer als erlaubt. Die Grenze stellst du weiter unten bei „Große Dateien“ ein.")
                 if (Studio.dir.apply { mkdirs() }.usableSpace < all + (100L shl 20)) throw Failed("Auf dem Handy ist nicht genug Platz.")
                 var sum = 0L
                 var said = 0L
-                for (f in l) {
-                    val fin = withContext(Dispatchers.IO) {
-                        val n = Studio.free(Studio.clean(f.name).ifEmpty { "datei" })
-                        val t = File(Studio.dir, "$n.part")
-                        tmp = t
-                        (c.contentResolver.openInputStream(f.uri) ?: throw Failed("Diese Datei lässt sich nicht lesen.")).use { s ->
-                            t.outputStream().use { o ->
-                                val b = ByteArray(1 shl 18)
-                                while (true) {
-                                    coroutineContext.ensureActive()
-                                    val k = s.read(b)
-                                    if (k < 0) break
-                                    o.write(b, 0, k)
-                                    sum += k
-                                    val now = System.currentTimeMillis()
-                                    if (now - said > 200) {
-                                        said = now
-                                        val q = (now - t0) / 1000.0
-                                        val left = if (q > 4) q * (all - sum) / sum else 0.0
-                                        val s1 = "${(100 * sum / all)} % · " + Fmt.size(sum) + " " + tr("von") + " " + Fmt.size(all) + if (left > 5) " · " + tr("noch etwa") + " " + (if (left < 90) "${left.toInt() + 1} s" else "${(left / 60).toInt() + 1} min") else ""
-                                        val at = sum.toFloat() / all
-                                        withContext(Dispatchers.Main) {
-                                            pct = at
-                                            line = s1
-                                        }
-                                    }
-                                }
-                            }
+                for (f in l) names.add(copy(c, f.uri, f.name) { k ->
+                    sum += k
+                    val now = System.currentTimeMillis()
+                    if (now - said > 200) {
+                        said = now
+                        val q = (now - t0) / 1000.0
+                        val left = if (q > 4) q * (all - sum) / sum else 0.0
+                        val s1 = "${(100 * sum / all)} % · " + Fmt.size(sum) + " " + tr("von") + " " + Fmt.size(all) + if (left > 5) " · " + tr("noch etwa") + " " + (if (left < 90) "${left.toInt() + 1} s" else "${(left / 60).toInt() + 1} min") else ""
+                        val at = sum.toFloat() / all
+                        withContext(Dispatchers.Main) {
+                            pct = at
+                            line = s1
                         }
-                        if (!t.renameTo(File(Studio.dir, n))) throw Failed("Die Datei ließ sich nicht ablegen.")
-                        tmp = null
-                        n
                     }
-                    names.add(fin)
-                }
+                })
                 Box1.pull()
                 pct = -1f
                 line = ""
@@ -390,10 +399,8 @@ object Up {
                 }
                 then(names)
             } catch (e: CancellationException) {
-                tmp?.delete()
                 throw e
             } catch (e: Exception) {
-                tmp?.delete()
                 pct = -1f
                 step = -1
                 line = ""

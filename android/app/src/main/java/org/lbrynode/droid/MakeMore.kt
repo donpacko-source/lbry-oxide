@@ -333,8 +333,8 @@ fun ColumnScope.PlanPage() {
 
 /* ---- Playlists ---- */
 
-/** Neue öffentliche Playlist. Der Entwurf bleibt beim Wechseln der Seite stehen. */
-private object NewList {
+/** Öffentliche Playlist anlegen oder eine eigene ändern. Der Entwurf bleibt beim Wechseln der Seite stehen. */
+object NewList {
     class I(val id: String, val title: String, val own: Boolean)
 
     var chan by mutableStateOf("")
@@ -350,6 +350,54 @@ private object NewList {
     var pw by mutableStateOf("")
     var busy by mutableStateOf(false)
     var sent by mutableStateOf("")
+
+    /** Die Playlist, die gerade geändert wird. null: Es wird eine neue */
+    var ed by mutableStateOf<Own.C?>(null)
+        private set
+    private var seq = 0
+
+    /** Claim-ID einer Playlist, die auf der Seite gleich aufgehen soll */
+    var want by mutableStateOf("")
+
+    fun show(c: Own.C) {
+        want = c.claim
+        Make.go("pq")
+    }
+
+    /** Eine eigene Playlist zum Ändern öffnen, mit `null` zurück zu einer neuen */
+    fun edit(c: Own.C?) {
+        val me = ++seq
+        ed = c
+        items.clear()
+        title = c?.title.orEmpty()
+        desc = c?.desc.orEmpty()
+        name = ""
+        typed = false
+        msg = ""
+        sent = ""
+        busy = false
+        dirty()
+        if (c == null) return
+        Make.go("pq")
+        busy = true
+        msg = "Einträge werden geladen …"
+        work {
+            val ids = c.ids.orEmpty()
+            val got = HashMap<String, Item>()
+            for (x in ids.chunked(30)) {
+                try {
+                    Item.list(Api.get("/api/claims?ids=" + x.joinToString(",")).optJSONArray("items")).forEach { got[it.claim] = it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                }
+                if (me != seq) return@work
+            }
+            items.addAll(ids.map { k -> got[k]?.let { I(k, it.head, Acc.mine(it.channelId)) } ?: I(k, k.take(12) + "… (" + tr("nicht mehr im Netz") + ")", false) })
+            msg = ""
+            busy = false
+        }
+    }
 
     fun dirty() {
         quote = null
@@ -371,15 +419,16 @@ private object NewList {
         return true
     }
 
-    fun body() = JSONObject().put("channel", chan).put("name", name.trim()).put("title", title.trim()).put("desc", desc).put("bid", bid.trim().replace(',', '.')).put("ids", items.joinToString(",") { it.id })
+    fun body(): JSONObject = ed?.let { JSONObject().put("txid", it.txid).put("vout", it.vout).put("title", title.trim()).put("description", desc).put("tags", it.tags).put("ids", items.joinToString(",") { x -> x.id }) }
+        ?: JSONObject().put("channel", chan).put("name", name.trim()).put("title", title.trim()).put("desc", desc).put("bid", bid.trim().replace(',', '.')).put("ids", items.joinToString(",") { it.id })
 
     fun check() {
         sent = ""
         dirty()
-        msg = if (chan.isEmpty()) "Wähle einen Kanal." else if (title.isBlank()) "Bitte einen Titel eingeben." else if (items.isEmpty()) "Füge mindestens ein Video hinzu." else ""
+        msg = if (ed == null && chan.isEmpty()) "Wähle einen Kanal." else if (title.isBlank()) "Bitte einen Titel eingeben." else if (items.isEmpty()) "Füge mindestens ein Video hinzu." else ""
         if (msg.isNotEmpty() || busy) return
         run("lade …") {
-            val j = ask("/api/playlist/preview", body())
+            val j = ask(if (ed == null) "/api/playlist/preview" else "/api/update/preview", body())
             if (!j.optBoolean("ok")) throw Failed(j.optString("error").ifEmpty { "Fehler" })
             quote = j
         }
@@ -393,16 +442,12 @@ private object NewList {
         }
         if (busy) return
         run("lade …", LOST) {
-            val j = ask("/api/playlist/create", body().put("pw", pw).put("expect_bid", q.optLong("bid")).put("expect_fee", q.optLong("fee")))
+            val was = ed
+            val j = ask(if (was == null) "/api/playlist/create" else "/api/update/send", body().put("pw", pw).put("expect_bid", q.optLong("bid")).put("expect_fee", q.optLong("fee")))
             pw = ""
             if (!j.optBoolean("ok")) throw Failed(j.optString("error").ifEmpty { "Fehler" })
-            sent = j.optString("claim_id")
-            dirty()
-            items.clear()
-            title = ""
-            name = ""
-            typed = false
-            desc = ""
+            edit(null)
+            sent = if (was == null) j.optString("claim_id") else "geändert"
             Own.touched()
         }
     }
@@ -492,25 +537,42 @@ fun ColumnScope.PlayPage() {
     got.forEach { Box(Modifier.padding(top = 10.dp)) { VideoRow(it, 140.dp) } }
     Line(18.dp)
     val n = NewList
-    LaunchedEffect(Acc.chans.size) { if (n.chan.isEmpty()) n.chan = (Acc.channel ?: Acc.chans.firstOrNull())?.name.orEmpty() }
-    Sec("Neue Playlist")
-    Hint("Stelle eine öffentliche Playlist auf deinem Kanal zusammen. Sie kann eigene Videos und Videos anderer Creator enthalten und ist für alle sichtbar, auch in anderen LBRY-Apps. Das Anlegen ist ein Eintrag in der Blockchain: Der Einsatz bleibt hinterlegt und kommt zurück, wenn du die Playlist löschst. Dazu kommt eine kleine Gebühr. Nachträglich ändern geht in dieser Version noch nicht.")
+    LaunchedEffect(Acc.chans.size) { if (Acc.chans.none { it.name == n.chan }) n.chan = (Acc.channel ?: Acc.chans.firstOrNull())?.name.orEmpty() }
+    LaunchedEffect(Unit) { Own.load() }
+    LaunchedEffect(n.want) {
+        if (n.want.isEmpty()) return@LaunchedEffect
+        at = n.want
+        n.want = ""
+        open()
+    }
+    MyLists { at = it.claim; open() }
+    val old = n.ed
+    if (old != null) T(if (german) "„${old.head}“ ändern" else "Edit “${old.head}”", 17f, 700, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp), lh = 22f, raw = true) else {
+        Sec("Neue Playlist")
+        Hint("Stelle eine öffentliche Playlist auf deinem Kanal zusammen. Sie kann eigene Videos und Videos anderer Creator enthalten und ist für alle sichtbar, auch in anderen LBRY-Apps. Das Anlegen ist ein Eintrag in der Blockchain: Der Einsatz bleibt hinterlegt und kommt zurück, wenn du die Playlist löschst. Dazu kommt eine kleine Gebühr.")
+    }
     val lab = @Composable { s: String -> Hint(s, Modifier.padding(top = 11.dp, bottom = 5.dp)) }
     val full = Modifier.fillMaxWidth()
-    lab("Kanal")
-    if (Acc.chans.isEmpty()) Hint("Noch kein Kanal.") else Select(Acc.chans.map { it.name to it.name }, n.chan, raw = true) { n.chan = it; n.dirty() }
+    if (old == null) {
+        lab("Kanal")
+        if (Acc.chans.isEmpty()) Hint("Noch kein Kanal.") else Select(Acc.chans.map { it.name to it.name }, n.chan, raw = true) { n.chan = it; n.dirty() }
+    }
     lab("Titel der Playlist")
     Field(n.title, "", full) {
-        n.title = it.take(200)
+        n.title = it.take(maxOf(200, old?.title.orEmpty().length))
         if (!n.typed) n.name = Pub.slug(n.title)
         n.dirty()
     }
-    lab("Name in der Adresse")
-    Field(n.name, "", full) { n.name = it.take(80); n.typed = true; n.dirty() }
+    if (old == null) {
+        lab("Name in der Adresse")
+        Field(n.name, "", full) { n.name = it.take(80); n.typed = true; n.dirty() }
+    }
     lab("Beschreibung (optional)")
-    Field(n.desc, "", full.heightIn(min = 78.dp), single = false) { n.desc = it.take(1500); n.dirty() }
-    lab("Einsatz in LBC")
-    Field(n.bid, "", full, number = true) { n.bid = it; n.dirty() }
+    Field(n.desc, "", full.heightIn(min = 78.dp), single = false) { n.desc = it.take(maxOf(1500, old?.desc.orEmpty().length)); n.dirty() }
+    if (old == null) {
+        lab("Einsatz in LBC")
+        Field(n.bid, "", full, number = true) { n.bid = it; n.dirty() }
+    }
     var own by remember { mutableStateOf("") }
     var flt by remember { mutableStateOf("") }
     var extra by remember { mutableStateOf("") }
@@ -565,20 +627,53 @@ fun ColumnScope.PlayPage() {
             Btn("✕") { n.items.removeAt(i); n.dirty() }
         }
     }
-    Btn("Gebühr prüfen", Modifier.padding(top = 10.dp), c = p.fg, live = !n.busy) { n.check() }
+    Row(Modifier.padding(top = 10.dp)) {
+        Btn(if (old == null) "Gebühr prüfen" else "Kosten prüfen", c = p.fg, live = !n.busy) { n.check() }
+        if (old != null) Btn("Abbrechen", live = !n.busy) { n.edit(null) }
+    }
     n.quote?.let { q ->
         Card(Modifier.padding(top = 8.dp)) {
-            T(q.optString("url"), 14f, 600, raw = true)
-            Say("Einträge", q.optInt("count").toString())
-            Say("Einsatz", Fmt.lbc(q.optLong("bid")))
+            T(q.optString("url").ifEmpty { q.optString("name") }, 14f, 600, raw = true)
+            Say("Einträge", n.items.size.toString())
+            Say("Einsatz", Fmt.lbc(q.optLong("bid")).let { if (old == null) it else tr("bleibt unverändert") + " ($it)" })
             Say("Gebühr", Fmt.lbc(q.optLong("fee")))
         }
         PwField(n.pw, { n.pw = it }, "Wallet-Passwort", Modifier.padding(top = 10.dp).fillMaxWidth()) { n.send() }
-        Btn("Playlist veröffentlichen", Modifier.padding(top = 4.dp), c = p.fg, live = !n.busy) { n.send() }
+        Btn(if (old == null) "Playlist veröffentlichen" else "Änderung senden", Modifier.padding(top = 4.dp), c = p.fg, live = !n.busy) { n.send() }
     }
-    if (n.sent.isNotEmpty()) {
+    if (n.sent == "geändert") T("Gesendet. Die Änderung ist nach der Bestätigung sichtbar (etwa 5 Minuten).", 13.5f, 400, modifier = Modifier.padding(top = 8.dp), lh = 19.5f)
+    else if (n.sent.isNotEmpty()) {
         T("Veröffentlicht. Sie wird nach der nächsten Bestätigung sichtbar (etwa 2 bis 3 Minuten). Die Claim-ID steht oben im Feld zum Öffnen, damit du sie danach kontrollieren kannst.", 13.5f, 400, modifier = Modifier.padding(top = 8.dp), lh = 19.5f)
         LaunchedEffect(n.sent) { at = n.sent }
+    }
+}
+
+/** Die eigenen öffentlichen Playlists. Unbestätigtes steht oben und lässt sich noch nicht ändern. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.MyLists(open: (Own.C) -> Unit) {
+    val l = Own.lists
+    if (l.isEmpty()) return
+    var del by remember { mutableStateOf("") }
+    Sec("Deine Playlists")
+    l.forEach { c ->
+        Line()
+        Column(Modifier.padding(vertical = 8.dp)) {
+            T(c.head, 15f, 600, lh = 20f, raw = true)
+            val n = c.ids.orEmpty().size
+            T("$n " + tr(if (n == 1) "Eintrag" else "Einträge") + if (c.waits) " · " + tr("wird bestätigt") else "", 13f, 400, pal.mut, Modifier.padding(top = 2.dp), raw = true)
+            FlowRow {
+                Btn("Öffnen") { open(c) }
+                if (!c.waits) {
+                    Btn("Ändern") { NewList.edit(c) }
+                    Btn("Löschen") {
+                        del = c.claim
+                        Del.start(c)
+                    }
+                }
+            }
+            if (del == c.claim && Del.id == c.claim) Card(Modifier.padding(top = 6.dp), 13.dp) { DelBody { del = "" } }
+        }
     }
 }
 

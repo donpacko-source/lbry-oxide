@@ -147,6 +147,14 @@ fn due(s: &State, now: u64) -> bool {
     past(s.checked, DAY) && past(s.tried, RETRY)
 }
 
+/// Eigene Version, falls sie eine richtige Nummer hat, und die neuere, falls es eine gibt.
+pub fn numbers() -> (Option<String>, Option<String>) {
+    let own = own();
+    let v = with(|s| s.version.clone());
+    let new = own.is_some_and(|o| newer(&v, o));
+    (own.map(|o| o.to_string()), new.then_some(v))
+}
+
 pub fn start() {
     if own().is_none() {
         return;

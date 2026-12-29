@@ -2,11 +2,11 @@
 (function(){
 const s=document.querySelector('section[data-tab=wallet]');if(!s)return;
 const $=id=>document.getElementById(id);
-const map={whave:'ov send more',wsup:'ov',wsend:'send',wrecv:'recv',whist:'hist',wsec:'more',wview:'more',wrm:'more'};
+const map={whave:'ov send more',wsup:'ov',wsend:'send',wrecv:'recv',whist:'hist',wlist2:'more',wsec:'more',wview:'more',wrm:'more'};
 Object.keys(map).forEach(id=>{const e=$(id);if(e)e.dataset.wpc=map[id]});
-['wsend','wrecv','wsup','wsec','wview','wrm','whist'].forEach(id=>{const e=$(id);if(e)e.classList.add('open')});
-['wsup','wsec','wview','wrm'].forEach(id=>{const h=document.querySelector('#'+id+'>h2');if(h)h.tabIndex=-1});
-const ad=document.createElement('div');ad.className='card';ad.id='wadr';ad.dataset.wpc='recv';ad.hidden=true;ad.innerHTML='<h2>Alle Adressen</h2><div id="wadrbox" style="margin-top:8px"></div>';
+['wsend','wrecv','wsup','wlist2','wsec','wview','wrm','whist'].forEach(id=>{const e=$(id);if(e)e.classList.add('open')});
+['wsup','wlist2','wsec','wview','wrm'].forEach(id=>{const h=document.querySelector('#'+id+'>h2');if(h)h.tabIndex=-1});
+const ad=document.createElement('div');ad.className='card';ad.id='wadr';ad.dataset.wpc='recv';ad.hidden=true;ad.innerHTML='<h2>Alle Adressen</h2><div class="mut sm" style="margin-top:6px;line-height:1.5;max-width:70ch">Eine Zahlung gibt immer ganze Münzen aus. Der Rest kommt als Wechselgeld auf eine neue Adresse deiner Wallet. Ein Explorer zeigt das wie eine Zahlung an jemand Fremden, das Geld gehört aber weiter dir.</div><div id="wadrbox" style="margin-top:8px"></div>';
 const rc=$('wrecv');if(rc&&rc.parentNode)rc.parentNode.insertBefore(ad,rc.nextSibling);
 const NI=[['ov','Übersicht'],['send','Senden'],['recv','Empfangen'],['hist','Verlauf'],['trade','Handel'],['more','Mehr']];
 let cur='ov';

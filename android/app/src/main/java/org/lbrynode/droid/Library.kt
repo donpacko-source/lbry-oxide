@@ -188,8 +188,7 @@ object Lib {
             }
             loaded = true
             jobs = if (tab != "dl") emptyList() else {
-                val a = Api.get("/api/status", 4_000).optJSONArray("jobs") ?: JSONArray()
-                (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optBoolean("running") || it.optString("state") != "fertig" }
+                Loads.seen(Api.get("/api/status", 4_000).optJSONArray("jobs")).values.filter { it.optBoolean("running") || it.optString("state") !in listOf("fertig", "angehalten") }
                     .map { it.optString("hash").take(12) + "… " + tr(it.optString("state")) to it.optBoolean("running") }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -263,7 +262,7 @@ object Lib {
 
     /** Öffnen je nach Art: Video und Ton im Player, Bilder in der Bildanzeige, der Rest im Leser. */
     fun open(s: S) {
-        if (!s.complete) return fetch(s)
+        if (!s.complete) return turn(s)
         val x = item(s)
         when (kind(s)) {
             "video", "audio" -> Play.open(x)
@@ -278,12 +277,18 @@ object Lib {
     /** Was in der Liste gerade steht, zum Blättern in der Bildanzeige. */
     var shown: List<S> = emptyList()
 
+    /** Lädt es gerade, dann anhalten, sonst weiterladen */
+    fun turn(s: S) = if (s.sd in Loads.run) Loads.pause(s.sd) else fetch(s)
+
+    /** Was Antippen bei einem unvollständigen Video tut */
+    fun next(s: S): String = if (s.sd in Loads.run) Loads.stop else if (s.sd in Loads.held) Loads.on else tr("Nachladen")
+
     fun fetch(s: S) {
         Store.scope.launch {
             try {
                 val j = Api.post("/api/get/" + s.sd)
                 Store.say(if (j.optBoolean("ok")) j.optString("note").ifEmpty { title(s) + " " + tr("wird geladen.") } else j.optString("error", "Fehler"))
-                again()
+                Loads.look()
             } catch (e: Exception) {
                 Store.say("Node nicht erreichbar")
             }
@@ -512,7 +517,10 @@ private fun Small(s: Lib.S, modifier: Modifier = Modifier.width(150.dp), resume:
             LibPic(s, Modifier.fillMaxSize(), 20f)
             val part = Resume.part(s.sd)
             when {
-                !s.complete -> Mark((if (german) "lädt " else "loading ") + "${s.pct} %", Modifier.align(Alignment.BottomEnd).padding(5.dp, 6.dp))
+                !s.complete -> Mark(
+                    (if (s.sd in Loads.held) (if (german) "angehalten · " else "paused · ") else if (s.sd in Loads.run) (if (german) "lädt " else "loading ") else tr("unvollständig") + " · ") + "${s.pct} %",
+                    Modifier.align(Alignment.BottomEnd).padding(5.dp, 6.dp),
+                )
                 Resume.done(s.sd) -> Mark("✓ " + tr("gesehen"), Modifier.align(Alignment.BottomEnd).padding(5.dp, 6.dp))
                 part > 0f && Resume.pos(s.sd) > 5_000 -> {
                     Mark(left(s.sd), Modifier.align(if (resume) Alignment.BottomStart else Alignment.BottomEnd).padding(6.dp, 7.dp), if (resume) 11f else 10f)
@@ -758,6 +766,14 @@ fun LibraryScreen() {
             "dl" -> {
                 val inc = all.filter { !it.complete }
                 if (inc.isEmpty()) item("dx") { T("Nichts in Arbeit. Alles ist vollständig geladen.", 13f, 400, p.mut, Modifier.padding(Side, 14.dp)) }
+                val run = inc.count { it.sd in Loads.run }
+                val held = inc.count { it.sd in Loads.held }
+                if (run > 1 || held > 1) item("da") {
+                    Row(Modifier.padding(Side, 6.dp, Side, 0.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (run > 1) Btn(if (german) "Alle anhalten" else "Pause all") { Loads.all(false) }
+                        if (held > 1) Btn(if (german) "Alle fortsetzen" else "Resume all") { Loads.all(true) }
+                    }
+                }
                 items(inc.chunked(2), key = { "d" + it[0].sd }) { l ->
                     Row(Modifier.padding(Side, 10.dp, Side, 0.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         l.forEach { Small(it, Modifier.weight(1f)) }
@@ -885,8 +901,8 @@ private fun Tile(s: Lib.S) {
                 Ic(Icons.play, 16.dp, Color.White, Modifier.padding(start = 2.dp), fill = true)
             } else {
                 T(
-                    tr("Nachladen") + " · ${s.pct} %", 13f, 500, Color(0xffececee),
-                    Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xc7041014)).border(1.dp, Color(0x33ffffff), CircleShape).tap { if (Lib.pick) hit() else Lib.fetch(s) }.padding(16.dp, 8.dp), raw = true,
+                    Lib.next(s) + " · ${s.pct} %", 13f, 500, Color(0xffececee),
+                    Modifier.align(Alignment.Center).clip(CircleShape).background(Color(0xc7041014)).border(1.dp, Color(0x33ffffff), CircleShape).tap { if (Lib.pick) hit() else Lib.turn(s) }.padding(16.dp, 8.dp), raw = true,
                 )
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(s.pct / 100f).height(3.dp).background(p.ac))
             }
@@ -925,7 +941,7 @@ private fun Tile(s: Lib.S) {
             }
             MenuButton(true) {
                 buildList {
-                    if (s.complete) add(Pop.I(if (Kind.TEXT.containsMatchIn(s.file)) "Lesen" else "Abspielen") { Lib.open(s) }) else add(Pop.I("Fehlende Blobs nachladen") { Lib.fetch(s) })
+                    if (s.complete) add(Pop.I(if (Kind.TEXT.containsMatchIn(s.file)) "Lesen" else "Abspielen") { Lib.open(s) }) else if (s.sd in Loads.run || s.sd in Loads.held) add(Pop.I(Lib.next(s), raw = true) { Lib.turn(s) }) else add(Pop.I("Fehlende Blobs nachladen") { Lib.fetch(s) })
                     if (s.seen) add(Pop.I("Behalten") { Lib.hold(s) })
                     add(if (s.pin) Pop.I("Nicht mehr sichern") { Pins.drop(s.sd) } else Pop.I("Langfristig sichern") { Pins.add(listOf(x)) })
                     if (s.complete) add(Pop.I("An Reflector senden") { Lib.reflect(s) })

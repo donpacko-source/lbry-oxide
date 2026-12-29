@@ -23,6 +23,11 @@ fn parse(t: &str) -> Option<State> {
     Some(State { battery: b[0] == b'1', notif: b[1] == b'1', metered: b[2] == b'1' })
 }
 
+/// Läuft der Node in der Android-App?
+pub fn on() -> bool {
+    dir().is_some()
+}
+
 /// Was die App zuletzt gemeldet hat. `None`: keine App (oder sie hat noch nichts geschrieben).
 pub fn state() -> Option<State> {
     parse(&std::fs::read_to_string(format!("{}/android_status.txt", dir()?)).ok()?)

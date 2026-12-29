@@ -332,6 +332,21 @@ object Posts {
         fill()
     }
 
+    /** Ein einzelner Beitrag, zum Beispiel aus der Glocke. Falsch, wenn es ihn nicht mehr gibt. */
+    suspend fun openPost(id: String): Boolean {
+        val v = Api.get("/api/feed?id=$id").list("posts").firstOrNull()?.let { one(it) } ?: return false
+        stack.clear()
+        detail(v)
+        return true
+    }
+
+    /** Einen laufenden Stream ansehen. Falsch, wenn er vorbei ist. */
+    suspend fun watchLive(sess: String): Boolean {
+        lives()
+        Watch.ask(live.firstOrNull { it.sess == sess } ?: return false)
+        return true
+    }
+
     fun thread(x: Item) = discuss(Th(x.claim, x.head, x.channel, x.thumb))
 
     fun discuss(t: Th) {
@@ -384,10 +399,8 @@ object Posts {
 
     // Senden
 
-    fun me(): String {
-        val f = Store.get("fd_ch")
-        return Acc.chans.firstOrNull { it.name == f }?.name ?: Acc.channel?.name.orEmpty()
-    }
+    /** Gepostet und geliked wird unter dem Kanal, der oben am Namen gewählt ist */
+    fun me(): String = Acc.channel?.name.orEmpty()
 
     fun may(): Boolean {
         if (Acc.on && me().isNotEmpty()) return true

@@ -102,19 +102,24 @@ pub fn sdk_decrypt(pw: &str, text: &str) -> Result<String, String> {
     String::from_utf8(v).map_err(|_| bad())
 }
 
+/// Ein Konto aus einer alten Wallet-Datei
+#[derive(Default)]
+pub struct OldAccount {
+    pub phrase: String,
+    pub name: String,
+    /// Benutzt nur eine einzige Adresse (kommt bei sehr alten Wallets vor)
+    pub single_address: bool,
+}
+
 /// Was in einer alten Wallet-Datei steht.
 #[derive(Default)]
 pub struct OldWallet {
-    /// Wörter des ersten Kontos mit Seed (leer, wenn es keine gibt)
-    pub phrase: String,
+    /// Alle Konten mit eigenen Wörtern, in der Reihenfolge der Datei
+    pub accounts: Vec<OldAccount>,
     /// Alte Kanal-Schlüssel aller Konten
     pub keys: Vec<[u8; 32]>,
     /// Kanal-Schlüssel, die sich nicht lesen ließen
     pub bad_keys: usize,
-    /// Konten mit eigenen Wörtern bzw. verschlüsseltem Seed
-    pub seeds: usize,
-    /// Das übernommene Konto benutzt nur eine einzige Adresse (kommt bei sehr alten Wallets vor)
-    pub single_address: bool,
 }
 
 /// Nur die alten Kanal-Schlüssel (dafür braucht es kein Passwort).
@@ -156,10 +161,6 @@ pub fn read_file(text: &str, old_pw: &str) -> Result<OldWallet, String> {
         if seed.is_empty() {
             continue;
         }
-        o.seeds += 1;
-        if !o.phrase.is_empty() {
-            continue;
-        }
         let words = if a.get("encrypted").and_then(|x| x.as_bool()).unwrap_or(false) {
             if old_pw.is_empty() {
                 return Err("Die Wallet-Datei ist verschlüsselt. Trage unten auch das Passwort der alten Wallet ein.".into());
@@ -174,8 +175,12 @@ pub fn read_file(text: &str, old_pw: &str) -> Result<OldWallet, String> {
         } else {
             seed
         };
-        o.phrase = words;
-        o.single_address = a.get("address_generator").and_then(|x| x.get("name")).and_then(|x| x.as_str()) == Some("single-address");
+        if o.accounts.iter().any(|x| x.phrase == words) {
+            crate::vault::wipe_string(words);
+            continue;
+        }
+        let single_address = a.get("address_generator").and_then(|x| x.get("name")).and_then(|x| x.as_str()) == Some("single-address");
+        o.accounts.push(OldAccount { phrase: words, name: g("name"), single_address });
     }
     Ok(o)
 }
@@ -292,8 +297,8 @@ AwEHoUQDQgAE2kPUofbl/GLewR9JGragKlGiT8toeNDIJZMIfyRgy7wJRb2FiTec
         let a = read_file(&wallet_json(false), "").unwrap();
         let b = read_file(&wallet_json(true), "password").unwrap();
         for o in [&a, &b] {
-            assert_eq!(o.phrase, SEED);
-            assert_eq!((o.keys.len(), o.bad_keys, o.seeds), (2, 1, 1));
+            assert_eq!(o.accounts[0].phrase, SEED);
+            assert_eq!((o.keys.len(), o.bad_keys, o.accounts.len()), (2, 1, 1));
         }
         assert!(read_file(&wallet_json(true), "").err().unwrap().contains("verschlüsselt"));
         for i in 0..600 {

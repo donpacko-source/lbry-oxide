@@ -392,6 +392,10 @@ private fun ColumnScope.Menu(c: Acc.Ch) {
     Item1(listOf("M5 5h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z", "M7 19h14"), "Listen", "Später ansehen und Playlists", on = { openArea("lists") })
     Item1(Icons.gear, "Kanal bearbeiten", "Bild, Banner, Links, Einsatz", "prof") { Profile(c) }
     Item1(UPI, "Kanal verwalten", "Kanäle suchen, importieren oder neu anlegen", "man") { Manage() }
+    Item1(Icons.bin, "Kanal löschen", "Einsatz zurückholen, der Kanal verschwindet", "del") {
+        LaunchedEffect(c.id) { Del.start(c) }
+        if (Del.id == c.id) DelBody { Mine.part = "" }
+    }
     Head1("Community & Auswertung")
     Item1(MSG, "Kommentare", "Neueste Kommentare ansehen", "talk") { Community(c) }
     Item1(listOf("M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"), "Reposts", "Empfehlungen auf deinem Kanal", "rep") {

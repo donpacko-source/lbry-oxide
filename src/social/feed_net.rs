@@ -77,7 +77,8 @@ pub fn all_neighbors() -> Vec<String> {
     v
 }
 
-/// Offene Video-Themen ("v:<Claim-ID>") mit Ablaufzeit: höchstens MAX_VIDEOS gleichzeitig, je 30 Minuten ab dem letzten Öffnen.
+/// Auf Zeit geöffnete Themen (Video "v:<Claim-ID>", Live-Raum "l:<Sitzung>", Kanal, dem man geantwortet hat) mit Ablaufzeit: höchstens
+/// MAX_VIDEOS gleichzeitig, je 30 Minuten ab dem letzten Öffnen.
 static VIDEOS: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
 pub const MAX_VIDEOS: usize = 6;
 const VIDEO_TTL: Duration = Duration::from_secs(1800);
@@ -188,6 +189,44 @@ pub fn publish(ch: &str, line: &str) {
     }
 }
 
+/// Eigenen Beitrag an alle geben, die er angeht: das Thema des Kanals, das Video, den Kanal, auf dessen Beitrag er sich bezieht, und die
+/// Erwähnten.
+pub fn deliver(p: &crate::feed::Post) {
+    let line = crate::feed::to_line(p);
+    let known = wanted_channels();
+    let to = move |key: &str, line: &str| {
+        // Ein Thema, dem der Node sonst nicht folgt, betritt er für eine halbe Stunde. Findet sich dort erst später jemand, bekommt er den
+        // Beitrag beim Nachreichen.
+        if !known.iter().any(|k| k == key) {
+            open_key(key.to_string());
+        }
+        publish(key, line);
+    };
+    let keys = crate::feed::with_store(|s| s.audience(p));
+    for k in &keys {
+        to(k, &line);
+    }
+    let names: Vec<String> = if p.kind == "del" { Vec::new() } else { crate::feed::mentioned(&p.text).into_iter().take(3).collect() };
+    if names.is_empty() || !enabled() {
+        return;
+    }
+    // Der Name allein reicht nicht, das Thema heißt nach der Kanal-ID: zuerst bekannte Kanäle, sonst fragt der Node den Suchserver
+    crate::thr::spawn(move || {
+        for n in names {
+            let mut ids = crate::feed::with_store(|s| s.named(&n));
+            ids.extend(crate::subs::parse(&std::fs::read_to_string("subscriptions.txt").unwrap_or_default()).into_iter().filter(|s| s.name.trim_start_matches('@').to_lowercase() == n).map(|s| s.id));
+            if ids.is_empty() {
+                ids.extend(crate::hub::resolve(&format!("@{n}")).ok().and_then(|a| a.items.into_iter().find(|r| r.info.kind == "channel")).map(|r| r.claim_id.to_ascii_lowercase()));
+            }
+            ids.sort();
+            ids.dedup();
+            for id in ids.iter().filter(|i| crate::subs::is_hex40(i) && !keys.contains(i)).take(3) {
+                to(id, &line);
+            }
+        }
+    });
+}
+
 fn set_err(e: &str) {
     STATUS.lock().unwrap_or_else(|x| x.into_inner()).last_error = e.chars().take(200).collect();
 }
@@ -222,11 +261,8 @@ fn wanted_topics() -> Vec<String> {
     v
 }
 
-/// Kanäle dieser Wallet (nur lesen; die Datei `<wallet>.channels` schreibt allein die Wallet).
-pub fn own_channel_ids() -> Vec<String> {
-    let f = format!("{}.channels", std::env::var("LBRY_WALLET_FILE").unwrap_or_else(|_| "wallet_vault.txt".to_string()));
-    std::fs::read_to_string(f).unwrap_or_default().lines().filter_map(|l| l.split('\t').nth(4).map(|x| x.to_string())).filter(|x| crate::subs::is_hex40(x)).collect()
-}
+/// Kanäle des aktiven Wallets
+pub use crate::wallet_run::own_channel_ids;
 
 fn boot_peers() -> Vec<(EndpointId, Option<std::net::SocketAddr>)> {
     let mut out = Vec::new();
@@ -371,7 +407,7 @@ async fn open_topic(gossip: &Gossip, senders: &Senders, handles: &Handles, key: 
                             }
                             let posts = crate::feed::with_store(|s| match c2.strip_prefix("v:") {
                                 Some(vid) => s.video_recent(vid, CATCHUP),
-                                None => s.recent(&c2, CATCHUP),
+                                None => [s.recent(&c2, CATCHUP), s.concerning(&c2, CATCHUP)].concat(),
                             });
                             if let Some(tx) = snd.lock().await.get(&chc) {
                                 for p in posts {
@@ -403,8 +439,8 @@ async fn run(gossip: Gossip, mut out_rx: tokio::sync::mpsc::UnboundedReceiver<(S
                 crate::feed::flush_views();
                 let boot: Vec<EndpointId> = boot_peers().into_iter().map(|(i, _)| i).collect();
                 let want = wanted_topics();
-                // Abgelaufene Video-Themen verlassen
-                let gone: Vec<String> = senders.lock().await.keys().filter(|k| (k.starts_with("v:") || k.starts_with("l:") || k.starts_with("m:")) && !want.contains(k)).cloned().collect();
+                // Verlassen, was abgelaufen ist: Videos, Live-Räume und Kanäle, in die nur eine Antwort ging
+                let gone: Vec<String> = senders.lock().await.keys().filter(|k| !want.contains(k)).cloned().collect();
                 for k in gone {
                     senders.lock().await.remove(&k);
                     if let Some(h) = handles.lock().await.remove(&k) {

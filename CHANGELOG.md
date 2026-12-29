@@ -1,5 +1,31 @@
 # Changes
 
+## 0.8.2
+
+Please update, above all if you use the wallet: a deposit could seem to be missing, see the repairs below.
+
+New:
+
+- Change what you have published: thumbnail, license and file, too, not only title, description, tags and price. With an article you edit the text itself. Address, channel and date stay the same, and it costs only the small network fee
+- Playlists can be changed and deleted, channels can be deleted. The deposit comes back to your wallet. Before a channel goes, you see how many of your entries would be left without one, and you type its name to confirm
+- Pause downloads and resume them, one by one or all together. They stay paused after a restart and continue where they stopped
+- Several wallets on one node, each with its own password, balance and channels. Switch between them at your name at the top. A wallet file from the LBRY desktop app that holds several accounts brings all of them along
+- Wallet history: all payments, not only the last 100, and a table (CSV) for your records with amount, fee and free balance after each payment
+- Notifications: the node now collects them itself. PC and phone show the same list, sorted by area, with the time of each entry. New is "LBC received", for tips, support, sales and transfers. Replies and likes from people you do not follow arrive now as well. The gear next to the list is where you switch off what you do not want
+- For that, the node asks the comment server and the wallet server about every ten minutes, on a phone about every half hour. If you switch off comments and LBC there, it does not ask
+- Feed in the browser: the list follows the channel you chose at the top
+
+Repairs:
+
+- Wallet: LBC that arrives while the app is open now shows up by itself, first as unconfirmed. Until now the balance was loaded only once, right after the start. A deposit seemed to be missing until you restarted the app. The coins themselves were always there
+- Wallet: accounts with more than 300 used addresses showed too little balance and no receiving address. That affects long-time users of the LBRY desktop app, which takes a new address for every payment. All of them are found now, for the balance, the payments and sending
+- Phone app: payments in the history show date and time now, not only the number of the block. The wallet server was asked in a way it does not understand. On a PC this only happened while the block headers were still loading
+- Changed entries keep their channel. After changing title, description, tags or price, Odysee and other LBRY apps could no longer recognize the channel's signature and showed the entry without its channel. "My content" marks the ones this happened to. Change such an entry once more and send it, that repairs it
+- Entries made with Odysee or the LBRY desktop app keep all their tags when you change them. Until now only the first five were left. The rest was lost, even tags that control something, such as who may watch the video. Entries and channels with a description of more than 1,500 characters could not be changed at all
+- The receiving page explains why an explorer shows a payment to an unknown address after you send something: that is your own change
+- Loading a video again right after deleting it could throw away the pieces that had just arrived
+- Classic look on the PC: the menu at your name did not open, and the bar at the bottom counted finished downloads as running
+
 ## 0.8.1
 
 - A second look, Classic: green, close to the LBRY desktop app, with a bar at the top, a page tree instead of tabs and checkboxes instead of sliders. Settings → Appearance → Look, light and dark, also in the phone app. The look so far stays the default

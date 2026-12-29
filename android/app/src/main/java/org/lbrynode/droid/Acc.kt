@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,11 +37,23 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Konto auf diesem Gerät: Gibt es eine Wallet, welche Kanäle gehören dazu, ist man hier angemeldet? */
 object Acc {
     class Ch(val id: String, val name: String)
+
+    /** Ein Wallet auf diesem Node. own: der selbst gewählte Name, sonst nimmt der Node den des Kanals */
+    class W(val nr: Int, val name: String, val own: String, val on: Boolean, val open: Boolean, val chans: List<String>)
+
+    /** Alle Wallets dieses Nodes. Immer genau eins ist aktiv */
+    var wallets by mutableStateOf<List<W>>(emptyList())
+        private set
+
+    /** Nummer des aktiven Wallets beim letzten Blick, auch über einen Neustart der App hinweg. 0: unbekannt */
+    private var nr = Store.get("wal").toIntOrNull() ?: 0
+    private var count = -1
 
     /** null: noch nicht gefragt. false: Der Node läuft ohne Konto, dann ist auch niemand angemeldet. */
     var exists by mutableStateOf<Boolean?>(null)
@@ -62,11 +75,17 @@ object Acc {
 
     val on: Boolean get() = exists == true && !lo
     val channel: Ch? get() = if (!on) null else chans.firstOrNull { it.id == active } ?: chans.firstOrNull()
+
+    /** So heißt man hier: der Kanal, ohne Kanal das Wallet, wenn es mehrere gibt */
+    val title: String? get() = (channel?.name ?: wallets.takeIf { on && it.size > 1 }?.firstOrNull { it.on }?.name)?.let { Item.clean(it) }
     fun mine(id: String) = on && chans.any { it.id == id }
 
     suspend fun pull() {
         try {
-            exists = Api.get("/api/wallet/state", 8_000).optBoolean("exists")
+            val w = Api.get("/api/wallet/list", 8_000)
+            wallets = w.list("wallets").map { x -> W(x.optInt("nr"), x.optString("name"), x.optString("own"), x.optBoolean("active"), x.optBoolean("unlocked"), x.list("channels").map { it.optString("name") }) }
+            seen(w.optInt("active"))
+            exists = wallets.isNotEmpty()
             val a = Api.get("/api/channel/list", 8_000).optJSONArray("channels")
             val l = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }.map { Ch(it.optString("claim_id"), it.optString("name")) }
             if (l.map { it.id } != chans.map { it.id }) {
@@ -82,6 +101,45 @@ object Acc {
         changed()
     }
 
+    /** Aus dem Status des Nodes: aktives Wallet und wie viele es sind. Umschalten kann auch ein anderes Gerät */
+    fun status(a: JSONArray?) {
+        if (a == null || a.optInt(0) == nr && a.optInt(1) == count) return
+        count = a.optInt(1)
+        Store.scope.launch { pull() }
+    }
+
+    /** Ein anderes Wallet als zuletzt: Guthaben, Kanäle und eigene Inhalte gehören jetzt zu einem anderen Konto */
+    private fun seen(n: Int) {
+        if (n == 0 || n == nr) return
+        val had = nr != 0
+        nr = n
+        Store.put("wal", n.toString())
+        if (!had) return
+        listOf("kmn", "kmat", "kmseen", "mych").forEach { Store.put(it, "") }
+        active = ""
+        changed()
+        chans.clear()
+        Make.talk = 0
+        Own.swap()
+        Wal.swap()
+        if (Store.visible) Own.load(true)
+    }
+
+    fun switch(w: W) = work {
+        menu = false
+        val j = Api.post("/api/wallet/switch", JSONObject().put("nr", w.nr).toString())
+        if (!j.optBoolean("ok")) return@work Store.say(j.optString("error").ifEmpty { "Fehler" })
+        lo = false
+        pull()
+        Wal.pull(true)
+    }
+
+    suspend fun rename(w: W, s: String) {
+        val j = Api.post("/api/wallet/name", JSONObject().put("nr", w.nr).put("name", s.trim()).toString())
+        if (!j.optBoolean("ok")) Store.say(j.optString("error").ifEmpty { "Fehler" })
+        pull()
+    }
+
     fun logout() {
         menu = false
         Store.scope.launch {
@@ -94,14 +152,17 @@ object Acc {
         }
     }
 
-    /** Liefert null, wenn es geklappt hat, sonst die Meldung. */
-    suspend fun unlock(pw: String): String? {
+    /** Liefert null, wenn es geklappt hat, sonst die Meldung. `n`: Nummer des Wallets, 0 ist das aktive. Klappt es nicht, bleibt das bisherige aktiv. */
+    suspend fun unlock(pw: String, n: Int = 0): String? {
+        val o = JSONObject().put("pw", pw)
+        if (n != 0) o.put("nr", n)
         val j = try {
-            Api.post("/api/wallet/unlock", JSONObject().put("pw", pw).toString())
+            Api.post("/api/wallet/unlock", o.toString())
         } catch (e: Exception) {
             return "nicht erreichbar"
         }
         if (!j.optBoolean("ok")) return j.optString("error", "Fehler")
+        if (n != 0) pull()
         if (lo) {
             lo = false
             changed()
@@ -158,6 +219,20 @@ fun AccMenu(modifier: Modifier = Modifier) {
                     }
                 }
             }
+            if (Acc.on && Acc.wallets.size > 1) {
+                Hd("Wallet wechseln")
+                Acc.wallets.forEach { w ->
+                    val n = Item.clean(w.name)
+                    val more = w.chans.map { Item.clean(it) }.filter { it != n }
+                    Row(Modifier.fillMaxWidth().tap { if (w.on) Acc.menu = false else Acc.switch(w) }.padding(10.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            T(n, 14f, 600, max = 1, raw = true)
+                            if (more.isNotEmpty()) T(more.take(3).joinToString(", ") + if (more.size > 3) " …" else "", 12.5f, 400, p.mut, Modifier.padding(top = 2.dp), max = 1, raw = true)
+                        }
+                        if (w.on) T("✓", 14f, 600, p.ac)
+                    }
+                }
+            }
             Hd("Konto")
             when {
                 Acc.exists == null -> T("lade …", 14f, 400, p.mut, Modifier.padding(10.dp, 8.dp))
@@ -165,6 +240,10 @@ fun AccMenu(modifier: Modifier = Modifier) {
                 else -> {
                     It("Abmelden") { Acc.logout() }
                     It("Wallet verwalten") { openArea("wallet") }
+                    It("Weiteres Wallet") {
+                        Wal.more = true
+                        openArea("wallet")
+                    }
                     It("Meine Kanäle suchen") { Wal.dlg = "find" }
                 }
             }
@@ -214,13 +293,17 @@ fun LoginDialog() {
         openArea("wallet")
     }
     var reset by remember { mutableStateOf(false) }
+
+    /** Liegen mehrere Wallets auf dem Node, wählt man zuerst eins */
+    val many = Acc.wallets.size > 1
+    var nr by remember { mutableIntStateOf(Acc.wallets.firstOrNull { it.on }?.nr ?: 0) }
     val go: () -> Unit = {
         if (pw.isEmpty()) msg = "Bitte das Passwort eingeben" else {
             msg = "prüfe …"
             val s = pw
             pw = ""
             Store.scope.launch {
-                msg = Acc.unlock(s) ?: ""
+                msg = Acc.unlock(s, if (many) nr else 0) ?: ""
                 if (msg.isEmpty()) Acc.login = false
             }
         }
@@ -239,6 +322,7 @@ fun LoginDialog() {
             } else if (reset) Reset() else {
                 T(tr("Anmelden").caps(), 12f, 500, p.mut, ls = .12f)
                 T("Gib das Passwort deines Wallets ein.", 14f, 400, p.mut, Modifier.padding(top = 12.dp, bottom = 10.dp), lh = 20f)
+                if (many) Select(Acc.wallets.map { "${it.nr}" to Item.clean(it.name) }, "$nr", Modifier.padding(bottom = 8.dp), raw = true) { nr = it.toIntOrNull() ?: 0 }
                 PwField(pw, { pw = it }, "Wallet-Passwort", wide, go)
                 T(msg, 14f, 400, p.mut, Modifier.padding(top = 8.dp))
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
