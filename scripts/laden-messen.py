@@ -33,9 +33,9 @@ def videos(suche):
     for a in HUBS:
         try:
             (r,) = hub(a, [("blockchain.claimtrie.search", dict(claim_type="stream", stream_types=["video"], has_source=True, limit=20, offset=0, **suche))])
-            ids = [m[::-1].hex() for m in dict.fromkeys(re.findall(rb"\x0a[\x20-\xff]{1,2}\x0a\x20(.{32})", base64.b64decode(r), re.S))]
-            (t,) = hub(a, [("blockchain.transaction.get_batch", ids[:20])])
-            sds = [m.hex() for x in t.values() for m in re.findall(rb"\x32\x30(.{48})", bytes.fromhex(x[0] if isinstance(x, list) else x), re.S)]
+            ids = [m[::-1].hex() for m in dict.fromkeys(re.findall(rb"\x0a[\x01-\xff]{1,2}\x0a\x20(.{32})", base64.b64decode(r), re.S))]
+            t = hub(a, [("blockchain.transaction.get", [i]) for i in ids[:20]])
+            sds = [m.hex() for x in t for m in re.findall(rb"\x32\x30(.{48})", bytes.fromhex(x), re.S)]
             if sds:
                 return list(dict.fromkeys(sds))
         except Exception as e:
@@ -68,7 +68,7 @@ class Leitung:
                 if not n:
                     raise ConnectionError("Verbindung zu")
                 b += n
-        t = time.perf_counter() - t
+        t, self.kopf = time.perf_counter() - t, json.dumps(j)[:300]
         n = (j.get("incoming_blob") or {}).get("length") or 0
         da, self.rest = b[i : i + n], b[i + n :]
         dazu(len(da))
@@ -89,9 +89,11 @@ def stuecke(server, sds):
     out = []
     try:
         l = Leitung(server)
-        for h in sds:
+        for i, h in enumerate(sds):
             l.bestelle(h)
             _, n, b = l.nimm(behalten=True)
+            if not n and not i:
+                print("  Antwort auf das erste Video:", l.kopf)
             if n:
                 out.append([x["blob_hash"] for x in json.loads(b)["blobs"] if x.get("length")])
     except Exception as e:
