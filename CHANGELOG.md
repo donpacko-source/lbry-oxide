@@ -1,5 +1,13 @@
 # Changes
 
+## Next
+
+Repairs:
+
+- Memory: a node that runs for days as a bridge kept the last pieces it had passed on until the next one came, up to 256 MB. They go after five minutes now
+- Memory: freed memory goes back to the system completely. On Linux up to 8 MB stayed behind
+- Memory with the page open: the node wrote the list of your videos several times over for every request, and each part of the program got its own copy. With 3,400 videos that was 3.3 MB every few seconds and is 0.7 MB now. Opening the page takes half a megabyte instead of three and a half
+
 ## 0.8.2
 
 Please update, above all if you use the wallet: a deposit could seem to be missing, see the repairs below.

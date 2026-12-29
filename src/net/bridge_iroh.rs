@@ -102,6 +102,8 @@ pub fn tidy() {
     if g.as_ref().is_some_and(|x| x.0.elapsed() >= Duration::from_secs(120)) {
         *g = None;
     }
+    drop(g);
+    prebuf_drop();
 }
 
 /// Für die Diagnose: Anzahl und grob geschätzte Bytes der zwischengespeicherten Hash-Menge.
@@ -1898,6 +1900,17 @@ fn prebuf_put(hash: &str, data: Vec<u8>) {
     }
     m.insert(hash.to_string(), (Instant::now(), data));
 }
+/// Abgelaufenes wegwerfen. `prebuf_put` tut das auch, aber wenn über die Brücke gerade nichts mehr läuft, kommt vielleicht stundenlang kein
+/// neuer Blob, und bis zu 256 MB blieben so lange liegen.
+fn prebuf_drop() {
+    let mut g = PREBUF.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(m) = g.as_mut() {
+        m.retain(|_, (t, _)| t.elapsed() < PREBUF_TTL);
+        if m.is_empty() {
+            *g = None;
+        }
+    }
+}
 /// Liest einen Blob aus dem Puffer, ohne ihn zu entnehmen: Wiederholungen und Neuversuche des Clients
 /// bekommen ihn bis zum Verfall (PREBUF_TTL) noch einmal, ohne dass der Seeder ihn erneut senden muss.
 fn prebuf_get(hash: &str) -> Option<Vec<u8>> {
@@ -3186,6 +3199,21 @@ pub fn test_dial(id: &str, mib: usize) {
 #[cfg(test)]
 mod pinned_tests {
     use super::*;
+
+    #[test]
+    fn puffer_der_bruecke_verfaellt_von_selbst() {
+        // Rechner erst seit weniger als fünf Minuten an: So alte Zeiten gibt es dort nicht
+        let Some(old) = Instant::now().checked_sub(PREBUF_TTL + Duration::from_secs(1)) else { return };
+        let age = |k: &str| PREBUF.lock().unwrap().as_mut().unwrap().get_mut(k).unwrap().0 = old;
+        prebuf_put("alt", vec![1; 1000]);
+        prebuf_put("neu", vec![2; 1000]);
+        age("alt");
+        tidy();
+        assert!(!prebuf_has("alt") && prebuf_get("neu").is_some());
+        age("neu");
+        tidy();
+        assert!(PREBUF.lock().unwrap().is_none());
+    }
 
     const ID: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 

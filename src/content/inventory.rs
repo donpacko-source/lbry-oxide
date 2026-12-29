@@ -39,11 +39,11 @@ pub fn csv() -> String {
     crate::streams::invalidate(); // für einen Vergleich zählt der Stand von jetzt, nicht der gemerkte
     build(
         crate::streams::all()
-            .into_iter()
+            .iter()
             .map(|i| {
                 let m = crate::meta_store::get(&i.sd_hash).unwrap_or_default();
                 let complete = i.complete();
-                Row { size: i.size, title: if m.t.is_empty() { i.title } else { m.t }, channel: m.ch, channel_id: hex(m.cid), claim: hex(m.id), time: m.rt, complete, sd: i.sd_hash }
+                Row { size: i.size, title: if m.t.is_empty() { i.title.clone() } else { m.t }, channel: m.ch, channel_id: hex(m.cid), claim: hex(m.id), time: m.rt, complete, sd: i.sd_hash.clone() }
             })
             .collect(),
     )

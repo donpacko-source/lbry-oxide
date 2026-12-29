@@ -15,8 +15,25 @@ fn app_name() -> String {
     crate::settings::get("app_name").filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "LBRY Oxide".to_string())
 }
 
-fn page(droid: &str) -> String {
-    PAGE.replace("{{APP}}", &html_esc(&app_name())).replace("{{UIV}}", ui_version()).replace("{{DROID}}", droid)
+/// Die Seite mit ihren Angaben, in einem Zug geschrieben. `first` steht gleich am Anfang des ersten Skripts.
+fn page(name: &str, droid: &str, first: &str) -> String {
+    let mut out = String::with_capacity(PAGE.len() + 5 * name.len() + 200 + droid.len() + first.len());
+    let mut fill = |mut rest: &str| {
+        while let Some(i) = rest.find("{{") {
+            out.push_str(&rest[..i]);
+            rest = &rest[i..];
+            let hit = [("{{APP}}", name), ("{{UIV}}", ui_version()), ("{{DROID}}", droid)].into_iter().find(|x| rest.starts_with(x.0));
+            let (mark, text) = hit.unwrap_or(("{", "{"));
+            out.push_str(text);
+            rest = &rest[mark.len()..];
+        }
+        out.push_str(rest);
+    };
+    let cut = PAGE.find("<script>").map_or(0, |i| i + 8);
+    fill(&PAGE[..cut]);
+    fill(first);
+    fill(&PAGE[cut..]);
+    out
 }
 
 static TCP_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
@@ -199,7 +216,7 @@ fn respond(s: &mut TcpStream, status: &str, ctype: &str, body: &str) {
 }
 
 /// Gepackte Seiten und Skripte, höchstens acht (Besitzer, Gast mit Link, Wörterbuch, Bereiche): gepackt wird einmal je Inhalt, nicht je Aufruf.
-static GZ_CACHE: std::sync::Mutex<Vec<(u64, std::sync::Arc<Vec<u8>>, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+static GZ_CACHE: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<u8>>, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
 /// Große JSON-Antworten, gepackt: Name, Kennung, Inhalt, zuletzt gebraucht (siehe `respond_json`).
 static GZ_JSON: std::sync::Mutex<Vec<(&'static str, String, std::sync::Arc<Vec<u8>>, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
 
@@ -211,29 +228,35 @@ pub fn tidy() {
     GZ_JSON.lock().unwrap_or_else(|e| e.into_inner()).retain(|x| x.3.elapsed() < old);
 }
 
-fn gzip_cached(body: &str) -> Option<std::sync::Arc<Vec<u8>>> {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    body.hash(&mut h);
-    let key = h.finish();
-    if let Some(v) = GZ_CACHE.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|x| x.0 == key) {
+/// `tag` steht für den Inhalt, `body` wird nur gefragt, wenn er noch nicht gepackt da ist.
+fn gzip_cached<'a>(tag: &str, body: impl FnOnce() -> std::borrow::Cow<'a, str>) -> Option<std::sync::Arc<Vec<u8>>> {
+    if let Some(v) = GZ_CACHE.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|x| x.0 == tag) {
         v.2 = std::time::Instant::now();
         return Some(v.1.clone());
     }
-    let mut enc = flate2::write::GzEncoder::new(Vec::with_capacity(body.len() / 3), flate2::Compression::new(6));
-    enc.write_all(body.as_bytes()).ok()?;
-    let z = std::sync::Arc::new(enc.finish().ok()?);
+    let z = std::sync::Arc::new(packed(body().as_bytes(), 6)?);
     let mut c = GZ_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if c.len() >= 8 {
         c.remove(0);
     }
-    c.push((key, z.clone(), std::time::Instant::now()));
+    c.push((tag.to_string(), z.clone(), std::time::Instant::now()));
+    Some(z)
+}
+
+fn packed(body: &[u8], level: u32) -> Option<Vec<u8>> {
+    let mut enc = flate2::write::GzEncoder::new(Vec::with_capacity(body.len() / 3), flate2::Compression::new(level));
+    enc.write_all(body).ok()?;
+    let mut z = enc.finish().ok()?;
+    z.shrink_to_fit(); // Beim Wachsen verdoppelt sich der Platz, und diese Fassung bleibt eine Weile liegen
     Some(z)
 }
 
 /// Die Startseite. Der Browser darf sie behalten, fragt aber jedes Mal nach: Unverändert kostet das Öffnen nur eine kurze Antwort.
-fn respond_page(s: &mut TcpStream, req: &str, page: &str) {
-    respond_tagged(s, req, "text/html; charset=utf-8", "private, no-cache", page)
+/// Zusammengesetzt wird die Seite nur, wenn sie neu zu packen ist: Sie hat über 500 KB.
+fn respond_page(s: &mut TcpStream, req: &str, droid: &str, first: &str) {
+    let name = html_esc(&app_name());
+    let tag = script_etag(&format!("{}\n{name}\n{droid}\n{first}", ui_version()));
+    respond_made(s, req, "text/html; charset=utf-8", "private, no-cache", &tag, || page(&name, droid, first).into())
 }
 
 /// Kennung einer Skriptdatei für den Zwischenspeicher des Browsers (ändert sich mit dem Inhalt).
@@ -254,15 +277,13 @@ fn respond_json(s: &mut TcpStream, req: &str, name: &'static str, body: &str) {
         return;
     }
     let gz = body.len() > 2000 && header(req, "accept-encoding").map_or(false, |v| v.to_ascii_lowercase().contains("gzip"));
-    let packed = if gz {
+    let small = if gz {
         let hit = GZ_JSON.lock().unwrap_or_else(|e| e.into_inner()).iter_mut().find(|x| x.0 == name && x.1 == tag).map(|x| {
             x.3 = std::time::Instant::now();
             x.2.clone()
         });
         hit.or_else(|| {
-            let mut enc = flate2::write::GzEncoder::new(Vec::with_capacity(body.len() / 3), flate2::Compression::new(3));
-            enc.write_all(body.as_bytes()).ok()?;
-            let z = std::sync::Arc::new(enc.finish().ok()?);
+            let z = std::sync::Arc::new(packed(body.as_bytes(), 3)?);
             let mut g = GZ_JSON.lock().unwrap_or_else(|e| e.into_inner());
             g.retain(|x| x.0 != name);
             g.push((name, tag.clone(), z.clone(), std::time::Instant::now()));
@@ -271,7 +292,7 @@ fn respond_json(s: &mut TcpStream, req: &str, name: &'static str, body: &str) {
     } else {
         None
     };
-    let (enc, data): (&str, &[u8]) = match &packed {
+    let (enc, data): (&str, &[u8]) = match &small {
         Some(z) => ("Content-Encoding: gzip\r\n", z),
         None => ("", body.as_bytes()),
     };
@@ -281,14 +302,18 @@ fn respond_json(s: &mut TcpStream, req: &str, name: &'static str, body: &str) {
 
 /// Gepackt und mit ETag: Bei unverändertem Inhalt kommt nur „304“ zurück.
 fn respond_tagged(s: &mut TcpStream, req: &str, ctype: &str, cc: &str, body: &str) {
-    let tag = script_etag(body);
+    respond_made(s, req, ctype, cc, &script_etag(body), || body.into())
+}
+
+/// Dasselbe mit einem Inhalt, der erst entsteht, wenn er gebraucht wird. `tag` muss sich mit ihm ändern.
+fn respond_made<'a>(s: &mut TcpStream, req: &str, ctype: &str, cc: &str, tag: &str, body: impl Fn() -> std::borrow::Cow<'a, str>) {
     if header(req, "if-none-match").map_or(false, |v| v.split(',').any(|x| x.trim() == tag)) {
         let _ = write!(s, "HTTP/1.1 304 Not Modified\r\nETag: {tag}\r\nCache-Control: {cc}\r\n{}\r\n\r\n", conn_line());
         return;
     }
     let gz = header(req, "accept-encoding").map_or(false, |v| v.to_ascii_lowercase().contains("gzip"));
     if gz {
-        if let Some(z) = gzip_cached(body) {
+        if let Some(z) = gzip_cached(tag, &body) {
             let _ = write!(
                 s,
                 "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nContent-Encoding: gzip\r\nVary: Accept-Encoding, Cookie\r\nETag: {tag}\r\nCache-Control: {cc}\r\nContent-Length: {}\r\n{}\r\n\r\n",
@@ -299,6 +324,7 @@ fn respond_tagged(s: &mut TcpStream, req: &str, ctype: &str, cc: &str, body: &st
             return;
         }
     }
+    let body = body();
     let _ = write!(
         s,
         "HTTP/1.1 200 OK\r\nContent-Type: {ctype}\r\nVary: Accept-Encoding, Cookie\r\nETag: {tag}\r\nCache-Control: {cc}\r\nContent-Length: {}\r\n{}\r\n\r\n",
@@ -363,7 +389,13 @@ fn is_builtin_asset(path: &str) -> bool {
 /// Kennung der ganzen Oberfläche (Seite und nachgeladene Teile). Steht in der Seite und in `/api/status`.
 fn ui_version() -> &'static str {
     static V: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    V.get_or_init(|| script_etag(&LAZY.iter().fold(PAGE.to_string() + KERN, |a, l| a + l.1)).trim_matches('"').to_string())
+    V.get_or_init(|| {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let all = || [PAGE, KERN].into_iter().chain(LAZY.iter().map(|l| l.1));
+        all().for_each(|t| t.hash(&mut h));
+        format!("{:016x}-{}", h.finish(), all().map(str::len).sum::<usize>())
+    })
 }
 
 /// Ein Bereich der Oberfläche. Kommt die Anfrage von einer Seite, die noch vor dem letzten Update geladen wurde, passen Seite und
@@ -1025,15 +1057,13 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             if guest {
                 // Die Seite erfährt vom Gast-Modus schon beim Laden, ohne Rückfrage.
                 let link = crate::guest::token().map(|t| format!("/g/{t}")).unwrap_or_default();
-                let page = page("").replacen("<script>", &format!("<script>window.GUEST_MODE=true;window.GUEST_LINK=\"{link}\";"), 1);
-                respond_page(&mut s, &req, &page)
+                respond_page(&mut s, &req, "", &format!("window.GUEST_MODE=true;window.GUEST_LINK=\"{link}\";"))
             } else if home.is_some() {
                 crate::hub::warm();
-                let page = page("").replacen("<script>", &format!("<script>window.HOME_MODE={{money:{}}};", crate::homeui::money()), 1);
-                respond_page(&mut s, &req, &page)
+                respond_page(&mut s, &req, "", &format!("window.HOME_MODE={{money:{}}};", crate::homeui::money()))
             } else {
                 crate::hub::warm(); // Die Seite fragt gleich den Suchserver
-                respond_page(&mut s, &req, &page(&crate::droid::meta()))
+                respond_page(&mut s, &req, &crate::droid::meta(), "")
             }
         }
         ("GET", p) if matches!(p.split('?').next().unwrap_or(""), "/manifest.webmanifest" | "/sw.js" | "/icon-192.png" | "/icon-512.png") || is_builtin_asset(p) => {
@@ -3769,11 +3799,21 @@ mod asset_tests {
     }
 
     #[test]
+    fn seite_mit_ihren_angaben() {
+        let old = |name: &str, droid: &str, first: &str| PAGE.replace("{{APP}}", name).replace("{{UIV}}", ui_version()).replace("{{DROID}}", droid).replacen("<script>", &format!("<script>{first}"), 1);
+        for (name, droid, first) in [("LBRY Oxide", "", ""), ("Mein &amp; Node", "a101", ""), ("ä", "", "window.HOME_MODE={money:{}};")] {
+            let new = page(name, droid, first);
+            assert!(new == old(name, droid, first), "Seite für {name:?} {droid:?} {first:?}");
+            assert!(!new.contains("{{APP}}") && !new.contains("{{UIV}}") && !new.contains("{{DROID}}"));
+        }
+    }
+
+    #[test]
     fn gzip_roundtrip_and_cache() {
         use std::io::Read;
         let body = "<html>".repeat(5000);
-        let a = gzip_cached(&body).expect("gzip");
-        let b = gzip_cached(&body).expect("gzip");
+        let a = gzip_cached("eins", || body.as_str().into()).expect("gzip");
+        let b = gzip_cached("eins", || panic!("noch einmal gebaut")).expect("gzip");
         assert!(std::sync::Arc::ptr_eq(&a, &b), "zweiter Aufruf kommt aus dem Zwischenspeicher");
         assert!(a.len() < body.len() / 10);
         let mut out = String::new();

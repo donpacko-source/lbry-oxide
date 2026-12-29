@@ -298,7 +298,7 @@ fn blobmap_uncached(hash: &str) -> Option<String> {
 /// Dateien, die sicher keine SD-Blobs sind (erstes Byte nicht `{`), gemerkt als 64-Bit-Kürzel des Namens.
 /// So muss nicht bei jedem Abruf jede der vielen Daten-Blob-Dateien erneut geöffnet werden.
 static NOT_SD: Mutex<Option<HashSet<u64>>> = Mutex::new(None);
-static ALL_CACHE: Mutex<Option<(Instant, Vec<Info>)>> = Mutex::new(None);
+static ALL_CACHE: Mutex<Option<(Instant, Arc<Vec<Info>>)>> = Mutex::new(None);
 /// Verzeichnis-Durchläufe laufen nie gleichzeitig, sonst findet der zweite die Merkmenge `NOT_SD` leer vor und öffnet alle Dateien neu.
 static SCAN_LOCK: Mutex<()> = Mutex::new(());
 /// Kürzel gültiger SD-Blobs, gemerkt für `sd_hashes` (SD-Blobs ändern sich nie).
@@ -511,7 +511,9 @@ fn sd_hashes_locked() -> Vec<String> {
     v
 }
 
-pub fn all() -> Vec<Info> {
+/// Alle Videos mit ihrem Stand. Alle Leser teilen sich eine Liste: Eine eigene Abschrift wäre bei 3600 Videos fast ein Megabyte in
+/// tausenden kleinen Stücken, und das bei jeder Frage.
+pub fn all() -> Arc<Vec<Info>> {
     if let Ok(g) = ALL_CACHE.lock() {
         if let Some((t, v)) = g.as_ref() {
             if t.elapsed() < ALL_TTL {
@@ -537,7 +539,7 @@ pub fn all() -> Vec<Info> {
             }
         }
     }
-    let v = scan();
+    let v = Arc::new(scan());
     if let Ok(mut g) = ALL_MTIME.lock() {
         *g = mt.map(|m| (m, Instant::now()));
     }
@@ -548,14 +550,14 @@ pub fn all() -> Vec<Info> {
 }
 
 /// Ergebnis 4 s gemerkt: mehrere offene Oberflächen fragen dauernd und bauten jedes Mal denselben Text neu (2000+ Streams).
-static JC: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+static JC: Mutex<Option<(Instant, Arc<String>)>> = Mutex::new(None);
 
 /// Etwas zu einem Video ist anders (gesichert, aufgehoben): den Text neu bauen.
 pub fn json_stale() {
     *JC.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-pub fn json() -> String {
+pub fn json() -> Arc<String> {
     if let Ok(g) = JC.lock() {
         if let Some((t, s)) = g.as_ref() {
             if t.elapsed() < Duration::from_secs(4) {
@@ -563,34 +565,40 @@ pub fn json() -> String {
             }
         }
     }
-    let out = json_build();
+    let out = Arc::new(json_build(&all()));
     if let Ok(mut g) = JC.lock() {
         *g = Some((Instant::now(), out.clone()));
     }
     out
 }
 
-fn json_build() -> String {
+/// In einem Zug geschrieben: Ein Text je Video und am Ende alles noch einmal zusammengefügt kostete kurz das Dreifache.
+fn json_build(list: &[Info]) -> String {
+    use std::fmt::Write;
     let noann = crate::subs_run::no_announce();
     let (pins, seen) = (crate::pins::all(), crate::seen::all());
-    let items: Vec<String> = all()
-        .iter()
-        .map(|i| {
-            format!(
-                "{{\"sd\":{},\"title\":{},\"size\":{},\"have\":{},\"total\":{},\"complete\":{},\"offer\":{}{}{}}}",
-                json_str(&i.sd_hash),
-                json_str(&i.title),
-                i.size,
-                i.have,
-                i.total,
-                i.complete(),
-                !noann.contains(&i.sd_hash.to_ascii_lowercase()),
-                if pins.contains(&i.sd_hash) { ",\"pin\":true" } else { "" },
-                if seen.contains_key(&i.sd_hash) && !pins.contains(&i.sd_hash) { ",\"seen\":true" } else { "" }
-            )
-        })
-        .collect();
-    format!("[{}]", items.join(","))
+    let mut out = String::with_capacity(list.iter().map(|i| i.title.len() + 220).sum::<usize>() + 2);
+    out.push('[');
+    for (n, i) in list.iter().enumerate() {
+        let pin = pins.contains(&i.sd_hash);
+        let _ = write!(
+            out,
+            "{}{{\"sd\":{},\"title\":{},\"size\":{},\"have\":{},\"total\":{},\"complete\":{},\"offer\":{}{}{}}}",
+            if n > 0 { "," } else { "" },
+            json_str(&i.sd_hash),
+            json_str(&i.title),
+            i.size,
+            i.have,
+            i.total,
+            i.complete(),
+            !noann.contains(&i.sd_hash.to_ascii_lowercase()),
+            if pin { ",\"pin\":true" } else { "" },
+            if !pin && seen.contains_key(&i.sd_hash) { ",\"seen\":true" } else { "" }
+        );
+    }
+    out.push(']');
+    out.shrink_to_fit();
+    out
 }
 
 /// Herzschlag: je lokalem Stream, wie oft seine Blobs zuletzt (ca. 1 Stunde) an andere geliefert wurden.
@@ -722,7 +730,7 @@ mod tests {
             invalidate();
             let l = all();
             assert_eq!(l.len(), n, "{wo}");
-            for i in &l {
+            for i in l.iter() {
                 let g = info(&i.sd_hash).unwrap();
                 assert_eq!((&i.title, i.size, i.have, i.total), (&g.title, g.size, g.have, g.total), "{wo}: {}", i.title);
                 assert_eq!(blobs_of(&i.sd_hash).unwrap().iter().map(k64).collect::<Vec<_>>()[..], meta(&i.sd_hash).unwrap().keys[..]);
@@ -801,7 +809,7 @@ mod tests {
         std::fs::write(format!("blobs/{}", hex(9000)), b"{kaputt").unwrap();
         std::fs::write("blobs/notes.txt", b"x").unwrap();
         for round in 0..2 {
-            let old: std::collections::BTreeSet<String> = all().into_iter().map(|i| i.sd_hash).collect();
+            let old: std::collections::BTreeSet<String> = all().iter().map(|i| i.sd_hash.clone()).collect();
             let new: std::collections::BTreeSet<String> = sd_hashes().into_iter().collect();
             assert_eq!(old, want, "all() round {round}");
             assert_eq!(new, want, "sd_hashes() round {round}");

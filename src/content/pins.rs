@@ -296,10 +296,11 @@ fn recheck() {
     if !ready() {
         return;
     }
-    let there: HashMap<String, (usize, usize, u64)> = crate::streams::all().into_iter().map(|i| (i.sd_hash, (i.have, i.total, i.size))).collect();
+    let list = crate::streams::all();
+    let there: HashMap<&str, (usize, usize, u64)> = list.iter().map(|i| (i.sd_hash.as_str(), (i.have, i.total, i.size))).collect();
     with(|s| {
         for (sd, p) in s.pins.iter_mut() {
-            let (have, total, size) = there.get(sd).copied().unwrap_or((0, 0, 0));
+            let (have, total, size) = there.get(sd.as_str()).copied().unwrap_or((0, 0, 0));
             let done = total > 0 && have == total;
             if total > 0 {
                 p.size = size;

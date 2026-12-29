@@ -51,7 +51,7 @@ fn stock() -> Option<(u64, HashSet<String>)> {
     }
     std::fs::read_dir(crate::shelf::DIR).ok()?;
     let mut t = format!("{}\n", now());
-    for h in crate::streams::all() {
+    for h in crate::streams::all().iter() {
         t.push_str(&h.sd_hash);
         t.push('\n');
     }
@@ -74,7 +74,7 @@ pub fn sweep(keep_min: u64) -> usize {
     let limit = keep_min.saturating_mul(60);
     let n = now();
     let mut gone = 0;
-    for i in crate::streams::all() {
+    for i in crate::streams::all().iter() {
         if i.have == 0 || running.contains(&i.sd_hash) || safe.contains(&i.sd_hash) {
             continue;
         }

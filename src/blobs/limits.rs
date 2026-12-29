@@ -313,6 +313,24 @@ pub fn memory_setup() {
     }
 }
 
+/// Freien Speicher ans System zurückgeben. `malloc_trim` lässt dabei das freie Ende des zweiten Speicherbereichs liegen, bis zu 8 MB
+/// (M_TRIM_THRESHOLD): Das gibt glibc nur beim Freigeben ab. Deshalb die Schwelle kurz senken und in jedem Bereich etwas freigeben, neue
+/// Threads bekommen die Bereiche reihum.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn give_back() {
+    unsafe {
+        malloc_trim(0);
+        mallopt(-1, 256 << 10);
+    }
+    for _ in 0..4 {
+        let t = std::thread::Builder::new().name("trim".into()).stack_size(128 << 10).spawn(|| drop(std::hint::black_box(Vec::<u8>::with_capacity(200 << 10))));
+        let _ = t.map(|t| t.join());
+    }
+    unsafe {
+        mallopt(-1, 8 << 20);
+    }
+}
+
 /// Zwischenspeicher leeren, deren Inhalt abgelaufen ist. Von selbst geschähe das erst, wenn wieder jemand danach fragt.
 fn tidy() {
     crate::streams::tidy();
@@ -332,9 +350,7 @@ pub fn start_housekeeping() {
         std::thread::sleep(Duration::from_secs(std::env::var("LBRY_HK_SECS").ok().and_then(|v| v.parse().ok()).filter(|n: &u64| *n >= 1).unwrap_or(120)));
         tidy();
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
-        unsafe {
-            malloc_trim(0);
-        }
+        give_back();
         #[cfg(target_os = "macos")]
         crate::mac::give_back();
         round += 1;

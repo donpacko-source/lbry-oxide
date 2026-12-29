@@ -46,16 +46,16 @@ fn run(limit_bytes: u64, extra: u64) -> bool {
     let seen = crate::seen::all();
     let now = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (mut watched, mut rest) = (Vec::new(), Vec::new());
-    for i in crate::streams::all().into_iter().filter(|i| i.have > 0 && !running.contains(&i.sd_hash) && !safe.contains(&i.sd_hash)) {
+    for i in crate::streams::all().iter().filter(|i| i.have > 0 && !running.contains(&i.sd_hash) && !safe.contains(&i.sd_hash)) {
         match seen.get(&i.sd_hash) {
             Some(t) if now.saturating_sub(*t) >= crate::seen::IDLE => {
-                watched.push(Cand { age_key: *t, bytes: i.size / i.total.max(1) as u64 * i.have as u64, sd: i.sd_hash });
+                watched.push(Cand { age_key: *t, bytes: i.size / i.total.max(1) as u64 * i.have as u64, sd: i.sd_hash.clone() });
             }
             Some(_) => {}
             None if i.complete() => {
                 let rt = crate::meta_store::release_time(&i.sd_hash);
                 let age_key = if rt > 0 { rt } else { file_time(&crate::shelf::path(&i.sd_hash)) };
-                rest.push(Cand { sd: i.sd_hash, age_key, bytes: i.size });
+                rest.push(Cand { sd: i.sd_hash.clone(), age_key, bytes: i.size });
             }
             None => {}
         }

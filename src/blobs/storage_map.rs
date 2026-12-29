@@ -51,7 +51,7 @@ fn sets() -> (HSet, HSet, HSet) {
     let mut sd = HashSet::new();
     let mut done = HashSet::new();
     let mut part = HashSet::new();
-    for i in crate::streams::all() {
+    for i in crate::streams::all().iter() {
         sd.extend(crate::streams::h48(&i.sd_hash).map(|h| crate::streams::k64(&h)));
         if let Some(m) = crate::streams::meta(&i.sd_hash) {
             let to = if i.complete() { &mut done } else { &mut part };
@@ -95,7 +95,7 @@ fn from_index() -> Option<Kinds> {
     }
     // Sortierte Kürzel statt Mengen aus ganzen Hashes: ein Bruchteil des Speichers
     let (mut sd, mut done, mut part) = (Vec::new(), Vec::new(), Vec::new());
-    for i in crate::streams::all() {
+    for i in crate::streams::all().iter() {
         sd.extend(crate::streams::h48(&i.sd_hash).map(|h| crate::streams::k64(&h)));
         if let Some(m) = crate::streams::meta(&i.sd_hash) {
             let to = if i.complete() { &mut done } else { &mut part };
