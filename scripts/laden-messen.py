@@ -68,7 +68,7 @@ class Leitung:
                 if not n:
                     raise ConnectionError("Verbindung zu")
                 b += n
-        t, self.kopf = time.perf_counter() - t, json.dumps(j)[:300]
+        t = time.perf_counter() - t
         n = (j.get("incoming_blob") or {}).get("length") or 0
         da, self.rest = b[i : i + n], b[i + n :]
         dazu(len(da))
@@ -89,11 +89,9 @@ def stuecke(server, sds):
     out = []
     try:
         l = Leitung(server)
-        for i, h in enumerate(sds):
+        for h in sds:
             l.bestelle(h)
             _, n, b = l.nimm(behalten=True)
-            if not n and not i:
-                print("  Antwort auf das erste Video:", l.kopf)
             if n:
                 out.append([x["blob_hash"] for x in json.loads(b)["blobs"] if x.get("length")])
     except Exception as e:
