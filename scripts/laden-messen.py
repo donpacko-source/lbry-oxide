@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Misst, wie schnell die festen Blob-Server liefern und wovon das abhängt: Wartezeit je Stück, Zahl der Verbindungen, Vorausbestellen.
 Gefragt wird wie in src/net/network.rs (siehe .github/workflows/direkt.yml, Eingabe „laden“). Je Stufe höchstens 4 Sekunden und 120 MB,
-gespeichert wird nichts.  laden-messen.py [Server …]"""
+gespeichert wird nichts.  laden-messen.py [Server … | vergleich]"""
 import json, re, socket, statistics, sys, threading, time
 
 SERVER = sys.argv[1:] or ["51.210.0.109:5567", "51.81.57.64:5567"]
@@ -199,4 +199,72 @@ def main():
         print(f"  je {k} Verbindungen{', eins voraus' if voraus > 1 else '             '} {m:6.0f} Mbit/s   ({b / 1e6:.0f} MB in {t:.1f} s)", flush=True)
 
 
-main()
+def ganz(servers, vorrat, hashes):
+    """Lädt alle Stücke. Zurück: Sekunden, bis 90 % da sind, bis alles da ist, und die Menge in MB."""
+    lock, reihe, zeiten, menge = threading.Lock(), list(reversed(hashes)), [], [0]
+    t0 = time.perf_counter()
+
+    def lauf(a):
+        offen = []
+        try:
+            l = Leitung(a)
+            while True:
+                while len(offen) < vorrat:
+                    with lock:
+                        if not reihe:
+                            break
+                        h = reihe.pop()
+                    l.bestelle(h)
+                    offen.append(h)
+                if not offen:
+                    return
+                n = l.nimm()[1]
+                offen.pop(0)
+                with lock:
+                    if n:
+                        zeiten.append(time.perf_counter() - t0)
+                        menge[0] += n
+        except (OSError, TimeoutError):
+            with lock:
+                reihe.extend(offen)
+
+    fs = [threading.Thread(target=lauf, args=(a,), daemon=True) for a in servers]
+    for f in fs:
+        f.start()
+    for f in fs:
+        f.join(60)
+    z = sorted(zeiten)
+    return (z[int(len(z) * .9) - 1], z[-1], menge[0] / 1e6) if len(z) > 9 else (0, 0, 0)
+
+
+def vergleich(runden=5, je=32):
+    """Heute gegen andere Zahlen von Verbindungen, reihum und jedes Mal mit Stücken, die in diesem Lauf noch niemand geholt hat."""
+    jahr, jetzt = 365 * 86400, int(time.time())
+    art = [("wie heute: je Server 2", 2, 1), ("je Server 4", 4, 1), ("je Server 4, eins voraus", 4, 2), ("je Server 8", 8, 1), ("je Server 2, eins voraus", 2, 2)]
+    for name, spannen in (("neue Videos", [(0, .02), (.02, .04), (.04, .06), (.06, .08), (.08, .1), (.1, .12)]), ("alte Videos", [(3 + k * .15, 3.15 + k * .15) for k in range(6)])):
+        v = []
+        for a, b in spannen:
+            sds = videos(dict(order_by=["effective_amount"], release_time=[f">{int(jetzt - b * jahr)}", f"<{int(jetzt - a * jahr)}"]))
+            v += [x for x in stuecke(SERVER[1], sds) if len(x) > 7]
+        # Von jedem Video höchstens 16 Stücke, damit in jedem Durchgang mehrere vorkommen
+        h = [y for x in v for y in x[:16]]
+        print(f"\n== {name}: {len(v)} Videos, {len(h)} Stücke, je Durchgang {je} Stücke von beiden Servern")
+        erg = {}
+        for r in range(runden):
+            for k in range(len(art)):
+                n, c, voraus = art[(k + r) % len(art)]
+                teil, h = h[:je], h[je:]
+                if len(teil) == je:
+                    erg.setdefault(n, []).append(ganz(SERVER * c, voraus, teil))
+        for n, _, _ in art:
+            e = [x for x in erg.get(n, []) if x[2]]
+            if e:
+                m = lambda i: statistics.median(x[i] for x in e)
+                print(f"  {n:26} alles da nach {m(1):5.1f} s, 90 % nach {m(0):5.1f} s, {statistics.median(x[2] * 8 / x[1] for x in e):4.0f} Mbit/s   einzeln: {' '.join('%.1f' % x[1] for x in e)}", flush=True)
+
+
+if sys.argv[1:] == ["vergleich"]:
+    SERVER = ["51.210.0.109:5567", "51.81.57.64:5567"]
+    vergleich()
+else:
+    main()
