@@ -1,5 +1,5 @@
 //! Abos im laufenden Node: fragt regelmäßig den Hub nach neuen Videos der abonnierten Kanäle
-//! und lädt sie nacheinander. Dateien im Arbeitsordner: subscriptions.txt, sub_seen.txt,
+//! und lädt sie, mehrere zugleich. Dateien im Arbeitsordner: subscriptions.txt, sub_seen.txt,
 //! noannounce.txt (SD-Hashes, die zwar geladen, aber nicht im DHT angekündigt werden).
 
 use crate::subs::{self, Sub};
@@ -202,6 +202,7 @@ fn check_all() -> Result<(), String> {
         st().subs.iter().map(|x| (x.id.clone(), x.name.clone(), x.auto, x.announce)).collect();
     let port = PORT.get().copied().unwrap_or(4444);
     let mut downloaded = 0usize;
+    let slots = crate::getall::Slots::default();
     for (id, name, auto, announce) in ids {
         let mut new_count = 0u32;
         let mut ok = false;
@@ -233,22 +234,28 @@ fn check_all() -> Result<(), String> {
                     if !announce {
                         mark_no_announce(&sd);
                     }
-                    st().status = format!("lade neues Video von {name}");
                     println!("abo: lade {} von {name}", &sd[..12]);
-                    if stats::job_start(&sd) {
-                        network::download_job(port, sd.clone());
-                    }
-                    let done = crate::streams::info(&sd).map(|i| i.complete()).unwrap_or(false);
-                    if !done && !crate::pause::is(&sd) {
-                        // nicht als gesehen markieren: nächste Runde versucht es erneut (höchstens 6 Mal)
-                        let mut s = st();
-                        let n = s.fails.entry(cid.clone()).or_insert(0);
-                        *n += 1;
-                        println!("abo: {} unvollständig, Versuch {}", &sd[..12], *n);
-                        if *n < 6 {
-                            continue;
+                    let (cid, name) = (cid.clone(), name.clone());
+                    slots.run(move || {
+                        st().status = format!("lade neues Video von {name}");
+                        if stats::job_start(&sd) {
+                            network::download_job(port, sd.clone());
                         }
-                    }
+                        let done = crate::streams::info(&sd).map(|i| i.complete()).unwrap_or(false);
+                        if !done && !crate::pause::is(&sd) {
+                            // nicht als gesehen markieren: nächste Runde versucht es erneut (höchstens 6 Mal)
+                            let mut s = st();
+                            let n = s.fails.entry(cid.clone()).or_insert(0);
+                            *n += 1;
+                            println!("abo: {} unvollständig, Versuch {}", &sd[..12], *n);
+                            if *n < 6 {
+                                return;
+                            }
+                        }
+                        st().seen.insert(cid.clone());
+                        append_seen(std::slice::from_ref(&cid));
+                    });
+                    continue;
                 }
                 let mut s = st();
                 s.seen.insert(cid.clone());
@@ -265,6 +272,7 @@ fn check_all() -> Result<(), String> {
         }
         save_subs(&s);
     }
+    drop(slots); // wartet, bis alle fertig sind
     let mut s = st();
     s.busy = false;
     s.status = String::new();

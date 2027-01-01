@@ -2,8 +2,17 @@
 
 ## Next
 
+New:
+
+- Downloads are faster, above all old videos and whole channels. Everybody who has a video delivers at the same time, the node no longer waits for a server that hangs, and channels and subscriptions load several videos at once. In a rebuilt network with the waiting times of the real servers, 64 MB of an old video took 3 to 5 seconds instead of 6 to 13, and three videos of a channel 2 instead of 11
+- Uploading to a reflector uses up to four connections. With a server far away it took 2.8 instead of 7.3 seconds in our test. On a slow line nothing changes
+- Downloads need less memory: pieces go to the disk as they arrive
+- For bridge operators: “Show items” lists what a seeder offers, with name, kind and size, whether video, music, picture, document or software. Single items can be blocked right there. Seeders should know that the bridge can see this
+
 Repairs:
 
+- Bridge: the speed limit for a seeder did not hold when several pieces were loaded at once, and some pieces were refused instead of arriving slower. The limit holds now, and the page shows the speed of the last minute
+- A reflector that cannot be reached is a normal line in the list again, not a large box
 - Memory: a node that runs for days as a bridge kept the last pieces it had passed on until the next one came, up to 256 MB. They go after five minutes now
 - Memory: freed memory goes back to the system completely. On Linux up to 8 MB stayed behind
 - Memory with the page open: the node wrote the list of your videos several times over for every request, and each part of the program got its own copy. With 3,400 videos that was 3.3 MB every few seconds and is 0.7 MB now. Opening the page takes half a megabyte instead of three and a half

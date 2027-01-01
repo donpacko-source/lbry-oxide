@@ -228,6 +228,10 @@ Nichts davon ändert das Protokoll `lbry-node/bridge/0`. Neue Dinge haben eigene
    Seeder (kbit/s). Je Seeder lässt sich das einzeln überschreiben und ein Seeder sperren (`bridge_seeders.tsv`:
    ID, Name, Obergrenze, kbit/s, gesperrt). Änderungen gelten nach höchstens 30 Sekunden, ohne Neustart.
    Pro Client-IP begrenzt der Blob-Server schon heute (`peer_daily_gb`).
+   Die Bandbreite hält die Brücke ein, indem sie nur so schnell liest. Alle Stücke, die gerade unterwegs sind, teilen sie sich. Bräuchte ein Stück
+   dadurch länger als `bridge_seeder_timeout`, fragt die Brücke den nächsten Seeder. Was Nodes direkt voneinander laden, läuft nicht über die Brücke.
+   **Was ein Seeder anbietet:** Der Betreiber kann eine Liste mit Name, Art und Größe jeder Datei öffnen („Items anzeigen“). Die Namen stehen in den
+   SD-Blobs, die die Brücke beim Öffnen der Liste holt, Titel und Bilder kommen vom Wallet-Server. Dort lassen sich einzelne Dateien sperren.
 6. **Zwischenspeicher des Onramps (nur mit `onramp_keep` = 1):** Blobs, die für LBRY-Apps geholt werden, bleiben
    erhalten; sie laufen `onramp_cache_days` Tage (Standard 7, 0 = nie) nach der letzten Auslieferung ab, und zusammen
    belegen sie höchstens `onramp_cache_gb` GB (Standard 20, 0 = unbegrenzt); dann fliegt der am längsten nicht genutzte
@@ -303,6 +307,17 @@ Anbieter, laden die übrigen trotzdem los.
 **Dateien speichern** geht auf demselben Weg, auch bei allem, was kein Video ist: direkt aus den Blobs, ohne zweite Kopie und ohne die ganze Datei im
 Arbeitsspeicher. Eine Datei mit 800 MB brauchte bis 0.8.0 816 MB Arbeitsspeicher und 2 Sekunden Vorlauf, jetzt 31 MB und keinen (28. Dezember). Nur was andere
 Programme in ungewöhnlich große Stücke geteilt haben, setzt der Node vorher in `export/` zusammen, Stück für Stück in eine Nebendatei.
+
+**Wer liefert** (`src/net/pull.rs`). Alle, die das Video haben, liefern zugleich: die festen Server, LBRY-Apps und andere Nodes aus dem DHT,
+Seeder zu Hause. Es beginnt, wer zuerst antwortet, die anderen kommen währenddessen dazu.
+
+- Vier Leitungen empfangen zugleich. Sind alle beschäftigt, dürfen zwei mehr, und sie bleiben nur, wenn es dadurch mindestens 15 % schneller wird.
+  Wer nach einer Viertelsekunde noch auf die Antwort eines Servers wartet, zählt nicht mit, dann bestellt ein anderer schon das nächste Stück.
+- Ein Stück wird woanders ein zweites Mal bestellt, wenn die Antwort doppelt so lange braucht wie üblich (mindestens eine halbe Sekunde), wenn
+  1,5 Sekunden nichts mehr kommt oder wenn es weniger als ein Drittel des üblichen Tempos hat. Das geschieht am Ende eines Downloads und bei dem
+  Stück, das der Player als Nächstes braucht. Der Download endet mit dem letzten Stück, nicht mit der letzten Leitung.
+- Stücke gehen beim Empfang auf die Platte, im Arbeitsspeicher liegen je Stück höchstens 128 KB. Ihren Namen bekommen sie erst, wenn der Hash stimmt.
+- Kanäle und Abos laden drei Videos zugleich (Handys: zwei).
 
 ### 3.3 Was Player tun und wir abfangen
 

@@ -1248,6 +1248,24 @@ pub fn by_ids(ids: &[String]) -> Result<Answer, String> {
     })
 }
 
+/// Einträge zu Dateien, von denen nur der SD-Hash bekannt ist. Ein Suchserver, der danach nicht suchen kann, überliest die Frage und
+/// schickt irgendetwas: Es zählt nur, was wirklich zu einem der Hashes gehört.
+pub fn by_sd(hashes: &[String]) -> Result<Answer, String> {
+    let clean: Vec<String> = hashes.iter().map(|s| s.trim().to_lowercase()).filter(|s| crate::streams::is_hash(s)).take(10).collect();
+    if clean.is_empty() {
+        return Err("Keine gültigen Hashes".into());
+    }
+    let list: Vec<String> = clean.iter().map(|s| jstr(s)).collect();
+    // Dieselbe Datei kann mehrmals veröffentlicht sein, deshalb etwas mehr Platz als Hashes
+    let params = format!("{{\"sd_hash\":[{}],\"claim_type\":\"stream\",\"limit\":{MAX_SEARCH}}}", list.join(","));
+    with_hub(|c, addr| {
+        let o = c.outputs("blockchain.claimtrie.search", &params)?;
+        let (mut items, rejected) = build(c, &o.txos, &o.extra)?;
+        items.retain(|r| clean.contains(&r.info.sd_hash.to_lowercase()));
+        Ok(Answer { server: addr.to_string(), total: items.len() as u64, items, rejected, notes: Vec::new(), offset: 0 })
+    })
+}
+
 /// Titel und Vorschaubilder ändern sich selten: Antworten für die Oberfläche drei Minuten merken statt jedes Mal den Hub zu fragen.
 static CLAIMS: std::sync::Mutex<Vec<(String, std::time::Instant, std::sync::Arc<Answer>)>> = std::sync::Mutex::new(Vec::new());
 const CLAIMS_TTL: Duration = Duration::from_secs(180);

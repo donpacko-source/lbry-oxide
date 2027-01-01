@@ -1684,7 +1684,7 @@ pub fn seeders_json() -> String {
         .iter()
         .map(|s| {
             format!(
-                "{{\"id\":{},\"name\":{},\"connected\":{},\"hashes\":{},\"videos\":{},\"strikes\":{},\"cap\":{},\"bw\":{},\"blocked\":{},\"home\":{},\"bytes_today\":{},\"peak\":{},\"eff\":{}}}",
+                "{{\"id\":{},\"name\":{},\"connected\":{},\"hashes\":{},\"videos\":{},\"strikes\":{},\"cap\":{},\"bw\":{},\"blocked\":{},\"home\":{},\"bytes_today\":{},\"peak\":{},\"tempo\":{},\"eff\":{}}}",
                 crate::stats::json_str(&s.id),
                 crate::stats::json_str(&s.policy.name),
                 s.connected,
@@ -1697,11 +1697,88 @@ pub fn seeders_json() -> String {
                 s.policy.home,
                 day_get(&s.id),
                 seeder_peak_kbit(&s.id),
+                tempo_kbit(&s.id),
                 seeder_bw_kbit(&s.id)
             )
         })
         .collect();
     format!("{{\"ok\":true,\"seeders\":[{}]}}", rows.join(","))
+}
+
+/// Name und Größe einer Datei, aus ihrer Beschreibung (SD-Blob).
+#[derive(Clone)]
+struct Offer {
+    name: String,
+    size: u64,
+}
+static ITEMS: Mutex<Option<HashMap<String, Offer>>> = Mutex::new(None);
+const ITEMS_PAGE: usize = 50;
+
+fn item_of(sd: &str, raw: &[u8]) -> Option<Offer> {
+    if crate::blob::hash_hex(raw) != sd {
+        return None;
+    }
+    let d = crate::blobex::decode_sd(raw).ok()?;
+    Some(Offer { name: crate::streams::title(&d).chars().take(300).collect(), size: d.blobs.iter().fold(0, |n, b| n.saturating_add(b.length)) })
+}
+
+/// Was ein Seeder anbietet, eine Seite davon (GET /api/bridge/items). Der Seeder meldet nur Hashes. Namen und Größen stehen in den
+/// Beschreibungen der Dateien, je ein paar Kilobyte, und die holt die Brücke erst, wenn jemand die Liste öffnet.
+pub fn items_json(id: &str, off: usize) -> String {
+    let list = state().and_then(|st| st.reg.lock().unwrap_or_else(|e| e.into_inner()).items_of(id));
+    let Some(list) = list else {
+        return "{\"ok\":true,\"known\":false,\"total\":0,\"items\":[]}".into();
+    };
+    let page: Vec<String> = list.iter().skip(off).take(ITEMS_PAGE).cloned().collect();
+    let known = |sd: &str| ITEMS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(sd).cloned());
+    let learn = |sd: &str, i: Offer| {
+        let mut g = ITEMS.lock().unwrap_or_else(|e| e.into_inner());
+        let m = g.get_or_insert_with(HashMap::new);
+        if m.len() >= 2000 {
+            m.clear();
+        }
+        m.insert(sd.to_string(), i);
+    };
+    let mut open = Vec::new();
+    for sd in &page {
+        if known(sd).is_none() {
+            match crate::network::Network::local_blob(sd).or_else(|| prebuf_get(sd)).and_then(|b| item_of(sd, &b)) {
+                Some(i) => learn(sd, i),
+                None => open.push(sd.clone()),
+            }
+        }
+    }
+    let conn = state().and_then(|st| st.conns.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|(_, c)| c.clone()));
+    if let (false, Some(conn), Some(rt)) = (open.is_empty(), conn, rt_handle()) {
+        let got = rt.block_on(async {
+            let (gate, mut set, mut got) = (Arc::new(tokio::sync::Semaphore::new(8)), tokio::task::JoinSet::new(), Vec::new());
+            for sd in open {
+                let (gate, conn, id) = (gate.clone(), conn.clone(), id.to_string());
+                set.spawn(async move {
+                    let _one = gate.acquire().await;
+                    let raw = get_from(&id, &conn, &sd).await.ok()?;
+                    item_of(&sd, &raw).map(|i| (sd, i))
+                });
+            }
+            // Was bis dahin nicht da ist, zeigt die Liste ohne Namen
+            let _ = tokio::time::timeout(Duration::from_secs(20), async {
+                while let Some(r) = set.join_next().await {
+                    got.extend(r.ok().flatten());
+                }
+            })
+            .await;
+            got
+        });
+        got.into_iter().for_each(|(sd, i)| learn(&sd, i));
+    }
+    let rows: Vec<String> = page
+        .iter()
+        .map(|sd| match known(sd) {
+            Some(i) => format!("{{\"sd\":\"{sd}\",\"name\":{},\"size\":{}}}", crate::stats::json_str(&i.name), i.size),
+            None => format!("{{\"sd\":\"{sd}\"}}"),
+        })
+        .collect();
+    format!("{{\"ok\":true,\"known\":true,\"total\":{},\"items\":[{}]}}", list.len(), rows.join(","))
 }
 
 /// Regel für einen Seeder setzen (POST /api/bridge/seeder). Leere Werte = Voreinstellung; ohne `home` bleibt die Markierung, wie sie ist.
@@ -1759,11 +1836,76 @@ fn bump(next: &mut Option<Instant>, bytes: u64, kbit: u64) {
     let base = next.filter(|t| *t > Instant::now()).unwrap_or_else(Instant::now);
     *next = Some(base + Duration::from_secs_f64(secs));
 }
+/// Platz für `n` Bytes von diesem Seeder: trägt sie ein und wartet, bis sie dran waren. Alle Übertragungen teilen sich dieselbe Grenze,
+/// je Seeder und für die ganze Brücke, so bleibt es auch bei mehreren zugleich dabei.
+async fn pace(id: &str, n: u64) {
+    tempo_add(id, n);
+    let (kb, all) = (seeder_bw_kbit(id), onramp_bw_kbit());
+    if kb == 0 && all == 0 {
+        return;
+    }
+    let one = {
+        let mut g = BW_NEXT.lock().unwrap_or_else(|e| e.into_inner());
+        let m = g.get_or_insert_with(HashMap::new);
+        let mut nx = m.get(id).copied();
+        bump(&mut nx, n, kb);
+        if let Some(t) = nx.filter(|_| kb > 0) {
+            m.insert(id.to_string(), t);
+        }
+        nx.filter(|_| kb > 0)
+    };
+    let both = {
+        let mut a = BW_ALL_NEXT.lock().unwrap_or_else(|e| e.into_inner());
+        bump(&mut a, n, all);
+        a.filter(|_| all > 0)
+    };
+    let w = wait_for(one).max(wait_for(both));
+    if !w.is_zero() {
+        tokio::time::sleep(w).await;
+    }
+}
+
+/// So lange braucht ein volles Stück, wenn `others` weitere zugleich unterwegs sind.
+fn share_time(kbit: u64, others: usize) -> Duration {
+    if kbit == 0 {
+        return Duration::ZERO;
+    }
+    Duration::from_secs_f64((MAX_BLOB as u64 * 8) as f64 * (others + 1) as f64 / (kbit as f64 * 1000.0))
+}
+
+/// Was in den letzten 60 Sekunden von einem Seeder kam, je Sekunde.
+static TEMPO: Mutex<Option<HashMap<String, std::collections::VecDeque<(u64, u64)>>>> = Mutex::new(None);
+
+fn tempo_note(v: &mut std::collections::VecDeque<(u64, u64)>, now: u64, n: u64) {
+    match v.back_mut() {
+        Some(x) if x.0 == now => x.1 += n,
+        _ => v.push_back((now, n)),
+    }
+    while v.front().is_some_and(|x| x.0 + 60 <= now) {
+        v.pop_front();
+    }
+}
+
+/// Tempo in kbit/s über die Sekunden, in denen etwas kam. 0: in der letzten Minute nichts.
+fn tempo_of(v: &std::collections::VecDeque<(u64, u64)>, now: u64) -> u64 {
+    let (n, b) = v.iter().filter(|x| x.0 + 60 > now).fold((0, 0), |a, x| (a.0 + 1, a.1 + x.1));
+    if n == 0 { 0 } else { b * 8 / 1000 / n }
+}
+
+fn tempo_add(id: &str, n: u64) {
+    tempo_note(TEMPO.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).entry(id.to_string()).or_default(), crate::stats::now(), n);
+}
+
+fn tempo_kbit(id: &str) -> u64 {
+    TEMPO.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(id)).map_or(0, |v| tempo_of(v, crate::stats::now()))
+}
+
 /// Zuletzt gemessene Liefergeschwindigkeiten (kbit/s) je Seeder, nur größere Blobs (kleine messen nur die Latenz).
 static SPEEDS: Mutex<Option<HashMap<String, Vec<u64>>>> = Mutex::new(None);
 
 fn speed_sample(id: &str, bytes: usize, took: Duration) {
-    if bytes < 256 * 1024 || took.as_millis() == 0 {
+    // Gedrosselt sagt die Messung nichts über die Leitung
+    if bytes < 256 * 1024 || took.as_millis() == 0 || seeder_bw_kbit(id) > 0 || onramp_bw_kbit() > 0 {
         return;
     }
     let kbit = (bytes as f64 * 8.0 / 1000.0 / took.as_secs_f64()) as u64;
@@ -1952,6 +2094,11 @@ fn active_count(id: &str) -> usize {
     ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(id).copied()).unwrap_or(0)
 }
 
+/// Übertragungen von allen Seedern zusammen.
+fn active_all() -> usize {
+    ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |m| m.values().sum())
+}
+
 /// Trägt den Hash beim Anlegen ein und nimmt ihn beim Ende (auch bei Abbruch) wieder heraus.
 struct InflightGuard(String);
 impl Drop for InflightGuard {
@@ -2030,7 +2177,8 @@ pub fn observe(hash: &str, data: &[u8]) {
 /// nicht ein, wird nicht vorgeladen (der Client holt den Blob dann wie bisher). Kein Fehlpunkt für den Seeder.
 async fn prefetch_one(st: Arc<State>, guard: InflightGuard) {
     let hash = guard.0.clone();
-    if !onramp_has_room() || !wait_for(*BW_ALL_NEXT.lock().unwrap_or_else(|e| e.into_inner())).is_zero() {
+    // Mit einer Grenze holt die Brücke nur vor, wenn sonst nichts läuft: Es nähme dem Stück, auf das gerade jemand wartet, das Tempo
+    if !onramp_has_room() || onramp_bw_kbit() > 0 && active_all() > 0 {
         return;
     }
     let mut seeders = holders_known(&st, &hash).0;
@@ -2039,7 +2187,7 @@ async fn prefetch_one(st: Arc<State>, guard: InflightGuard) {
         seeders.shuffle(&mut rand::rng());
     }
     for id in seeders.into_iter().take(2) {
-        if !wait_for(BW_NEXT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).copied())).is_zero() {
+        if seeder_bw_kbit(&id) > 0 && active_count(&id) > 0 {
             continue;
         }
         let conn = match st.conns.lock().unwrap_or_else(|e| e.into_inner()).get(&id).map(|(_, c)| c.clone()) {
@@ -2048,7 +2196,7 @@ async fn prefetch_one(st: Arc<State>, guard: InflightGuard) {
         };
         let t = Instant::now();
         let _a = ActiveGuard::new(&id);
-        match tokio::time::timeout(PREFETCH_TIMEOUT, get_from(&conn, &hash)).await {
+        match tokio::time::timeout(PREFETCH_TIMEOUT, get_from(&id, &conn, &hash)).await {
             Ok(Ok(data)) if crate::blob::hash_hex(&data) == hash => {
                 if crate::onramp_cache::keep() {
                     let limit_gb = crate::config::NodeConfig::limit_gb();
@@ -2071,19 +2219,6 @@ async fn prefetch_one(st: Arc<State>, guard: InflightGuard) {
                 speed_sample(&id, data.len(), t.elapsed());
                 onramp_count(data.len() as u64);
                 day_add(&id, data.len() as u64);
-                {
-                    let n = data.len() as u64;
-                    let kb = seeder_bw_kbit(&id);
-                    let mut g = BW_NEXT.lock().unwrap_or_else(|e| e.into_inner());
-                    let m = g.get_or_insert_with(HashMap::new);
-                    let mut nx = m.get(&id).copied();
-                    bump(&mut nx, n, kb);
-                    if let Some(t) = nx {
-                        m.insert(id.clone(), t);
-                    }
-                    let mut a = BW_ALL_NEXT.lock().unwrap_or_else(|e| e.into_inner());
-                    bump(&mut a, n, onramp_bw_kbit());
-                }
                 info!("bridge: {} vorab über {} geholt ({} B, {} ms)", short(&hash), short(&id), data.len(), t.elapsed().as_millis());
                 return;
             }
@@ -2189,13 +2324,14 @@ async fn holders(st: &Arc<State>, hash: &str) -> (Vec<String>, bool) {
 }
 
 /// Der erste Blob eines Videos wurde geholt, die Blob-Liste fehlt aber noch: SD-Blob im Hintergrund nachladen.
-fn learn_from_head(st: &Arc<State>, hash: &str, conn: Connection) {
+fn learn_from_head(st: &Arc<State>, hash: &str, id: &str, conn: Connection) {
     let Some(sd) = st.reg.lock().unwrap_or_else(|e| e.into_inner()).sd_of_head(hash) else { return };
     if PLANS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|p| p.knows(&sd)).unwrap_or(false) {
         return;
     }
+    let id = id.to_string();
     tokio::spawn(async move {
-        if let Ok(Ok(d)) = tokio::time::timeout(Duration::from_secs(20), get_from(&conn, &sd)).await {
+        if let Ok(Ok(d)) = tokio::time::timeout(Duration::from_secs(20), get_from(&id, &conn, &sd)).await {
             if crate::blob::hash_hex(&d) == sd {
                 observe(&sd, &d);
             }
@@ -2259,24 +2395,20 @@ pub fn fetch(hash: &str) -> Option<Vec<u8>> {
             seeders.shuffle(&mut rand::rng());
         }
         info!("bridge: Anfrage {} , {} Seeder kennen ihn", short(&hash), seeders.len());
-        // Gesamtbandbreite des Onramps: ist die Warteschlange länger als der alte Client wartet, gleich absagen.
-        let all_wait = wait_for(*BW_ALL_NEXT.lock().unwrap_or_else(|e| e.into_inner()));
-        if all_wait > Duration::from_secs(3) {
+        // Mit Grenze teilen sich alle laufenden Stücke das Tempo. Käme dieses dadurch zu spät für den Client, gleich absagen
+        let (all_kb, all_n) = (onramp_bw_kbit(), active_all());
+        if all_n > 0 && share_time(all_kb, all_n) > seeder_timeout() {
             info!("bridge: Bandbreite des Onramps ausgelastet");
             return None;
         }
-        if !all_wait.is_zero() {
-            tokio::time::sleep(all_wait).await;
-        }
         for id in seeders {
-            // Bandbreite dieses Seeders: kurz warten ist in Ordnung, sonst nächsten Seeder nehmen.
-            let sw = wait_for(BW_NEXT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).copied()));
-            if sw > Duration::from_secs(2) {
+            let (kb, n) = (seeder_bw_kbit(&id), active_count(&id));
+            if n > 0 && share_time(kb, n) > seeder_timeout() {
+                info!("bridge: Seeder {} ist mit {} Stücken ausgelastet", short(&id), n);
                 continue;
             }
-            if !sw.is_zero() {
-                tokio::time::sleep(sw).await;
-            }
+            // Ein sehr niedriges Limit braucht für ein Stück länger als üblich
+            let patience = seeder_timeout().max((share_time(kb, n).max(share_time(all_kb, all_n)) * 4 / 3).min(Duration::from_secs(120)));
             let conn = match st.conns.lock().unwrap_or_else(|e| e.into_inner()).get(&id).map(|(_, c)| c.clone()) {
                 Some(c) => c,
                 None => { warn!("bridge: keine Verbindung zu {}", short(&id)); continue }
@@ -2289,10 +2421,10 @@ pub fn fetch(hash: &str) -> Option<Vec<u8>> {
                 let (c2, h2, id2) = (conn.clone(), hash.clone(), id.clone());
                 tokio::spawn(async move {
                     let _a = ActiveGuard::new(&id2);
-                    get_from(&c2, &h2).await
+                    get_from(&id2, &c2, &h2).await
                 })
             };
-            let to = tokio::time::timeout(seeder_timeout(), &mut task).await;
+            let to = tokio::time::timeout(patience, &mut task).await;
             let got: Result<Result<Vec<u8>, String>, tokio::time::error::Elapsed> = match to {
                 Ok(Ok(r)) => Ok(r),
                 Ok(Err(_)) => Ok(Err("Übertragung abgebrochen".to_string())),
@@ -2325,21 +2457,8 @@ pub fn fetch(hash: &str) -> Option<Vec<u8>> {
                     speed_sample(&id, data.len(), t_get.elapsed());
                     onramp_count(data.len() as u64);
                     day_add(&id, data.len() as u64);
-                    {
-                        let n = data.len() as u64;
-                        let kb = seeder_bw_kbit(&id);
-                        let mut g = BW_NEXT.lock().unwrap_or_else(|e| e.into_inner());
-                        let m = g.get_or_insert_with(HashMap::new);
-                        let mut nx = m.get(&id).copied();
-                        bump(&mut nx, n, kb);
-                        if let Some(t) = nx {
-                            m.insert(id.clone(), t);
-                        }
-                        let mut a = BW_ALL_NEXT.lock().unwrap_or_else(|e| e.into_inner());
-                        bump(&mut a, n, onramp_bw_kbit());
-                    }
                     info!("bridge: {} über {} geholt ({} B)", short(&hash), short(&id), data.len());
-                    learn_from_head(&st, &hash, conn);
+                    learn_from_head(&st, &hash, &id, conn);
                     return Some(data);
                 }
                 Ok(Err(e)) if e.starts_with("Seeder: Limit") => {
@@ -2401,11 +2520,25 @@ pub fn fetch(hash: &str) -> Option<Vec<u8>> {
     })
 }
 
-async fn get_from(conn: &Connection, hash: &str) -> Result<Vec<u8>, String> {
+async fn get_from(id: &str, conn: &Connection, hash: &str) -> Result<Vec<u8>, String> {
+    // Was auf dem Weg sein darf, ohne dass wir es gelesen haben: mit Grenze nur eine halbe Sekunde, sonst käme jedes Stück doch im Schwall
+    let kb = seeder_bw_kbit(id);
+    conn.set_receive_window(if kb > 0 { iroh::endpoint::VarInt::from_u32((kb.min(1 << 20) as u32 * 125 / 2).clamp(64 * 1024, 16 << 20)) } else { iroh::endpoint::VarInt::MAX });
     let (mut send, mut recv) = conn.open_bi().await.map_err(|e| e.to_string())?;
     send.write_all(encode_req(&Req::Get(hash.to_string())).as_bytes()).await.map_err(|e| e.to_string())?;
     send.finish().map_err(|e| e.to_string())?;
-    let all = recv.read_to_end(MAX_BLOB + 128).await.map_err(|e| e.to_string())?;
+    let mut all = Vec::new();
+    loop {
+        let at = all.len();
+        if at > MAX_BLOB + 128 {
+            return Err("Antwort zu groß".into());
+        }
+        all.resize(at + 16 * 1024, 0);
+        let n = recv.read(&mut all[at..]).await.map_err(|e| e.to_string())?;
+        all.truncate(at + n.unwrap_or(0));
+        let Some(n) = n else { break };
+        pace(id, n as u64).await;
+    }
     let nl = all.iter().position(|&b| b == b'\n').ok_or("keine Kopfzeile")?;
     let head = String::from_utf8_lossy(&all[..nl]).to_string();
     match parse_resp(&head)? {

@@ -13,39 +13,53 @@ static USED_CACHE: std::sync::Mutex<Option<(std::time::Instant, usize, u64)>> = 
 const MAX_BLOB: usize = 2 * 1024 * 1024;
 const MAX_JSON: usize = 64 * 1024;
 
+#[path = "pull.rs"]
+mod pull;
+
+/// So viel eines Stücks liegt höchstens im Speicher, bevor es auf die Platte geht.
+const CHUNK: usize = 128 * 1024;
+
 /// Blob-Körper lesen mit Fortschritts-Frist statt fester Gesamtfrist: In jedem Zeitfenster `window` müssen
 /// mindestens `min_bytes` ankommen, sonst Abbruch (hängender oder tröpfelnder Peer, z. B. nach WLAN-/Mobilfunk-Wechsel).
-/// Ein langsamer, aber stetiger Peer wird nicht abgewürgt; `max_total` ist nur die Obergrenze.
-fn read_progress<R: Read + ?Sized>(
+/// Ein langsamer, aber stetiger Peer wird nicht abgewürgt; `max_total` ist nur die Obergrenze. `put` bekommt die Daten, wie sie kommen.
+fn read_body<R: Read + ?Sized>(
     r: &mut R,
-    buf: &mut [u8],
+    len: usize,
     window: Duration,
     min_bytes: usize,
     max_total: Duration,
+    put: &mut dyn FnMut(&[u8]) -> Result<(), String>,
 ) -> Result<(), String> {
     use std::io::ErrorKind;
     let start = std::time::Instant::now();
     let mut win_start = start;
     let mut win_bytes = 0usize;
-    let mut got = 0usize;
-    while got < buf.len() {
+    let (mut got, mut fill) = (0usize, 0usize);
+    let mut buf = vec![0u8; len.min(CHUNK)];
+    while got < len {
         if start.elapsed() > max_total {
             return Err(format!("Blob-Körper: Gesamtfrist {} s überschritten", max_total.as_secs()));
         }
-        match r.read(&mut buf[got..]) {
+        let room = (buf.len() - fill).min(len - got);
+        match r.read(&mut buf[fill..fill + room]) {
             Ok(0) => return Err("Verbindung beendet mitten im Blob".to_string()),
             Ok(n) => {
                 got += n;
+                fill += n;
                 win_bytes += n;
+                if fill == buf.len() || got == len {
+                    put(&buf[..fill])?;
+                    fill = 0;
+                }
                 // Langsame Leitung: kurz sammeln, statt für jedes Netzpaket aufzuwachen (der Kern puffert weiter).
-                if n < 32 * 1024 && got < buf.len() {
+                if n < room && n < 32 * 1024 && got < len {
                     std::thread::sleep(Duration::from_millis(4));
                 }
             }
             Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
             Err(e) => return Err(e.to_string()),
         }
-        if got < buf.len() && win_start.elapsed() >= window {
+        if got < len && win_start.elapsed() >= window {
             if win_bytes < min_bytes {
                 return Err(format!(
                     "Blob-Körper: nur {} Byte in {} s, Peer zu langsam oder hängt",
@@ -58,6 +72,75 @@ fn read_progress<R: Read + ?Sized>(
         }
     }
     Ok(())
+}
+
+/// Wie `read_body`, mit den Fristen für ein Stück eines Videos.
+fn read_piece(r: &mut dyn Read, len: usize, put: &mut dyn FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
+    read_body(r, len, Duration::from_secs(20), 64 * 1024, Duration::from_secs(300), put)
+}
+
+/// Liest in den Speicher, für kleine Antworten.
+fn read_progress<R: Read + ?Sized>(r: &mut R, buf: &mut [u8], window: Duration, min_bytes: usize, max_total: Duration) -> Result<(), String> {
+    let (len, mut at) = (buf.len(), 0);
+    read_body(r, len, window, min_bytes, max_total, &mut |b| {
+        buf[at..at + b.len()].copy_from_slice(b);
+        at += b.len();
+        Ok(())
+    })
+}
+
+/// Ein Stück, das gerade ankommt: Es wächst auf der Platte, und die Prüfsumme wächst mit. Erst wenn sie stimmt, bekommt es seinen Namen.
+enum Sink {
+    Disk(crate::shelf::Incoming, Box<sha2::Sha384>, u64),
+    /// Ersatz für eine beschädigte Datei, oder der Ordner nimmt so keine Datei an
+    Memory(Vec<u8>),
+}
+
+impl Sink {
+    fn new(limit_gb: u64, hash: &str, n: usize) -> Result<Sink, String> {
+        if crate::scrub::is_bad(hash) {
+            return Ok(Sink::Memory(Vec::with_capacity(n)));
+        }
+        if !Network::can_store(limit_gb, n as u64) {
+            return Err("Speicherlimit erreicht".into());
+        }
+        Ok(match crate::shelf::incoming(hash) {
+            Some(f) => Sink::Disk(f, Default::default(), 0),
+            None => Sink::Memory(Vec::with_capacity(n)),
+        })
+    }
+
+    fn put(&mut self, b: &[u8]) -> Result<(), String> {
+        match self {
+            Sink::Memory(v) => v.extend_from_slice(b),
+            Sink::Disk(f, sum, n) => {
+                sha2::Digest::update(&mut **sum, b);
+                f.write(b).map_err(|e| format!("Speichern: {e}"))?;
+                *n += b.len() as u64;
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(self, limit_gb: u64, hash: &str) -> Result<(), String> {
+        let (f, sum, n) = match self {
+            Sink::Memory(v) => return Network::save_blob(limit_gb, hash, &v),
+            Sink::Disk(f, sum, n) => (f, sum, n),
+        };
+        let got = hex::encode(sha2::Digest::finalize(*sum));
+        if got != hash {
+            return Err(format!("Hash falsch: {got} != {hash}"));
+        }
+        if crate::shelf::exists(hash) {
+            return Ok(()); // ein anderer war schneller
+        }
+        f.finish().map_err(|e| format!("Speichern: {e}"))?;
+        crate::blobindex::added(hash, n);
+        crate::deliver::stored(hash);
+        Network::used_add(n);
+        info!("gespeichert {} ({} B)", hash, n);
+        Ok(())
+    }
 }
 
 /// Meldet dem Startschuss, wie weit das erste Stück ist.
@@ -190,15 +273,6 @@ impl Gate {
     }
 }
 
-/// So lange darf ein Blob unterwegs sein, bevor ein freier Peer ihn zusätzlich holt.
-const ENDGAME_WAIT: Duration = Duration::from_secs(6);
-
-/// Ein Stück, das gerade geladen wird: seit der letzten Bestellung, und bei wem.
-struct Flight {
-    since: std::time::Instant,
-    by: Vec<String>,
-}
-
 /// Frist für Schreibvorgänge am Blob-Port: Ein Client, der nicht liest, hält sonst Thread und Sitzungsplatz für immer.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -283,7 +357,9 @@ impl Network {
         let (mut n, mut total) = (0usize, 0u64);
         for entry in crate::shelf::entries() {
             if let Ok(meta) = entry.metadata() {
-                if meta.is_file() {
+                if crate::shelf::leftover(&entry, &meta) {
+                    let _ = fs::remove_file(entry.path());
+                } else if meta.is_file() {
                     n += 1;
                     total += meta.len();
                 }
@@ -597,8 +673,8 @@ impl Network {
         Self::fetch_gated(limit_gb, link, hash, None)
     }
 
-    /// Wie `fetch_on`, meldet dem Startschuss für die übrigen Verbindungen, wie weit es ist.
-    fn fetch_gated(limit_gb: u64, link: &mut Link, hash: &str, gate: Option<&Gate>) -> Result<(), String> {
+    /// Wie `fetch_on`, für einen Auftrag mit mehreren Anbietern (pull.rs).
+    fn fetch_gated(limit_gb: u64, link: &mut Link, hash: &str, job: Option<&pull::For>) -> Result<(), String> {
         let hash = hash.trim();
         if Self::have(hash) {
             info!("schon da {}", hash);
@@ -614,16 +690,16 @@ impl Network {
                 (answer.len, &mut answer)
             }
         };
-        let mut buf = vec![0u8; n];
-        let (window, least, max) = (Duration::from_secs(20), 64 * 1024, Duration::from_secs(300));
-        match gate {
-            None => read_progress(from, &mut buf, window, least, max)?,
-            Some(gate) => read_progress(&mut Counted { from, gate, len: n as u64, got: 0, asked, first: None }, &mut buf, window, least, max)?,
+        let mut sink = Sink::new(limit_gb, hash, n)?;
+        match job {
+            None => read_piece(from, n, &mut |b| sink.put(b))?,
+            Some(j) => j.read(from, n, asked, &mut |b| sink.put(b))?,
         }
         if let Some(a) = link.addr() {
             crate::traffic::rx(&a, n as u64);
         }
-        Self::save_blob(limit_gb, hash, &buf)
+        let _open = job.map(|j| j.may_save()).transpose()?;
+        sink.finish(limit_gb, hash)
     }
 
     /// Bestellt ein Stück über TCP. Zurück: seine Größe, danach kommen die Daten.
@@ -764,50 +840,10 @@ impl Network {
         }
     }
 
-    /// SD ist ein Blob. Danach jeder blob_hash mit length > 0, der fehlt.
-    /// Eine Session pro Peer, Peers gleichzeitig. TcpListener ist nicht Sync,
-    /// deshalb nur das Limit in den Thread, nicht &self.
-    /// Nächster Blob ab der Abspielposition (gesetzt vom Player über `set_playhead`), der noch fehlt und keinem Peer gehört.
-    fn playhead_pick(sd: &str, by_pos: &[String], claimed: &std::sync::Mutex<std::collections::HashSet<String>>) -> Option<String> {
-        let p = playhead_get(sd)?;
-        let mut c = claimed.lock().ok()?;
-        for h in by_pos.iter().skip(p).take(24) {
-            if !Self::have(h) && !c.contains(h) {
-                c.insert(h.clone());
-                return Some(h.clone());
-            }
-        }
-        None
-    }
-
-    /// Endspiel: Wenn nichts Neues mehr ansteht, holt ein freier Peer die noch offenen Blobs zusätzlich
-    /// (wer zuerst fertig ist, gewinnt; save_blob prüft den Hash und schreibt über eine eigene Teildatei, Doppelte sind unschädlich).
-    /// Jeder Blob wird höchstens zweimal zusätzlich angefragt, und erst, wenn er schon `ENDGAME_WAIT` unterwegs ist: Was gerade
-    /// normal ankommt, ein zweites Mal zu laden, kostet nur Datenvolumen. Bei einem Seeder über iroh teilen sich alle eine Verbindung:
-    /// Dasselbe Stück dort noch einmal zu bestellen, bremst nur. `Err(true)` = warten, `Err(false)` = nichts mehr zu tun.
-    fn endgame_pick(by_pos: &[String], flying: &std::sync::Mutex<std::collections::HashMap<String, Flight>>, peer: &str) -> Result<String, bool> {
-        let mut f = flying.lock().map_err(|_| false)?;
-        let one_line = crate::mesh::id_of(peer).is_some();
-        let mut wait = false;
-        for h in by_pos {
-            if let Some(x) = f.get_mut(h) {
-                if x.by.len() > 2 || Self::have(h) {
-                    continue;
-                }
-                if x.since.elapsed() >= ENDGAME_WAIT && !(one_line && x.by.iter().any(|p| p == peer)) {
-                    x.by.push(peer.to_string());
-                    x.since = std::time::Instant::now();
-                    return Ok(h.clone());
-                }
-                wait = true;
-            }
-        }
-        Err(wait)
-    }
-
-
+    /// Lädt ein Video: erst die Beschreibung (SD-Blob), dann jeden Blob darin, der fehlt, von allen Anbietern zugleich (pull.rs).
     /// `conn`: Verbindung, die vom SD-Blob noch offen ist. `since`: Stand von `cancels` zu Beginn des Auftrags.
-    fn fetch_stream(&self, peers: &[String], sd_hash: &str, mut conn: Option<Conn>, since: u64) -> Result<(), String> {
+    /// Über `more` melden sich weitere Anbieter, während schon geladen wird.
+    fn fetch_stream(&self, peers: &[String], more: Option<&std::sync::mpsc::Receiver<Vec<String>>>, sd_hash: &str, mut conn: Option<Conn>, since: u64) -> Result<(), String> {
         let sd_hash = sd_hash.trim().to_string();
         if sd_hash.len() < 32 {
             return Err("hash zu kurz".to_string());
@@ -843,174 +879,10 @@ impl Network {
             let last = order.pop().unwrap_or_default();
             order.insert(1, last);
         }
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let retry: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-        // Blobs in Videoreihenfolge und bereits vergebene Blobs (für das Anspringen der Abspielposition)
+        // Blobs in Videoreihenfolge (für das Anspringen der Abspielposition)
         let by_pos: Vec<String> = want.iter().filter(|h| **h != sd_hash).cloned().collect();
-        let claimed: std::sync::Mutex<std::collections::HashSet<String>> = std::sync::Mutex::new(std::collections::HashSet::new());
-        // Was schon da ist, für die Anzeige. Im Endspiel laden zwei dasselbe Stück, gezählt wird es einmal
-        let landed: std::collections::HashSet<String> = by_pos.iter().filter(|h| Self::have(h)).cloned().collect();
-        crate::stats::job_part(&sd_hash, landed.len(), by_pos.len());
-        let landed = std::sync::Mutex::new(landed);
-        let count = |h: &str| {
-            if landed.lock().map(|mut l| l.insert(h.to_string())).unwrap_or(false) {
-                crate::stats::job_got(&sd_hash);
-            }
-        };
-        // Gerade unterwegs
-        let flying: std::sync::Mutex<std::collections::HashMap<String, Flight>> = std::sync::Mutex::new(std::collections::HashMap::new());
-        // Wenige Peers: mehrere Verbindungen je Peer, sonst holt jeder Peer die Blobs nur einzeln nacheinander
-        // und die Wartezeit je Blob (Laufzeit der Leitung) bestimmt das Tempo. Mehr Peers: je einer genügt.
-        let per_peer = match peers.len() {
-            0 | 1 => 3,
-            2 => 2,
-            _ => 1,
-        };
-        let workers: Vec<String> = peers.iter().flat_map(|p| std::iter::repeat(p.clone()).take(per_peer)).collect();
-        let (gate, conn) = (Gate::default(), std::sync::Mutex::new(conn));
-        thread::scope(|s| {
-            for peer in &workers {
-                let peer = peer.clone();
-                let sd_h = sd_hash.clone();
-                let nums = &nums;
-                let order = &order;
-                let next = &next;
-                let retry = &retry;
-                let by_pos = &by_pos;
-                let claimed = &claimed;
-                let flying = &flying;
-                let count = &count;
-                let (gate, conn) = (&gate, &conn);
-                s.spawn(move || {
-                    let kept = {
-                        let mut c = conn.lock().unwrap_or_else(|e| e.into_inner());
-                        if c.as_ref().is_some_and(|c| c.0 == peer) { c.take() } else { None }
-                    };
-                    let mut kept_used = kept.is_some();
-                    let mut stream = match kept.map(|c| Ok(c.1)).unwrap_or_else(|| Network::connect_peer(&peer)) {
-                        Ok(st) => st,
-                        Err(e) => {
-                            warn!("connect {}: {}", peer, e);
-                            return;
-                        }
-                    };
-                    let _conn = crate::traffic::conn_open("out", &stream.addr().unwrap_or_else(|| peer.clone()));
-                    let shown = crate::mesh::shown(&peer);
-                    // Verbunden wird sofort, bestellt erst, wenn das erste Stück da ist
-                    let mut lead = gate.lead(&peer);
-                    let mut extra = if lead { None } else { gate.wait(&peer) };
-                    // Was dieser Peer nicht hat, und wie oft er zuletzt in Folge passen musste
-                    let (mut lacks, mut misses) = (std::collections::HashSet::new(), 0);
-                    loop {
-                        if cancels(&sd_h) != since {
-                            break; // Stream wurde gelöscht oder angehalten: nicht weiter laden
-                        }
-                        let mut endgame = extra.is_some();
-                        let hash = if let Some(h) = extra.take() {
-                            info!("erstes Stück zusätzlich {} @ {}", h, peer);
-                            h
-                        } else {
-                            let r = retry.lock().ok().and_then(|mut q| q.iter().rposition(|h| !lacks.contains(h)).map(|i| q.remove(i)));
-                            match r {
-                                Some(h) => h,
-                                None => match Network::playhead_pick(&sd_h, by_pos, claimed) {
-                                    Some(h) => h,
-                                    None => {
-                                        // sonst der Reihe nach; schon vergebene überspringen
-                                        let mut got = None;
-                                        loop {
-                                            let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                                            match order.get(i) {
-                                                Some(h) => {
-                                                    if claimed.lock().map(|mut c| c.insert(h.clone())).unwrap_or(true) {
-                                                        got = Some(h.clone());
-                                                        break;
-                                                    }
-                                                }
-                                                None => break,
-                                            }
-                                        }
-                                        match got {
-                                            Some(h) => h,
-                                            None => match Network::endgame_pick(by_pos, flying, &peer) {
-                                                Ok(h) => {
-                                                    endgame = true;
-                                                    info!("endspiel {} @ {}", h, peer);
-                                                    h
-                                                }
-                                                Err(true) => {
-                                                    // Andere laden noch: bereitbleiben, falls einer hängt oder abbricht
-                                                    std::thread::sleep(Duration::from_millis(250));
-                                                    continue;
-                                                }
-                                                Err(false) => break,
-                                            },
-                                        }
-                                    }
-                                },
-                            }
-                        };
-                        if Network::have(&hash) {
-                            count(&hash);
-                            continue;
-                        }
-                        let num = nums.get(hash.trim()).copied().unwrap_or(-1);
-                        if !endgame {
-                            if let Ok(mut f) = flying.lock() {
-                                f.insert(hash.clone(), Flight { since: std::time::Instant::now(), by: vec![peer.clone()] });
-                            }
-                        }
-                        crate::blobtrack::begin(&hash, &sd_h, num, shown);
-                        let t0 = std::time::Instant::now();
-                        if lead {
-                            gate.begin(&hash);
-                        }
-                        let mut r = Network::fetch_gated(limit, &mut stream, &hash, lead.then_some(gate));
-                        if r.is_err() && (std::mem::take(&mut kept_used) || stream.again()) {
-                            // Die übernommene Verbindung taugt nicht mehr, oder dem Seeder zu Hause ist das Netz kurz weggebrochen: einmal neu
-                            if let Ok(st) = Network::connect_peer(&peer) {
-                                stream = st;
-                                r = Network::fetch_on(limit, &mut stream, &hash);
-                            }
-                        }
-                        kept_used = false;
-                        if std::mem::take(&mut lead) {
-                            gate.open();
-                        }
-                        let ms = t0.elapsed().as_millis() as u64;
-                        match r {
-                            Ok(()) => {
-                                let bytes = fs::metadata(crate::shelf::path(&hash)).map(|m| m.len()).unwrap_or(0);
-                                crate::blobtrack::end(&hash, &sd_h, num, shown, None, bytes, ms);
-                                count(&hash);
-                                misses = 0;
-                            }
-                            Err(e) => {
-                                crate::blobtrack::end(&hash, &sd_h, num, shown, Some(&e), 0, ms);
-                                info!("miss {} @ {}: {}", hash, peer, e);
-                                if !endgame {
-                                    if let Ok(mut f) = flying.lock() {
-                                        f.remove(&hash);
-                                    }
-                                    if let Ok(mut q) = retry.lock() {
-                                        q.push(hash.clone());
-                                    }
-                                }
-                                // Fehlt ihm nur dieses Stück, geht es mit den nächsten weiter. Nach dreien in Folge hat er wohl auch den Rest nicht
-                                misses += 1;
-                                if misses >= 3 || crate::blobtrack::classify(&e) != "missing" {
-                                    break;
-                                }
-                                lacks.insert(hash);
-                            }
-                        }
-                    }
-                    if lead {
-                        gate.open(); // es gab nichts zu holen
-                    }
-                });
-            }
-        });
+        let job = pull::Pull::new(limit, &sd_hash, since, order, by_pos.clone(), nums, conn);
+        job.run(&peers, more);
         if cancels(&sd_hash) != since {
             // Gelöscht, während noch Stücke unterwegs waren: Die gehören jetzt niemandem mehr, außer jemand hat das Video seitdem neu
             // bestellt. Nur angehalten: Alles bleibt liegen
@@ -1021,14 +893,13 @@ impl Network {
             return Err("abgebrochen".to_string());
         }
         // Nachfassen: was bei einem Peer fehlte und nicht mehr drankam, wird bei allen Peers gleichzeitig neu versucht
-        let left: Vec<String> = retry.lock().map(|q| q.clone()).unwrap_or_default();
-        for h in left {
-            if !Self::have(&h) {
-                info!("nachfassen {}", h);
-                let _ = self.fetch_blob(&peers, &h);
+        for h in job.missing() {
+            info!("nachfassen {}", h);
+            if self.fetch_blob(&peers, &h).is_ok() && Self::have(&h) {
+                crate::stats::job_got(&sd_hash);
             }
-            if Self::have(&h) {
-                count(&h);
+            if cancels(&sd_hash) != since {
+                return Err("abgebrochen".to_string());
             }
         }
         if !Self::have(&sd_hash) {
@@ -1096,7 +967,7 @@ impl Network {
                 warn!("keine Peers für {}", hash);
                 continue;
             }
-            if let Err(e) = self.fetch_stream(&peers, &hash, None, cancels(&hash)) {
+            if let Err(e) = self.fetch_stream(&peers, None, &hash, None, cancels(&hash)) {
                 warn!("stream {}: {}", hash, e);
             }
         }
@@ -1557,17 +1428,16 @@ pub fn download_job(tcp_port: u16, sd_hash: String) {
         let (mut first, mut conn) = (fixed.clone(), None);
         if !Network::have(&sd_hash) {
             if let Ok((c, failed)) = Network::fetch_race(limit, &fixed, Some(&rx), &sd_hash) {
+                // Wer die Beschreibung nicht hat, hat auch das Video nicht. Alle anderen laden mit, der Schnellste zuerst
                 let p = c.0.clone();
-                if !fixed.contains(&p) {
-                    first = others(Duration::ZERO);
-                    first.retain(|x| *x != p && !failed.contains(x));
-                    first.insert(0, p);
-                }
+                first.extend(others(Duration::ZERO));
+                first.retain(|x| *x != p && !failed.contains(x));
+                first.insert(0, p);
                 conn = Some(c);
             }
         }
         if Network::have(&sd_hash) && !gone() {
-            let _ = net.fetch_stream(&first, &sd_hash, conn, since);
+            let _ = net.fetch_stream(&first, Some(&rx), &sd_hash, conn, since);
         }
     }
     if gone() {
@@ -1585,7 +1455,7 @@ pub fn download_job(tcp_port: u16, sd_hash: String) {
             return;
         }
         job_state(&sd_hash, &format!("{} Peers gefunden, lade", peers.len()), true);
-        if let Err(e) = net.fetch_stream(&peers, &sd_hash, None, since) {
+        if let Err(e) = net.fetch_stream(&peers, None, &sd_hash, None, since) {
             if gone() {
                 return leave(&sd_hash);
             }
@@ -1937,22 +1807,5 @@ mod gate_tests {
         let v = play(|_, second| if second { 300e3 } else { 700e3 });
         assert!(v[0].0 < 1.6 && v[1].0 > 4.0 && v[2].0 > 4.0, "{v:?}");
         assert!(v.iter().all(|x| !x.1), "{v:?}");
-    }
-
-    /// Alle Arbeiter an einem iroh-Seeder teilen sich eine Verbindung. Ein anderer Peer darf dasselbe Stück nach einer Weile auch holen.
-    #[test]
-    fn dieselbe_leitung_bekommt_kein_stueck_zweimal() {
-        let (home, far) = (format!("iroh:{}", "a".repeat(64)), "1.2.3.4:4444");
-        let h = "e".repeat(96);
-        let piece = |by: &str, ago: Duration| std::sync::Mutex::new([(h.clone(), Flight { since: Instant::now() - ago, by: vec![by.to_string()] })].into());
-        let pick = |f: &_, who: &str| Network::endgame_pick(std::slice::from_ref(&h), f, who);
-        let f = piece(&home, ENDGAME_WAIT);
-        assert_eq!(pick(&f, &home), Err(true), "warten statt noch einmal bestellen");
-        assert_eq!(pick(&f, far), Ok(h.clone()));
-        assert_eq!(pick(&f, far), Err(true), "eben erst bestellt");
-        let f = piece(far, ENDGAME_WAIT);
-        assert_eq!(pick(&f, far), Ok(h.clone()), "über TCP hilft eine zweite Verbindung, wenn die erste hängt");
-        assert_eq!(pick(&piece(far, Duration::ZERO), &home), Err(true));
-        assert_eq!(pick(&std::sync::Mutex::new(Default::default()), &home), Err(false));
     }
 }

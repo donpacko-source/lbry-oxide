@@ -398,6 +398,14 @@ impl Registry {
         v
     }
 
+    /// Was ein Seeder anbietet: SD-Hash je Datei, in fester Reihenfolge. `None`: Er ist nicht verbunden oder meldet nur einzelne Blobs.
+    pub fn items_of(&self, id: &str) -> Option<Vec<String>> {
+        let s = self.seeders.get(id).filter(|s| s.compact)?;
+        let mut v: Vec<&H48> = s.vids.keys().collect();
+        v.sort_unstable();
+        Some(v.into_iter().map(hex).collect())
+    }
+
     /// Ist das der erste Blob eines gemeldeten Videos? Dann dessen SD-Hash.
     pub fn sd_of_head(&self, hash: &str) -> Option<String> {
         let h = h48(hash)?;

@@ -1,5 +1,5 @@
 //! „Alle Videos eines Kanals laden“: ein Hintergrundauftrag auf dem Node. Er blättert den Kanal per Zeit-Cursor
-//! durch (auch jenseits der 10.000-Treffer-Grenze des Hubs) und lädt ein Video nach dem anderen.
+//! durch (auch jenseits der 10.000-Treffer-Grenze des Hubs) und lädt mehrere Videos zugleich.
 //! Läuft weiter, wenn die Oberfläche geschlossen wird. Es läuft höchstens ein Auftrag zugleich.
 
 use crate::hub::WINDOW;
@@ -19,6 +19,7 @@ struct State {
     failed: u64,
     current: String,
     note: String,
+    fails_in_row: usize,
 }
 
 static ST: Mutex<Option<State>> = Mutex::new(None);
@@ -62,7 +63,7 @@ pub fn stop() {
     with(|s| {
         if s.running {
             s.stop = true;
-            s.note = "wird beendet nach dem aktuellen Video".into();
+            s.note = "wird beendet, sobald die angefangenen Videos fertig sind".into();
         }
     });
 }
@@ -97,9 +98,70 @@ fn stopped() -> bool {
     with(|s| s.stop)
 }
 
+/// Lädt ein Video und zählt das Ergebnis.
+fn one(sd: &str, tcp_port: u16) {
+    crate::network::download_job(tcp_port, sd.to_string());
+    let done = matches!(crate::streams::info(sd), Some(i) if i.complete());
+    with(|s| {
+        if done {
+            s.fails_in_row = 0;
+            s.done += 1;
+        } else if crate::pause::is(sd) {
+            s.skipped += 1;
+        } else {
+            s.fails_in_row += 1;
+            s.failed += 1;
+        }
+    });
+}
+
+/// Mehrere Downloads zugleich: Einer allein wartet die meiste Zeit auf die Antworten der Server.
+#[derive(Default)]
+pub struct Slots(std::sync::Arc<(Mutex<usize>, std::sync::Condvar)>);
+
+impl Slots {
+    fn wait(&self, below: usize) -> std::sync::MutexGuard<'_, usize> {
+        let g = self.0 .0.lock().unwrap_or_else(|e| e.into_inner());
+        self.0 .1.wait_while(g, |n| *n >= below).unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Wartet, bis ein Platz frei ist.
+    pub fn ready(&self) {
+        drop(self.wait(Self::most()));
+    }
+
+    fn most() -> usize {
+        if crate::limits::phone() { 2 } else { 3 }
+    }
+
+    /// Startet `f`, sobald ein Platz frei ist.
+    pub fn run(&self, f: impl FnOnce() + Send + 'static) {
+        struct Leave(std::sync::Arc<(Mutex<usize>, std::sync::Condvar)>);
+        impl Drop for Leave {
+            fn drop(&mut self) {
+                *self.0 .0.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+                self.0 .1.notify_all();
+            }
+        }
+        *self.wait(Self::most()) += 1;
+        let leave = Leave(self.0.clone());
+        crate::thr::spawn(move || {
+            let _leave = leave;
+            f()
+        });
+    }
+}
+
+/// Wartet, bis alles fertig ist.
+impl Drop for Slots {
+    fn drop(&mut self) {
+        drop(self.wait(1));
+    }
+}
+
 fn run(id: &str, tcp_port: u16) {
     let mut before: u64 = 0;
-    let mut fails_in_row = 0usize;
+    let slots = Slots::default(); // wartet am Ende, auch beim Abbruch, bis die angefangenen fertig sind
     loop {
         let mut off: u64 = 0;
         let mut oldest: u64 = 0;
@@ -140,6 +202,7 @@ fn run(id: &str, tcp_port: u16) {
                 break;
             }
             for r in &a.items {
+                slots.ready();
                 if stopped() {
                     with(|s| s.note = "angehalten".into());
                     return;
@@ -164,19 +227,10 @@ fn run(id: &str, tcp_port: u16) {
                     continue;
                 }
                 with(|s| s.current = r.info.title.chars().take(100).collect());
-                crate::network::download_job(tcp_port, sd.clone());
-                if matches!(crate::streams::info(&sd), Some(i) if i.complete()) {
-                    fails_in_row = 0;
-                    with(|s| s.done += 1);
-                } else if crate::pause::is(&sd) {
-                    with(|s| s.skipped += 1);
-                } else {
-                    fails_in_row += 1;
-                    with(|s| s.failed += 1);
-                    if fails_in_row >= MAX_FAIL_IN_ROW {
-                        with(|s| s.note = format!("{MAX_FAIL_IN_ROW} Videos nacheinander fehlgeschlagen (Speicher voll oder keine Peers?), Auftrag beendet"));
-                        return;
-                    }
+                slots.run(move || one(&sd, tcp_port));
+                if with(|s| s.fails_in_row) >= MAX_FAIL_IN_ROW {
+                    with(|s| s.note = format!("{MAX_FAIL_IN_ROW} Videos nacheinander fehlgeschlagen (Speicher voll oder keine Peers?), Auftrag beendet"));
+                    return;
                 }
             }
             off += a.items.len() as u64;
@@ -192,4 +246,32 @@ fn run(id: &str, tcp_port: u16) {
         }
     }
     with(|s| s.note = "fertig".into());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+    use std::sync::Arc;
+
+    #[test]
+    fn hoechstens_drei_zugleich_und_am_ende_ist_alles_fertig() {
+        let (now, top, done) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        {
+            let s = Slots::default();
+            for i in 0..8 {
+                let (now, top, done) = (now.clone(), top.clone(), done.clone());
+                s.run(move || {
+                    top.fetch_max(now.fetch_add(1, SeqCst) + 1, SeqCst);
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                    now.fetch_sub(1, SeqCst);
+                    done.fetch_add(1, SeqCst);
+                    if i == 2 {
+                        panic!("auch ein Absturz gibt den Platz frei");
+                    }
+                });
+            }
+        }
+        assert_eq!((top.load(SeqCst), done.load(SeqCst)), (3, 8));
+    }
 }

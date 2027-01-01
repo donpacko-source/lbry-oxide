@@ -150,26 +150,8 @@ fn put<W: Write>(w: &mut W, bytes: &[u8]) -> Result<(), String> {
     w.write_all(bytes).and_then(|_| w.flush()).map_err(|e| format!("Schreibfehler zum Reflector: {e}"))
 }
 
-/// Schickt einen Stream an den Reflector.
-///
-/// * `sd_hash`, `sd_data`: der SD-Blob (Hash muss zu den Bytes passen, das prüft der Aufrufer).
-/// * `blobs`: alle Daten-Blobs des Streams in Reihenfolge, ohne den leeren Abschluss-Blob.
-/// * `read_blob`: liefert die Bytes eines Blobs (aus dem Blob-Ordner).
-/// * `progress(fertig, gesamt)`: nach jedem Blob; `cancel()` true bricht ab.
-pub fn push<S: Read + Write>(
-    s: &mut S,
-    sd_hash: &str,
-    sd_data: &[u8],
-    blobs: &[BlobRef],
-    read_blob: &dyn Fn(&str) -> Option<Vec<u8>>,
-    progress: &dyn Fn(usize, usize),
-    cancel: &dyn Fn() -> bool,
-) -> Result<Report, String> {
-    if !is_hash(sd_hash) || sd_data.is_empty() {
-        return Err("SD-Blob ungültig".into());
-    }
-    let mut rep = Report::default();
-
+/// Begrüßt den Reflector und bietet den SD-Blob an. Zurück: welche Blobs ihm fehlen, und ob er den SD-Blob gebraucht hat.
+fn greet<'a, S: Read + Write>(s: &mut S, sd_hash: &str, sd_data: &[u8], blobs: &'a [BlobRef]) -> Result<(Vec<&'a BlobRef>, bool), String> {
     // 1. Handshake
     put(s, b"{\"version\":1}")?;
     let hs = read_object(s)?;
@@ -190,8 +172,6 @@ pub fn push<S: Read + Write>(
         if flag(&r2, "received_sd_blob") != Some(true) {
             return Err("Der Reflector hat den SD-Blob nicht angenommen (Prüfung fehlgeschlagen oder Speicher voll)".into());
         }
-        rep.sd_sent = true;
-        rep.bytes += sd_data.len() as u64;
         if let Some(n) = needed(&r2) {
             if !n.is_empty() {
                 need = Some(n);
@@ -199,41 +179,139 @@ pub fn push<S: Read + Write>(
         }
     }
     // Wer fehlt? Hat der Server nichts genannt und den SD-Blob gerade erst bekommen, fehlt ihm alles.
-    let todo: Vec<&BlobRef> = match need {
-        Some(list) if !list.is_empty() => blobs.iter().filter(|(h, _)| list.contains(h)).collect(),
+    let todo = match need {
+        Some(list) if !list.is_empty() => {
+            let list: std::collections::HashSet<String> = list.into_iter().collect();
+            blobs.iter().filter(|(h, _)| list.contains(h)).collect()
+        }
         Some(_) if !send_sd => Vec::new(), // kannte den SD-Blob und braucht nichts mehr
         _ => blobs.iter().collect(),
     };
-    rep.skipped += blobs.len() - todo.len();
+    Ok((todo, send_sd))
+}
 
-    // 3. Blobs
-    let total = todo.len();
-    for (i, (hash, size)) in todo.iter().enumerate() {
-        if cancel() {
-            return Err("Abgebrochen".into());
+/// Bietet einen Blob an und schickt ihn, wenn der Reflector ihn will. Zurück: ob er geschickt wurde.
+fn give<S: Read + Write>(s: &mut S, hash: &str, data: &[u8]) -> Result<bool, String> {
+    put(s, format!("{{\"blob_hash\":\"{hash}\",\"blob_size\":{}}}", data.len()).as_bytes())?;
+    let r = read_object(s)?;
+    match flag(&r, "send_blob") {
+        Some(true) => {
+            put(s, data)?;
+            let r2 = read_object(s)?;
+            if flag(&r2, "received_blob") != Some(true) {
+                return Err(format!("Der Reflector hat Blob {}… nicht angenommen", &hash[..12.min(hash.len())]));
+            }
+            Ok(true)
         }
-        let data = read_blob(hash).ok_or_else(|| format!("Blob {}… fehlt lokal", &hash[..12.min(hash.len())]))?;
+        Some(false) => Ok(false),
+        None => Err(format!("Unerwartete Antwort auf einen Blob: {}", short(&r))),
+    }
+}
+
+/// So viele Verbindungen zugleich. Jeder Blob braucht zwei Antworten des Reflectors, auf einer allein steht die Leitung dabei still.
+const LINES: usize = 4;
+/// Braucht schon das erste Stück länger, ist die eigene Leitung die Bremse, und mehr Verbindungen hülfen nicht.
+const SLOW: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// Woher die Blobs kommen und wer zusieht.
+pub struct Hooks<'a> {
+    /// liefert die Bytes eines Blobs (aus dem Blob-Ordner)
+    pub read_blob: &'a (dyn Fn(&str) -> Option<Vec<u8>> + Sync),
+    /// (fertig, gesamt), nach jedem Blob
+    pub progress: &'a (dyn Fn(usize, usize) + Sync),
+    /// `true` bricht ab
+    pub cancel: &'a (dyn Fn() -> bool + Sync),
+}
+
+/// Schickt einen Stream an den Reflector.
+///
+/// * `sd_hash`, `sd_data`: der SD-Blob (Hash muss zu den Bytes passen, das prüft der Aufrufer).
+/// * `blobs`: alle Daten-Blobs des Streams in Reihenfolge, ohne den leeren Abschluss-Blob.
+/// * `another`: öffnet eine weitere Verbindung zum selben Reflector. Lehnt er sie ab, geht es auf den anderen weiter.
+pub fn push<S: Read + Write>(
+    s: &mut S,
+    another: Option<&(dyn Fn() -> Result<S, String> + Sync)>,
+    sd_hash: &str,
+    sd_data: &[u8],
+    blobs: &[BlobRef],
+    hooks: &Hooks,
+) -> Result<Report, String> {
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst};
+    if !is_hash(sd_hash) || sd_data.is_empty() {
+        return Err("SD-Blob ungültig".into());
+    }
+    let (todo, sd_sent) = greet(s, sd_hash, sd_data, blobs)?;
+    let total = todo.len();
+    let (sent, skipped, bytes, done) = (AtomicUsize::new(0), AtomicUsize::new(blobs.len() - total), AtomicU64::new(if sd_sent { sd_data.len() as u64 } else { 0 }), AtomicUsize::new(0));
+    let (queue, open, stop) = (std::sync::Mutex::new(todo.into_iter().collect::<std::collections::VecDeque<_>>()), AtomicUsize::new(0), AtomicBool::new(false));
+    let lock = || queue.lock().unwrap_or_else(|e| e.into_inner());
+    // Der nächste Blob. Wer ihn nimmt, gilt als beschäftigt, bis er `open` wieder senkt
+    let take = || {
+        let mut q = lock();
+        q.pop_front().inspect(|_| {
+            open.fetch_add(1, SeqCst);
+        })
+    };
+    let one = |s: &mut S, (hash, size): &BlobRef| -> Result<(), String> {
+        let data = (hooks.read_blob)(hash).ok_or_else(|| format!("Blob {}… fehlt lokal", &hash[..12.min(hash.len())]))?;
         if data.len() as u64 != *size {
             return Err(format!("Blob {}… hat nicht die erwartete Größe", &hash[..12.min(hash.len())]));
         }
-        put(s, format!("{{\"blob_hash\":\"{hash}\",\"blob_size\":{size}}}").as_bytes())?;
-        let r = read_object(s)?;
-        match flag(&r, "send_blob") {
-            Some(true) => {
-                put(s, &data)?;
-                let r2 = read_object(s)?;
-                if flag(&r2, "received_blob") != Some(true) {
-                    return Err(format!("Der Reflector hat Blob {}… nicht angenommen", &hash[..12.min(hash.len())]));
-                }
-                rep.sent += 1;
-                rep.bytes += data.len() as u64;
-            }
-            Some(false) => rep.skipped += 1,
-            None => return Err(format!("Unerwartete Antwort auf einen Blob: {}", short(&r))),
+        if give(s, hash, &data)? {
+            sent.fetch_add(1, SeqCst);
+            bytes.fetch_add(*size, SeqCst);
+        } else {
+            skipped.fetch_add(1, SeqCst);
         }
-        progress(i + 1, total);
-    }
-    Ok(rep)
+        (hooks.progress)(done.fetch_add(1, SeqCst) + 1, total);
+        Ok(())
+    };
+    std::thread::scope(|sc| {
+        let mut helpers = another.filter(|_| total > 2);
+        loop {
+            if (hooks.cancel)() {
+                stop.store(true, SeqCst);
+                return Err("Abgebrochen".to_string());
+            }
+            let Some(b) = take() else {
+                if open.load(SeqCst) == 0 && lock().is_empty() {
+                    return Ok(());
+                }
+                // Ein Helfer ist noch dran. Scheitert er, kommt sein Blob zurück
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                continue;
+            };
+            let t = std::time::Instant::now();
+            let r = one(s, b);
+            open.fetch_sub(1, SeqCst);
+            if let Err(e) = r {
+                stop.store(true, SeqCst);
+                return Err(e);
+            }
+            let Some(another) = helpers.take().filter(|_| t.elapsed() < SLOW) else { continue };
+            for _ in 1..LINES.min(total) {
+                let (take, one, open, stop, lock) = (&take, &one, &open, &stop, &lock);
+                sc.spawn(move || {
+                    let Ok(mut s) = another() else { return };
+                    if greet(&mut s, sd_hash, sd_data, blobs).is_err() {
+                        return;
+                    }
+                    while !stop.load(SeqCst) && !(hooks.cancel)() {
+                        let Some(b) = take() else { return };
+                        let r = one(&mut s, b);
+                        if r.is_err() {
+                            lock().push_front(b);
+                        }
+                        open.fetch_sub(1, SeqCst);
+                        if r.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        }
+    })?;
+    Ok(Report { sd_sent, sent: sent.into_inner(), skipped: skipped.into_inner(), bytes: bytes.into_inner() })
 }
 
 fn short(s: &str) -> String {
@@ -294,6 +372,11 @@ mod tests {
         (c, t)
     }
 
+    /// Nur eine Verbindung.
+    fn serial(c: &mut TcpStream, sd: &str, data: &[u8], list: &[BlobRef], read_blob: &(dyn Fn(&str) -> Option<Vec<u8>> + Sync), progress: &(dyn Fn(usize, usize) + Sync), cancel: &(dyn Fn() -> bool + Sync)) -> Result<Report, String> {
+        push(c, None, sd, data, list, &Hooks { read_blob, progress, cancel })
+    }
+
     fn blobs3() -> (Vec<BlobRef>, HashMap<String, Vec<u8>>) {
         let mut files = HashMap::new();
         let mut list = Vec::new();
@@ -337,7 +420,7 @@ mod tests {
         let (list, files) = blobs3();
         let sd = b"{\"sd\":true}".to_vec();
         let seen = Mutex::new(Vec::new());
-        let rep = push(&mut c, &h('e'), &sd, &list, &|x| files.get(x).cloned(), &|d, g| seen.lock().unwrap_or_else(|e| e.into_inner()).push((d, g)), &|| false).unwrap();
+        let rep = serial(&mut c, &h('e'), &sd, &list, &|x| files.get(x).cloned(), &|d, g| seen.lock().unwrap_or_else(|e| e.into_inner()).push((d, g)), &|| false).unwrap();
         drop(c);
         t.join().unwrap();
         assert_eq!(rep.sd_sent, true);
@@ -360,7 +443,7 @@ mod tests {
         let mem = Arc::new(Mem { have: Mutex::new(have), needed: vec![h('2')], refuse_blob: None });
         let (mut c, t) = server(mem.clone());
         let (list, files) = blobs3();
-        let rep = push(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| false).unwrap();
+        let rep = serial(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| false).unwrap();
         drop(c);
         t.join().unwrap();
         assert_eq!((rep.sd_sent, rep.sent, rep.skipped), (false, 1, 2));
@@ -374,7 +457,7 @@ mod tests {
         let mem = Arc::new(Mem { have: Mutex::new(have), needed: vec![], refuse_blob: None });
         let (mut c, t) = server(mem);
         let (list, files) = blobs3();
-        let rep = push(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| false).unwrap();
+        let rep = serial(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| false).unwrap();
         drop(c);
         t.join().unwrap();
         assert_eq!((rep.sd_sent, rep.sent, rep.skipped, rep.bytes), (false, 0, 3, 0));
@@ -385,14 +468,14 @@ mod tests {
         let mem = Arc::new(Mem { have: Mutex::new(HashMap::new()), needed: vec![], refuse_blob: Some(h('2')) });
         let (mut c, t) = server(mem);
         let (list, files) = blobs3();
-        let e = push(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| false).unwrap_err();
+        let e = serial(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| false).unwrap_err();
         drop(c);
         t.join().unwrap();
         assert!(e.contains("nicht angenommen"), "{e}");
 
         let mem = Arc::new(Mem { have: Mutex::new(HashMap::new()), needed: vec![], refuse_blob: None });
         let (mut c, t) = server(mem);
-        let e = push(&mut c, &h('e'), b"{\"sd\":true}", &list, &|_| None, &|_, _| {}, &|| false).unwrap_err();
+        let e = serial(&mut c, &h('e'), b"{\"sd\":true}", &list, &|_| None, &|_, _| {}, &|| false).unwrap_err();
         drop(c);
         t.join().unwrap();
         assert!(e.contains("fehlt lokal"), "{e}");
@@ -400,7 +483,7 @@ mod tests {
         let mem = Arc::new(Mem { have: Mutex::new(HashMap::new()), needed: vec![], refuse_blob: None });
         let (mut c, t) = server(mem);
         let n = Mutex::new(0);
-        let e = push(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| {
+        let e = serial(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| files.get(x).cloned(), &|_, _| {}, &|| {
             let mut g = n.lock().unwrap_or_else(|e| e.into_inner());
             *g += 1;
             *g > 1
@@ -414,7 +497,7 @@ mod tests {
         falsch.insert(h('1'), vec![0; 5]);
         let mem = Arc::new(Mem { have: Mutex::new(HashMap::new()), needed: vec![], refuse_blob: None });
         let (mut c, t) = server(mem);
-        let e = push(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| falsch.get(x).cloned(), &|_, _| {}, &|| false).unwrap_err();
+        let e = serial(&mut c, &h('e'), b"{\"sd\":true}", &list, &|x| falsch.get(x).cloned(), &|_, _| {}, &|| false).unwrap_err();
         drop(c);
         t.join().unwrap();
         assert!(e.contains("Größe"), "{e}");
@@ -432,7 +515,7 @@ mod tests {
             s.write_all(b"{\"version\":0}").unwrap();
         });
         let mut c = TcpStream::connect(addr).unwrap();
-        let e = push(&mut c, &h('e'), b"{}", &[], &|_| None, &|_, _| {}, &|| false).unwrap_err();
+        let e = serial(&mut c, &h('e'), b"{}", &[], &|_| None, &|_, _| {}, &|| false).unwrap_err();
         t.join().unwrap();
         assert!(e.contains("alte Protokollversion"), "{e}");
 
@@ -445,9 +528,52 @@ mod tests {
             s.write_all(b"HTTP/1.1 400").unwrap();
         });
         let mut c = TcpStream::connect(addr).unwrap();
-        let e = push(&mut c, &h('e'), b"{}", &[], &|_| None, &|_, _| {}, &|| false).unwrap_err();
+        let e = serial(&mut c, &h('e'), b"{}", &[], &|_| None, &|_, _| {}, &|| false).unwrap_err();
         t.join().unwrap();
         assert!(e.contains("kein JSON"), "{e}");
         let _: HashSet<u8> = HashSet::new();
+    }
+
+    /// Mehrere Verbindungen zugleich, zwei davon weist der Reflector ab.
+    #[test]
+    fn mehrere_verbindungen() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let mem = Arc::new(Mem { have: Mutex::new(HashMap::new()), needed: vec![], refuse_blob: None });
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let (m, n) = (mem.clone(), Arc::new(AtomicUsize::new(0)));
+        let n2 = n.clone();
+        crate::thr::spawn(move || {
+            for s in l.incoming().flatten() {
+                let m = m.clone();
+                if n2.fetch_add(1, SeqCst) < 2 {
+                    crate::thr::spawn(move || crate::reflector::serve(s, "127.0.0.1", &*m));
+                }
+            }
+        });
+        let open = || {
+            let s = TcpStream::connect(addr).map_err(|e| e.to_string())?;
+            let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
+            Ok(s)
+        };
+        let files: HashMap<String, Vec<u8>> = (0..40u8).map(|i| (format!("{i:02x}").repeat(48), vec![i; 1000 + i as usize])).collect();
+        let list: Vec<BlobRef> = files.iter().map(|(h, d)| (h.clone(), d.len() as u64)).collect();
+        let last = Mutex::new(0);
+        let hooks = Hooks {
+            read_blob: &|h| {
+                std::thread::sleep(Duration::from_millis(3));
+                files.get(h).cloned()
+            },
+            progress: &|d, g| {
+                let mut l = last.lock().unwrap();
+                *l = (*l).max(d * 100 + g);
+            },
+            cancel: &|| false,
+        };
+        let rep = push(&mut open().unwrap(), Some(&open), &h('e'), b"{}", &list, &hooks).unwrap();
+        assert_eq!((rep.sent, rep.skipped), (40, 0));
+        assert_eq!(mem.have.lock().unwrap().len(), 41);
+        assert_eq!(*last.lock().unwrap(), 4040);
+        assert_eq!(n.load(SeqCst), LINES);
     }
 }

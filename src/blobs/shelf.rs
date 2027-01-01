@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 use std::time::{Instant, SystemTime};
 
 pub const DIR: &str = "blobs";
+const PART: &str = ".part";
 
 /// So viele Blobs bleiben höchstens in einem Ordner, wenn das Dateisystem Namen über ein Verzeichnis findet (ext4, XFS, NTFS …).
 const ROOM: u64 = 1_000_000;
@@ -271,6 +272,54 @@ pub fn store(hash: &str, data: &[u8], sync: bool) -> io::Result<()> {
         Ok(())
     })
     .map(|_| ())
+}
+
+/// Ein Blob, der noch ankommt: eine Zwischendatei neben dem Ziel. Ohne `finish` verschwindet sie wieder.
+pub struct Incoming {
+    file: Option<File>,
+    tmp: PathBuf,
+    to: PathBuf,
+}
+
+/// Beginnt einen Blob. `None`: Der Ordner nimmt gerade keine neue Datei an, dann hilft nur `store`, das kennt alle Auswege.
+pub fn incoming(hash: &str) -> Option<Incoming> {
+    static N: AtomicU64 = AtomicU64::new(0);
+    if !crate::streams::is_hash(hash) {
+        return None;
+    }
+    let d = Path::new(DIR);
+    let to = if split() || (crowded() && mark(d).is_ok()) { sub_of(d, hash) } else { d.join(hash) };
+    let mut tmp = to.as_os_str().to_owned();
+    tmp.push(format!(".n{}{PART}", N.fetch_add(1, Relaxed)));
+    let tmp = PathBuf::from(tmp);
+    let file = File::create(&tmp).or_else(|_| fs::create_dir_all(to.parent().unwrap_or(d)).and_then(|_| File::create(&tmp))).ok()?;
+    Some(Incoming { file: Some(file), tmp, to })
+}
+
+impl Incoming {
+    pub fn write(&mut self, b: &[u8]) -> io::Result<()> {
+        self.file.as_mut().map_or(Ok(()), |f| io::Write::write_all(f, b))
+    }
+
+    /// Alles ist da und geprüft: Ab jetzt liegt der Blob unter seinem Namen.
+    pub fn finish(mut self) -> io::Result<()> {
+        drop(self.file.take()); // Windows benennt keine offene Datei um
+        fs::rename(&self.tmp, &self.to)?;
+        count_flat(&self.to, 1);
+        Ok(())
+    }
+}
+
+impl Drop for Incoming {
+    fn drop(&mut self) {
+        drop(self.file.take());
+        let _ = fs::remove_file(&self.tmp); // nach `finish` gibt es sie nicht mehr
+    }
+}
+
+/// Zwischendatei, die ein Absturz oder ein Stromausfall hinterlassen hat?
+pub fn leftover(e: &DirEntry, m: &fs::Metadata) -> bool {
+    e.file_name().as_encoded_bytes().ends_with(PART.as_bytes()) && m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() > 3600)
 }
 
 /// Löscht einen Blob. Zurück: seine Größe, `None`, wenn es ihn nicht gab oder er sich nicht löschen ließ.

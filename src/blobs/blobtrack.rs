@@ -102,6 +102,11 @@ pub fn begin(blob: &str, sd: &str, num: i64, peer: &str) {
     })
 }
 
+/// Ein Abruf zählt nicht: Ein anderer war schneller.
+pub fn dropped(blob: &str, peer: &str) {
+    with(|t| t.running.retain(|r| r.blob != blob || r.peer != peer))
+}
+
 /// Ein Abruf endet (`err` = None bei Erfolg).
 pub fn end(blob: &str, sd: &str, num: i64, peer: &str, err: Option<&str>, bytes: u64, ms: u64) {
     with(|t| {

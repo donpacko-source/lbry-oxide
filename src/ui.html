@@ -1270,7 +1270,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <li>Dein Node speichert von jedem verbundenen Seeder Zeit, IP-Adresse, Seeder-ID und Datenmenge, standardmäßig 12 Monate, und löscht danach automatisch. Die Dauer stellst du ein.</li>
 </ul>
 <h4>Diesen Hinweis bekommt jeder Seeder, bevor er sich mit dir verbindet</h4>
-<div class="qt">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Blobs du hast und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div>
+<div class="qt">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Dateien du anbietest und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div>
 <div class="qn">Seeder sehen diesen Hinweis im Reiter Netzwerk, wenn sie eine Brücke eintragen. Du sagst ihn mit deiner Brücke zu.</div>
 <h4>Wer darf deine Brücke benutzen?</h4>
 <label class="ck"><input type="radio" name="bra0" value="invited" checked><span><b>Nur Eingeladene (empfohlen)</b><br>Zum Beispiel dein eigener Node zuhause. Seine ID trägst du danach unter „Brücke“ ein.</span></label>
@@ -1887,7 +1887,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <p class="nz-lead">Damit jeder mitmachen kann, vom Handy bis zum Server, und das LBRY-Netz dabei weiterlebt.</p>
 <div class="nz-pt"><b>Das LBRY-Netz läuft weiter</b><p>Wir ändern nichts am bewährten Verfahren und setzen neue Technik daneben.</p></div>
 <div class="nz-pt"><b>Jedes Gerät zählt gleich</b><p>Ein Handy im Mobilfunk ist so wertvoll wie ein Server, weil es die Verbindung selbst aufbaut.</p></div>
-<div class="nz-pt"><b>Deine Dateien bleiben bei dir</b><p>Die Brücke ist nur eine Tür, die durchreicht. Sie sieht aber, welche Blobs du anbietest.</p></div>
+<div class="nz-pt"><b>Deine Dateien bleiben bei dir</b><p>Die Brücke ist nur eine Tür, die durchreicht. Sie sieht aber, welche Dateien du anbietest.</p></div>
 </div></div>
 <div class="nz-strip" id="nz_strip"><span id="nz_s1"></span><span id="nz_s2"></span></div>
 <div class="nz-found" id="nz_found"></div>
@@ -1902,7 +1902,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <li>Jede Verbindung ist verschlüsselt, und beide Seiten prüfen sich gegenseitig an ihrer ID.</li>
 <li>Dein Node sucht Brücken selbst und hält bis zu drei, damit nicht alles an einer hängt.</li>
 </ul>
-<div class="sm mut">Was iroh nicht ändert: Die Brücke sieht weiter, welche Blobs du anbietest, und bei „Direkt“ sieht das Gegenüber deine IP-Adresse. Zum Finden und als Relay nutzt iroh Server von n0, die den Inhalt aber nicht lesen können.</div></div>
+<div class="sm mut">Was iroh nicht ändert: Die Brücke sieht weiter, welche Dateien du anbietest, und bei „Direkt“ sieht das Gegenüber deine IP-Adresse. Zum Finden und als Relay nutzt iroh Server von n0, die den Inhalt aber nicht lesen können.</div></div>
 <div class="wg-sec">Direkte Wege</div><div id="wg_rows"></div>
 <div class="wg-sec">Verzeichnis</div><div id="wg_dir"></div>
 </div>
@@ -1980,7 +1980,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div class="wg-q sm"><b>Soll ich selbst eine Brücke betreiben?</b> Nur wenn du das willst. Für deine eigenen Videos brauchst du keine. Eine Brücke reicht Daten anderer weiter, und nach außen steht dabei deine IP-Adresse. Mit „Nur Eingeladene“ nutzen sie nur Geräte, die du einträgst, zum Beispiel dein Node zuhause.</div>
 <div class="sm" style="font-weight:600;margin-top:12px">So läuft eine Brücke</div>
 <div class="rnflow sm"><div><b>1</b><span>Erreichbar sein</span><small>Dein Node braucht eine öffentliche Adresse oder einen offenen Port.</small></div><div><b>2</b><span>Seeder melden sich</span><small>Nodes hinter Router oder Mobilfunk verbinden sich mit deiner Brücke.</small></div><div><b>3</b><span>Brücke liefert aus</span><small>Sie gibt deren Blobs an LBRY-Apps weiter.</small></div></div>
-<div class="sm mut" style="margin-top:12px">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Blobs du hast und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div>
+<div class="sm mut" style="margin-top:12px">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Dateien du anbietest und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div>
 <details class="mdet rninfo" style="margin-top:12px"><summary class="sm"><b>Ausführlich: Was passiert hier genau?</b></summary>
 <div class="sm mut">
 <h4>Was ist eine Brücke?</h4>
@@ -2137,7 +2137,7 @@ var BOOT=null;(function(){const r=document.documentElement,g=k=>{try{return loca
 <div id="rl_warn" hidden>Über deine Brücke laufen Inhalte anderer Seeder, gegenüber LBRY-Apps erscheint deine IP-Adresse. Unten stellst du ein, wer sich verbinden darf, was gesperrt ist und wie lange das Protokoll bleibt.</div>
 <label class="sm" style="display:block;margin-top:12px"><input type="checkbox" id="rl_all"> Alles anzeigen</label>
 <div class="sm mut" id="rl_msg"></div><button type="button" id="rl_go" style="margin-top:14px;width:100%">Los geht's</button></div>
-<div class="card" id="brnote"><h2>Bevor du eine Brücke betreibst</h2><h3>Das bedeutet für dich</h3><div class="wbx">Über deine Brücke laufen Inhalte anderer Seeder. LBRY-Apps sehen dabei deine IP-Adresse, nicht die des Seeders.</div><div class="wbx">Du bist als Betreiber verantwortlich für das, was darüber läuft. Mit „Nur Eingeladene“ und der Sperrliste kannst du steuern, wer sich verbindet und was durchläuft.</div><div class="wbx">Dein Node speichert von jedem verbundenen Seeder Zeit, IP-Adresse, Seeder-ID und Datenmenge, standardmäßig 12 Monate, und löscht danach automatisch. Die Dauer stellst du ein.</div><h3>Diesen Hinweis bekommt jeder Seeder, bevor er sich mit dir verbindet</h3><div class="wbx wq">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Blobs du hast und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div><div class="wbx wok"><span class="lbci" style="width:30px;height:30px;margin:0;flex:none"></span><span>Daten zu teilen ist in der Regel unkritisch, solange du dich nicht als jemand anderes ausgibst und damit Gewinn machst und keine schädlichen Inhalte verbreitest. Die Rechtslage ist von Land zu Land verschieden. Das ist keine Rechtsberatung.</span></div>
+<div class="card" id="brnote"><h2>Bevor du eine Brücke betreibst</h2><h3>Das bedeutet für dich</h3><div class="wbx">Über deine Brücke laufen Inhalte anderer Seeder. LBRY-Apps sehen dabei deine IP-Adresse, nicht die des Seeders.</div><div class="wbx">Du bist als Betreiber verantwortlich für das, was darüber läuft. Mit „Nur Eingeladene“ und der Sperrliste kannst du steuern, wer sich verbindet und was durchläuft.</div><div class="wbx">Dein Node speichert von jedem verbundenen Seeder Zeit, IP-Adresse, Seeder-ID und Datenmenge, standardmäßig 12 Monate, und löscht danach automatisch. Die Dauer stellst du ein.</div><h3>Diesen Hinweis bekommt jeder Seeder, bevor er sich mit dir verbindet</h3><div class="wbx wq">Diese Brücke leitet Daten für dich weiter. Der Betreiber sieht deine IP-Adresse, welche Dateien du anbietest und wie viel Daten du überträgst, und speichert IP-Adresse und Datenmenge für eine begrenzte Zeit. Er kann dich sperren, auch wenn du mehrfach falsche Daten lieferst. Gib nur Inhalte frei, die du verbreiten darfst.</div><div class="wbx wok"><span class="lbci" style="width:30px;height:30px;margin:0;flex:none"></span><span>Daten zu teilen ist in der Regel unkritisch, solange du dich nicht als jemand anderes ausgibst und damit Gewinn machst und keine schädlichen Inhalte verbreitest. Die Rechtslage ist von Land zu Land verschieden. Das ist keine Rechtsberatung.</span></div>
 <div style="margin-top:12px"><button type="button" id="br_setup">Brücke einrichten</button></div></div>
 </section>
 
@@ -2574,13 +2574,13 @@ const mb=document.querySelector('#side [data-go=wallet]');if(mb)mb.addEventListe
 </script>
 <script>/*POLISH-V1*/
 (function(){
-const RX=/^(Noch kein|Nichts gefunden|Nichts in dieser|Keine [^.]{0,40} gefunden|Keine Videos|Keine Seiten|Keine Dreiecke|nicht erreichbar|No [^.]{0,40}(yet|found)|Nothing found|Nothing in this|not reachable|unreachable)/i;
+const RX=/^(Noch kein|Nichts gefunden|Nichts in dieser|Keine [^.]{0,40} gefunden|Keine Videos|Keine Seiten|Keine Dreiecke|nicht erreichbar(?! [(·])|No [^.]{0,40}(yet|found)|Nothing found|Nothing in this|not reachable(?! [(·])|unreachable(?! [(·]))/i;
 const ERX=/^(nicht erreichbar|not reachable|unreachable)/i;
 let tm=0;
 function scan(){tm=0;
  document.querySelectorAll('.nz-empty').forEach(e=>{const t=(e.textContent||'').trim();if(!RX.test(t)||t.length>150){e.classList.remove('nz-empty','nz-err')}});
  document.querySelectorAll('section div.mut,section div.sm,section p.mut,section div[id$=list],section div[id$=msg],section div[id$=box]').forEach(e=>{
-  if(e.classList.contains('nz-empty')||e.children.length||e.closest('#chat,.chatlist,#player,.player'))return;
+  if(e.classList.contains('nz-empty')||e.children.length||e.closest('#chat,.chatlist,#player,.player,.rnr'))return;
   const t=(e.textContent||'').trim();if(!t||t.length>150||!RX.test(t))return;
   e.classList.add('nz-empty');if(ERX.test(t))e.classList.add('nz-err')})}
 function q(){if(!tm)tm=setTimeout(scan,300)}

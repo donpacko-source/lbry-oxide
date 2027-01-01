@@ -223,6 +223,10 @@ None of this changes the protocol `lbry-node/bridge/0`. New things have names of
    and per seeder (kbit/s). Per seeder each of these can be overridden individually and a seeder can be blocked
    (`bridge_seeders.tsv`: ID, name, cap, kbit/s, blocked). Changes apply within 30 seconds at most, no restart. Per client
    IP the blob server already limits today (`peer_daily_gb`).
+   The bridge keeps to the bandwidth by reading only that fast; all pieces under way share it. If a piece would take longer than
+   `bridge_seeder_timeout` that way, the bridge asks the next seeder. What nodes load directly from each other does not pass the bridge.
+   **What a seeder offers:** the operator can open a list with name, kind and size of every file ("Show items"). The names come from the SD blobs,
+   which the bridge fetches when the list is opened, titles and thumbnails from the wallet server. Single files can be blocked there.
 6. **Onramp cache (only with `onramp_keep` = 1):** blobs fetched for LBRY apps are kept; they expire `onramp_cache_days`
    days (default 7, 0 = never) after the last delivery, and together they take at most `onramp_cache_gb` GB (default 20,
    0 = unlimited); then the least recently used goes first. Index: `onramp_cache.tsv` (hash, size, last used), cleanup
@@ -296,6 +300,17 @@ then. If it takes longer than a second and the provider is the limit, not the li
 **Saving files** takes the same way, also for everything that is not a video: straight from the blobs, without a second copy and without the whole file in memory. An
 800 MB file needed 816 MB of memory and 2 seconds of preparation up to 0.8.0, now 31 MB and none (28 December). Only what other programs have split into pieces of
 unusual size is put together in `export/` first, piece by piece in a file next to it.
+
+**Who delivers** (`src/net/pull.rs`). Everybody who has the video delivers at the same time: the fixed servers, LBRY apps and other nodes from the
+DHT, seeders at home. Loading starts with whoever answers first, the others join while it runs.
+
+- Four connections receive at once. Two more are allowed when all are busy, and stay only if that makes it at least 15 % faster. Who still waits
+  for a server's answer after a quarter of a second does not count, somebody else orders the next piece meanwhile.
+- A piece is ordered a second time elsewhere if the answer takes twice as long as usual (at least half a second), if nothing arrives for 1.5
+  seconds, or if it runs at less than a third of the usual speed. This happens at the end of a download and for the piece the player needs next.
+  The download ends with the last piece, not with the last connection.
+- Pieces go to the disk as they arrive, at most 128 KB each are in memory. They get their name only after the hash is right.
+- Channels and subscriptions load three videos at once (phones: two).
 
 ### 3.3 Things players do that we handle
 

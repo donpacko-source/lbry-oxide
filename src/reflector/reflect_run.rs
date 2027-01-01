@@ -146,22 +146,27 @@ pub fn start(sd_hash: &str) -> Result<bool, String> {
                 }
             }
             let mut s = s.ok_or(last_err)?;
-            let _ = s.set_nodelay(true);
-            let _ = s.set_read_timeout(Some(Duration::from_secs(60)));
-            let _ = s.set_write_timeout(Some(Duration::from_secs(120)));
-            let sd2 = sd.clone();
-            reflect_client::push(
-                &mut s,
-                &sd,
-                &sd_data,
-                &blobs,
-                &|h| crate::shelf::read(h).ok(),
-                &|d, t| update(&sd2, |j| {
-                    j.done = d;
+            let ready = |s: &TcpStream| {
+                let _ = s.set_nodelay(true);
+                let _ = s.set_read_timeout(Some(Duration::from_secs(60)));
+                let _ = s.set_write_timeout(Some(Duration::from_secs(120)));
+            };
+            ready(&s);
+            let to = s.peer_addr();
+            let another = || {
+                let a = to.as_ref().map_err(|e| e.to_string())?;
+                connect(&a.to_string()).inspect(ready)
+            };
+            let hooks = reflect_client::Hooks {
+                read_blob: &|h| crate::shelf::read(h).ok(),
+                progress: &|d, t| update(&sd, |j| {
+                    j.done = j.done.max(d);
                     j.total = t;
                 }),
-                &|| CANCEL.load(Ordering::SeqCst),
-            )
+                cancel: &|| CANCEL.load(Ordering::SeqCst),
+            };
+            // Anonym bleibt es bei einer Verbindung
+            reflect_client::push(&mut s, (!crate::anon::on()).then_some(&another), &sd, &sd_data, &blobs, &hooks)
         })();
         update(&sd, |j| match res {
             Ok(r) => {

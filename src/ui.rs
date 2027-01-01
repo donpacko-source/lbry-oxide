@@ -1510,6 +1510,18 @@ fn handle(mut s: TcpStream, tcp_port: u16, guest: bool, wait: Duration) {
             let n = query_param(p, "n").and_then(|v| v.parse::<usize>().ok()).unwrap_or(200);
             respond(&mut s, "200 OK", "application/json", &crate::bridge_iroh::log_json(n))
         }
+        ("GET", p) if p.starts_with("/api/bridge/items?") => {
+            let off = query_param(p, "off").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+            respond(&mut s, "200 OK", "application/json", &crate::bridge_iroh::items_json(&query_param(p, "id").unwrap_or_default(), off))
+        }
+        ("GET", p) if p.starts_with("/api/bridge/titles?") => {
+            let sds: Vec<String> = query_param(p, "sd").unwrap_or_default().split(',').map(str::to_string).collect();
+            let out = match crate::hub::by_sd(&sds) {
+                Ok(a) => crate::hub::answer_json(&a, &crate::network::Network::have),
+                Err(e) => crate::hub::error_json(&e),
+            };
+            respond(&mut s, "200 OK", "application/json", &out)
+        }
         ("GET", "/api/bridge/seeders") => respond(&mut s, "200 OK", "application/json", &crate::bridge_iroh::seeders_json()),
         ("POST", p) if p.starts_with("/api/bridge/seeder?") => {
             let g = |k: &str| query_param(p, k).unwrap_or_default();
