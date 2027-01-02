@@ -380,7 +380,7 @@ function showStreams(list){
 /* ---- Bibliothek: Kopf, Reiter, Übersicht, Kanäle, Lädt ---- */
 let libTab='ov';try{libTab=localStorage.getItem('lib:tab')||'ov'}catch(e){}
 function libSetTab(t){libTab=t;try{localStorage.setItem('lib:tab',t)}catch(e){}libExSig='';libExtra();if(t==='pn')pnList();if(t==='all')libFill()}
-let libExSig='';
+let libExSig='',pnAll=0;/*Zahl aller gesicherten Einträge, sobald der Reiter sie geholt hat*/
 function libCard(x){const m=metaMap[x.sd]||{},type=ftype(x.title||m.t),title=m.t||x.title||('Stream '+x.sd.slice(0,8));
  const c=el('div','lc'),th=el('div','lth');th.appendChild(el('div','ph',(fext(x.title)&&type!=='video'?fext(x.title):[...title.trim()][0]||'?').toUpperCase()));
  const tryP=()=>lazyPoster(th,x.sd,x.complete?type:'');
@@ -406,11 +406,11 @@ function libHead(all,inc,bytes,chs){
  for(let k=0;k<4;k++){const x=top[k],m=x?(metaMap[x.sd]||{}):{},c=el('i');const u=(thumbs&&m.th&&thumbSrc(m.th))||(x&&posterGet(x.sd))||'';
   if(u)c.style.backgroundImage='url("'+u+'")';else c.style.background='linear-gradient(135deg,'+avColor(m.ch||String(k))+'55,#0b1118)';mo.appendChild(c)}}
 function libExtra(){
- const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs,all.filter(x=>!x.complete).map(x=>(libTab==='dl'?x.have:'')+((LD.get(x.sd)||{}).s||'')).join()]);
+ const all=allStreams||[];const sig=JSON.stringify([all.length,all.reduce((a,x)=>a+(x.size||0),0),all.filter(x=>!x.complete).length,all.filter(x=>x.pin).length,pnAll,libTab,Object.keys(seenMap).length,Object.values(seenMap).map(s=>Math.round(s.p/20)).join(),Object.keys(metaMap).length,thumbs,all.filter(x=>!x.complete).map(x=>(libTab==='dl'?x.have:'')+((LD.get(x.sd)||{}).s||'')).join()]);
  if(sig===libExSig)return;libExSig=sig;
  const inc=all.filter(x=>!x.complete),bytes=all.reduce((a,x)=>a+(x.size||0),0),chs=libChanStats();
  libHead(all,inc,bytes,chs);
- const tb=$('libtabs');tb.textContent='';[['ov','Übersicht',0],['all','Alles',all.length],['ch','Kanäle',chs.length],['dl','Lädt',inc.length],...(GUEST?[]:[['pn',T0('Gesichert'),all.filter(x=>x.pin).length]])].forEach(t=>{const b=el('button',(libTab===t[0]?'on':''),t[1]);b.type='button';if(t[2]){b.appendChild(el('small',null,String(t[2])))}b.onclick=()=>libSetTab(t[0]);tb.appendChild(b)});
+ const tb=$('libtabs');tb.textContent='';[['ov','Übersicht',0],['all','Alles',all.length],['ch','Kanäle',chs.length],['dl','Lädt',inc.length],...(GUEST?[]:[['pn',T0('Gesichert'),Math.max(pnAll,all.filter(x=>x.pin).length)]])].forEach(t=>{const b=el('button',(libTab===t[0]?'on':''),t[1]);b.type='button';if(t[2]){b.appendChild(el('small',null,String(t[2])))}b.onclick=()=>libSetTab(t[0]);tb.appendChild(b)});
  $('libov').hidden=libTab!=='ov';$('libal').hidden=libTab!=='all';$('libch').hidden=libTab!=='ch';$('libdl').hidden=libTab!=='dl';$('libpn').hidden=libTab!=='pn';
  if(libTab==='ov'){const sh=$('libshelves');sh.textContent='';const done=all.filter(x=>x.complete);
   const rt=x=>(metaMap[x.sd]||{}).rt||0;
@@ -4602,7 +4602,7 @@ if(NAV.ok){
 
 /* ---- Langfristig sichern: Schild am Player, Reiter „Gesichert“ in der Bibliothek, ganze Kanäle. Der Node dazu: pins.rs ---- */
 const PNS='<svg class="pns" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6z"/><path class="hk" d="M8.8 12.2l2.3 2.3 4.2-4.6"/></svg>';
-let pnT=0,pnLT=0,pnN=30,pnMeta=0,pnCT=0,pnChans=new Set(),pnInfo={};
+let pnT=0,pnLT=0,pnMeta=0,pnCT=0,pnChans=new Set(),pnInfo={};
 const pnOk=h=>/^[0-9a-f]{96}$/.test(h||'');
 /*heute, 14:20*/
 function pnWhen(t){const d=new Date(t*1000),n=new Date(),day=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime(),k=Math.round((day(d)-day(n))/864e5),w={'-1':'gestern',0:'heute',1:'morgen'}[k];
@@ -4640,30 +4640,80 @@ function pnCard(j){const b=$('ppin'),c=$('ppinc'),sg=JSON.stringify([j,0].map((x
 $('ppin').innerHTML=PNS;$('ppin').onclick=async()=>{const b=$('ppin'),sd=playInfo&&playInfo.sd;if(!pnOk(sd))return;if(b.classList.contains('on')){$('ppinc').scrollIntoView({block:'center',behavior:'smooth'});return}b.disabled=true;await pnAdd([sd]);b.disabled=false};
 {const op=window.play;window.play=function(){const r=op.apply(this,arguments);setTimeout(pnLoad,0);return r}}
 
-/* Bibliothek: Reiter „Gesichert“, das Seltenste zuerst */
+/* Bibliothek: Reiter „Gesichert“. Oben die Zahlen, darunter die ganze Liste. Sie lädt beim Scrollen nach. */
+const PNP=60,pnV={sort:'rare',f:'',ch:'',art:''};let pnL=null,pnSeq=0;try{pnV.sort=localStorage.getItem('pn:sort')||'rare'}catch(e){}
+const pnQ=()=>$('q').value.trim(),pnKey=()=>JSON.stringify([pnV,pnQ()]);
+const pnGet=async(off,n)=>(await fetch('/api/pins/list?'+new URLSearchParams({off,n,q:pnQ(),sort:pnV.sort,f:pnV.f,ch:pnV.ch,art:pnV.art}))).json();
+/*Das Gerüst bleibt stehen, damit Auswahlfelder beim Auffrischen nicht zuklappen*/
+function pnFrame(box){if(box._ui&&box._lang===LANG)return box._ui;box.textContent='';box._lang=LANG;const u=box._ui={};['top','chips','bar','hits','list','foot','chans'].forEach(k=>box.appendChild(u[k]=el('div')));
+ u.top.className='pntopb';u.chips.className='fchips';u.bar.className='pnflt';u.hits.className='pnhead';u.list.className=u.chans.className='pnlist';
+ const S=(k,o)=>{const s=el('select');s.setAttribute('aria-label',T0({sort:'Sortieren',ch:'Kanal',art:'Art'}[k]));o.forEach(([v,t])=>{const x=el('option',null,t);x.value=v;s.appendChild(x)});s.value=pnV[k];s.onchange=()=>{pnV[k]=s.value;if(k==='sort')try{localStorage.setItem('pn:sort',s.value)}catch(e){}pnList()};u.bar.appendChild(s);return s};
+ S('sort',[['rare',T0('Seltenste zuerst')],['new',T0('Neueste zuerst')],['added',T0('Zuletzt gesichert')],['big',T0('Größte zuerst')],['name',T0('Nach Titel')]]);
+ u.ch=S('ch',[['',T0('Alle Kanäle')]]);u.ch.translate=false;S('art',[['',T0('Alle Arten')],['video',T0('Videos')],['image',T0('Fotos')],['audio',T0('Audio')],['doc',T0('Bücher & Dokumente')],['other',T0('Software & Sonstiges')]]);
+ if(window.IntersectionObserver)new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting))pnMore()},{rootMargin:'800px'}).observe(u.foot);return u}
 async function pnList(){clearTimeout(pnLT);const box=$('libpn');if(!box||GUEST||libTab!=='pn'||tabNow!=='videos'||document.hidden)return;
- let j=null;try{j=await (await fetch('/api/pins?n='+pnN)).json()}catch(e){}
- if(!j||!j.ok){if(!box.childElementCount)box.appendChild(el('div','sm mut',T0('nicht erreichbar')));pnLT=setTimeout(pnList,8000);return}
- pnChans=new Set(j.channels.map(c=>c.id));
+ const key=pnKey(),me=++pnSeq,neu=!pnL||pnL.key!==key;let h=null,l=null;
+ try{[h,l]=await Promise.all([fetch('/api/pins?n=0').then(r=>r.json()),pnV.f==='chans'?null:pnGet(0,PNP)])}catch(e){}
+ if(me!==pnSeq)return;if(!h||!h.ok||l&&!l.ok){if(!box.childElementCount)box.appendChild(el('div','sm mut',T0('nicht erreichbar')));pnLT=setTimeout(pnList,8000);return}
+ if(!box._ui||box._lang!==LANG)pnL=null;
+ const u=pnFrame(box);pnChans=new Set(h.channels.map(c=>c.id));pnHead(u,h);if(pnAll!==h.all){pnAll=h.all;libExtra()}
+ if(!pnL||pnL.key!==key||neu){u.list.textContent='';pnL={key,rows:new Map(),off:0,end:false,again:false,busy:false}}
+ if(l){pnNames(u,l.chans);await pnPage(u,l,0)}if(me!==pnSeq)return;
+ u.hits.hidden=!l||!(pnQ()||pnV.f||pnV.ch||pnV.art);if(l&&!u.hits.hidden)u.hits.innerHTML='<span><b>'+nf(l.count)+'</b> '+T0(l.count===1?'Eintrag':'Einträge')+' · <b>'+fmt(l.bytes)+'</b></span>';
  /*Titel und Bilder, die der Node selbst dazugelegt hat (ganze Kanäle)*/
- if(Date.now()-pnMeta>60000&&[...j.loading,...j.items].some(p=>!metaMap[p.sd])){pnMeta=Date.now();metaPull().then(()=>pnList())}
- pnDraw(box,j);clearTimeout(pnLT);pnLT=setTimeout(pnList,j.open&&!j.wait?4000:j.items.some(p=>p.others<0)||j.channels.some(c=>!c.looked)?6000:30000)}
-function pnDraw(box,j){const all=[...j.loading,...j.items],sg=JSON.stringify([Object.assign({},j,{now:0}),all.map(p=>metaMap[p.sd]?1:0),LANG,thumbs,cur&&!cur.dht_contacts]);if(box._sg===sg)return;box._sg=sg;box.textContent='';
- const n=j.count,b=x=>'<b>'+x+'</b>';
- if(j.open){const w=el('div','pnopen'),h=el('div','pnhead');h.innerHTML='<span>'+T0('Noch zu laden')+': '+b(nf(j.open))+' · '+b(fmt(j.open_bytes))+'</span>';w.appendChild(h);const y=pnWhy(null,j.wait,j.now);if(y)w.appendChild(el('div','pnwhy',y));const g=el('div','pnlist');j.loading.forEach(p=>g.appendChild(pnRow(p,j)));w.appendChild(g);if(j.open>j.loading.length)w.appendChild(el('div','sm mut',T0('und')+' '+nf(j.open-j.loading.length)+' '+T0('weitere')));box.appendChild(w)}
- if(n){const h=el('div','pnhead');h.innerHTML='<span>'+b(nf(n))+' '+T0(n===1?'Eintrag':'Einträge')+' · '+b(fmt(j.bytes))+'</span><span>'+T0('Seltenste zuerst')+'</span>';box.appendChild(h);const g=el('div','pnlist');j.items.forEach(p=>g.appendChild(pnRow(p,j)));box.appendChild(g);
-  if(n>j.items.length){const m=el('button','alt',T0('Mehr anzeigen')+' ('+nf(n-j.items.length)+')');m.type='button';m.style.margin='12px 0 0';m.onclick=()=>{pnN=Math.min(200,pnN+30);pnList()};if(pnN<200)box.appendChild(m)}
-  box.appendChild(el('div','pnnote',T0('Gezählt sind Nodes, die sich im LBRY-Netz melden. Server wie die von Odysee fehlen.')))}
- if(!n&&!j.open&&!j.channels.length){const e=el('div','pnempty');e.innerHTML=PNS;e.appendChild(el('div','sm mut',T0('Tippe bei einem Video auf das Schild, dann behält dein Node es dauerhaft: Er löscht es nie von selbst, prüft es regelmäßig und zeigt dir, wie viele andere es noch haben.')));box.appendChild(e)}
- if(j.channels.length){const h=el('div','lsec');h.appendChild(el('b',null,T0('Gesicherte Kanäle')));box.appendChild(h);const g=el('div','pnlist');j.channels.forEach(c=>g.appendChild(pnChanRow(c,j.now)));box.appendChild(g)}
- if(!j.viewer){const a=el('button','pnadd');a.type='button';a.innerHTML=PNS;const t=el('span');t.appendChild(el('b',null,T0('Ganzen Kanal sichern')));t.appendChild(el('small',null,T0('Alle Videos eines Kanals, auch neue. Du siehst vorher, wie viel Platz das braucht.')));a.append(t,el('span','go','›'));a.onclick=pnPick;box.appendChild(a)}}
+ if(l&&Date.now()-pnMeta>60000&&l.items.some(p=>!metaMap[p.sd])){pnMeta=Date.now();metaPull().then(()=>pnList())}
+ clearTimeout(pnLT);pnLT=setTimeout(pnList,h.open&&!h.wait?4000:l&&l.items.some(p=>p.others<0&&!p.kept)||h.channels.some(c=>!c.looked)?6000:30000);pnMore()}
+/*Eine Seite eintragen. Was schon dasteht, wird nur ersetzt, wenn sich etwas geändert hat*/
+async function pnPage(u,j,off){const L=pnL;
+ if(!off&&L.rows.size>PNP&&j.count<L.count){/*Es ist etwas weggefallen: so weit neu holen, wie schon geladen war*/const want=L.rows.size,a=[...j.items];while(a.length<Math.min(want,j.count)){let k=null;try{k=await pnGet(a.length,200)}catch(e){}if(L!==pnL)return;if(!k||!k.ok||!k.items.length)break;a.push(...k.items)}
+  const s=new Set(a.map(p=>p.sd));L.rows.forEach((r,sd)=>{if(!s.has(sd)){r.d.remove();L.rows.delete(sd)}})}
+ const few=!off&&L.rows.size<=PNP,s=few&&new Set(j.items.map(p=>p.sd));if(few)L.rows.forEach((r,sd)=>{if(!s.has(sd)){r.d.remove();L.rows.delete(sd)}});
+ let at=few?u.list.firstChild:null;const first=u.list.firstChild;
+ j.items.forEach(p=>{const sg=JSON.stringify([p,pnWhy(p,j.wait,j.now),metaMap[p.sd]?1:0,thumbs,cur&&!cur.dht_contacts].map((x,i)=>i?x:Object.assign({},x,{asked:0,checked:0})));let r=L.rows.get(p.sd);
+  if(!r||r.sg!==sg){const d=pnRow(p,j);if(r){if(at===r.d)at=d;r.d.replaceWith(d)}else if(!few)u.list.insertBefore(d,off?null:first);L.rows.set(p.sd,r={d,sg})}
+  if(few){if(at===r.d)at=at.nextSibling;else u.list.insertBefore(r.d,at)}});
+ L.count=j.count;if(off||few)L.off=Math.max(L.off,off+j.items.length);if(L.rows.size<j.count&&L.end){L.end=false;L.again=false}
+ if(L.off>=j.count){if(L.rows.size<j.count&&!L.again){L.again=true;L.off=0}else L.end=true}
+ pnFoot(u)}
+function pnFoot(u){const L=pnL;u.foot.textContent='';if(pnV.f==='chans')return;if(!L.end)u.foot.appendChild(el('div','sm mut',T0('lade …')));else if(!L.count&&(pnQ()||pnV.f||pnV.ch||pnV.art))u.foot.appendChild(el('div','sm mut',T0('Nichts gefunden.')));else if(L.count)u.foot.appendChild(el('div','pnnote',T0('Gezählt sind Nodes, die sich im LBRY-Netz melden. Server wie die von Odysee fehlen.')))}
+async function pnMore(){const L=pnL,u=($('libpn')||{})._ui;if(!L||!u||L.busy||L.end||pnV.f==='chans'||libTab!=='pn'||tabNow!=='videos'||L.key!==pnKey())return;
+ if(u.foot.getBoundingClientRect().top>innerHeight+900)return;L.busy=true;let j=null;try{j=await pnGet(L.off,PNP)}catch(e){}L.busy=false;if(L!==pnL||!j||!j.ok)return;
+ if(!j.items.length)L.off=j.count;await pnPage(u,j,Math.max(L.off,1));requestAnimationFrame(pnMore)}
+function pnHead(u,j){const sg=JSON.stringify([Object.assign({},j,{now:0,loading:0}),pnV.f]);if(u.sg===sg)return;u.sg=sg;const b=x=>'<b>'+x+'</b>',t=u.top;t.textContent='';
+ if(!j.all&&!j.channels.length){const e=el('div','pnempty');e.innerHTML=PNS;e.appendChild(el('div','sm mut',T0('Tippe bei einem Video auf das Schild, dann behält dein Node es dauerhaft: Er löscht es nie von selbst, prüft es regelmäßig und zeigt dir, wie viele andere es noch haben.')));t.appendChild(e)}
+ else{const a=el('div','pnsum');a.innerHTML=b(nf(j.all))+' '+T0(j.all===1?'Eintrag':'Einträge')+' · '+b(fmt(j.all_bytes));t.appendChild(a);
+  if(j.count)t.appendChild(el('div','pnsub',T0('In den letzten 30 Tagen ganz geprüft')+': '+nf(j.checked)+' '+T0('von')+' '+nf(j.count)));
+  if(j.kept)t.appendChild(el('div','pnsub',T0('Dazu von „Seltenes sichern“ geholt')+': '+nf(j.kept)));
+  if(j.open){const w=el('div','pnsub');w.innerHTML=T0('Noch zu laden')+': '+b(nf(j.open))+' · '+b(fmt(j.open_bytes));t.appendChild(w);const y=pnWhy(null,j.wait,j.now);if(y)t.appendChild(el('div','pnwhy',y))}}
+ const r=el('div','pnact');if(!j.viewer){const x=el('button','pnadd');x.type='button';x.innerHTML=PNS;x.appendChild(el('span',null,T0('Ganzen Kanal sichern')));x.onclick=pnPick;r.appendChild(x)}
+ if(j.all){const x=el('button','alt',T0('Liste herunterladen'));x.type='button';x.onclick=()=>{const a=el('a');a.href='/api/pins.csv';a.download='lbry-gesichert-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove()};r.appendChild(x)}
+ if(!j.viewer){const f=el('input'),x=el('button','alt',T0('Liste einlesen'));f.type='file';f.accept='.csv,text/csv,text/plain';f.id='pnfile';f.hidden=true;f.onchange=()=>{const z=f.files[0];f.value='';if(z)pnRead(z)};x.type='button';x.onclick=()=>f.click();r.append(x,f)}t.appendChild(r);
+ const c=u.chips;c.textContent='';[['','Alle',j.all],['only','Nur bei dir',j.only],['rare','Selten',j.rare],['open','Noch zu laden',j.open],['broken','Wird repariert',j.broken],['chans','Kanäle',j.channels.length]].forEach(([f,n,k])=>{if(f&&!k&&pnV.f!==f)return;const x=el('button','fc'+(pnV.f===f?' on':''),T0(n));x.type='button';x.appendChild(el('small',null,nf(k)));if(f==='rare')x.title=T0('Höchstens ein anderer Node hat es noch');x.onclick=()=>{pnV.f=f;u.sg='';pnList()};c.appendChild(x)});c.hidden=c.childElementCount<2;
+ const ch=pnV.f==='chans';u.bar.hidden=ch||j.all<4;u.list.hidden=ch;u.chans.hidden=!ch;u.chans.textContent='';if(ch){u.foot.textContent='';j.channels.forEach(x=>u.chans.appendChild(pnChanRow(x,j.now)))}}
+/*Kanäle zum Auswählen, die meisten Einträge zuerst*/
+function pnNames(u,l){const sg=JSON.stringify(l);if(u.ch._sg===sg||document.activeElement===u.ch)return;u.ch._sg=sg;while(u.ch.options.length>1)u.ch.remove(1);
+ l.forEach(c=>{const o=el('option',null,c.n+' ('+nf(c.k)+')');o.value=c.n;u.ch.appendChild(o)});if(pnV.ch&&!l.some(c=>c.n===pnV.ch)){pnV.ch='';setTimeout(pnList,0)}u.ch.value=pnV.ch}
+/*Bestandsliste lesen: Hash -> Größe, Titel, Kanal und Kennungen. Halb Geladenes zählt nur mit, wenn `halb` gesetzt ist*/
+function bestandsListe(t,halb){const R=csvRows(t),H=(R[0]||[]).map(x=>x.trim().toLowerCase()),at=k=>H.indexOf(k),sd=at('sd_hash');if(sd<0)throw new Error('Das ist keine Bestandsliste. Es fehlt die Spalte sd_hash.');
+ const co=at('complete'),m=new Map(),g=(r,k)=>{const i=at(k);return i<0?'':(r[i]||'').trim()};
+ R.slice(1).forEach(r=>{if(!halb&&co>=0&&g(r,'complete')==='0')return;const h=(r[sd]||'').trim().toLowerCase();if(/^[0-9a-f]{96}$/.test(h)&&!m.has(h))m.set(h,{h,size:+g(r,'size_bytes')||0,title:g(r,'title'),ch:g(r,'channel'),claim:g(r,'claim_id'),cid:g(r,'channel_id'),rt:+g(r,'release_time')||0})});return m}
+/*Eine Liste einlesen: erst zeigen, was dazukäme, dann sichern. Gelöscht wird dafür nie etwas*/
+async function pnRead(file){let l,have;try{l=bestandsListe(await file.text(),true);have=bestandsListe(await (await fetch('/api/pins.csv')).text(),true)}catch(e){rToast('<span class="x">'+esc(T0(e.message||'Die Liste ließ sich nicht lesen'))+'</span>');return}
+ const neu=[...l.values()].filter(x=>!have.has(x.h)),here=new Set((allStreams||[]).filter(x=>x.complete).map(x=>x.sd)),sum=a=>a.reduce((p,x)=>p+x.size,0),need=sum(neu.filter(x=>!here.has(x.h))),free=cur?Math.max(0,cur.limit_bytes-cur.used_bytes):0;
+ const box=pnSheet(),t=el('div','pntext'),sz=el('div','pnsz'),row=(a,b)=>{const d=el('div');d.append(el('span',null,a),el('b',null,b));sz.appendChild(d)};box.appendChild(el('div','lmt',T0('Liste einlesen')));
+ row(T0('In der Liste'),nf(l.size)+' · '+fmt(sum([...l.values()])));row(T0('Schon gesichert'),nf(l.size-neu.length));row(T0('Kommt dazu'),nf(neu.length));if(neu.length)row(T0('Davon zu laden'),fmt(need));if(cur&&neu.length)row(T0('Frei bis zum Speicher-Limit'),fmt(free));
+ t.appendChild(sz);if(neu.length){if(cur&&need>free)t.appendChild(el('div','pnwhy',T0('Alles passt gerade nicht. Der Node beginnt mit dem Neuesten, lädt, solange Platz ist, und löscht dafür nichts anderes.')));t.appendChild(el('div','pnsub',T0('Nimm nur Listen von Leuten, denen du vertraust: Du bist dafür verantwortlich, was dein Gerät verbreitet.')))}box.appendChild(t);
+ if(neu.length){const go=pnItem(PNS,T0('Liste sichern'),async()=>{go.disabled=true;let n=0;for(let i=0;i<neu.length;i+=500){let j=null;try{j=await (await fetch('/api/pins/add',{method:'POST',body:JSON.stringify({list:true,items:neu.slice(i,i+500).map(x=>({sd:x.h,size:x.size,claim:x.claim,cid:x.cid,ch:x.ch,title:x.title,rt:x.rt}))})})).json()}catch(e){j={error:'nicht erreichbar'}}
+   if(!j.ok){rToast('<span class="x">'+esc(T0(j.error||'Fehler'))+'</span>');break}n+=j.added}lsClose();if(n)rToast('<span class="x">✓</span> '+T0('Neu gesichert')+': '+nf(n));loadStreams();pnList()});box.appendChild(go)}
+ box.appendChild(pnItem(PNB,T0(neu.length?'Abbrechen':'Schließen'),lsClose))}
+{let t=0;$('q').addEventListener('input',()=>{if(libTab!=='pn')return;clearTimeout(t);t=setTimeout(pnList,250)})}
 function pnRow(p,j){const s=(allStreams||[]).find(x=>x.sd===p.sd)||{},m=metaMap[p.sd]||{},file=s.title||'',type=ftype(file||m.t),title=m.t||p.title||file||('Stream '+p.sd.slice(0,8));
  const d=el('div','pnrow'),th=el('div','pnth');th.appendChild(el('div','ph',(type!=='video'&&fext(file)||[...title.trim()][0]||'?').toUpperCase()));const poster=()=>lazyPoster(th,p.sd,p.done?type:'');
  if(thumbs&&m.th&&thumbSrc(m.th)){const i=new Image();i.alt='';i.decoding='async';i.onload=()=>{th._done=true;const h=th.querySelector('.ph');if(h)h.remove();th.insertBefore(i,th.firstChild)};i.onerror=poster;i.src=thumbSrc(m.th)}else poster();
  const tx=el('div','pntx'),ch=cleanName(m.ch||p.ch);tx.appendChild(el('div','tt',title));const sub=el('div','pnsub');if(ch){const c=el('span',null,'@'+ch);c.translate=false;sub.append(c,' · ')}sub.append(fmt(p.size)+(p.done?'':' · '+pnPart(p)));tx.appendChild(sub);
- if(p.done)tx.appendChild(pnOthers(p));else{const y=j.wait?'':pnWhy(p,'',j.now);if(y)tx.appendChild(el('div','pnsub',y));tx.appendChild(pnBar(p))}
+ if(p.kept)tx.appendChild(el('div','pnsub',T0('Von „Seltenes sichern“ geholt')));else if(p.done)tx.appendChild(pnOthers(p));else{const y=j.wait?'':pnWhy(p,'',j.now);if(y)tx.appendChild(el('div','pnsub',y));tx.appendChild(pnBar(p))}
  const open=()=>p.done&&file?libOpenItem({sd:p.sd,title:file,size:p.size},title,Object.assign({id:p.claim},m)):play(p.sd,title,m.id||p.claim,p.size,!p.done);d.onclick=open;
- const k=el('button','dots','⋯');k.type='button';k.title=T0('Mehr');k.setAttribute('aria-label',T0('Mehr'));k.onclick=e=>{e.stopPropagation();openMenu(k,[[T0('Abspielen'),open],[T0('Nicht mehr sichern'),()=>pnDel(p.sd)],[T0('Löschen'),()=>delStreams([p.sd],title),'d']])};
+ const k=el('button','dots','⋯');k.type='button';k.title=T0('Mehr');k.setAttribute('aria-label',T0('Mehr'));k.onclick=e=>{e.stopPropagation();openMenu(k,[[T0('Abspielen'),open],p.kept?[T0('Langfristig sichern'),async()=>{if(await pnCall('add',{items:[{sd:p.sd,size:p.size,title:p.title,ch:p.ch}]}))pnMark([p.sd],true)}]:[T0('Nicht mehr sichern'),()=>pnDel(p.sd)],[T0('Löschen'),()=>delStreams([p.sd],title),'d']])};
  d.append(th,tx,k);return d}
 function pnChanRow(c,now){const d=el('div','pnrow'),tx=el('div','pntx'),nm=c.name||c.id.slice(0,8),open=()=>{showTab('suchen');window.scrollTo(0,0);loadChannel(c.id,0,nm)};d.appendChild(avatar(nm,'av',c.id));tx.appendChild(el('div','tt',nm));
  tx.appendChild(el('div','pnsub',!c.looked&&c.wait>now?T0('Der Suchserver antwortet nicht'):!c.looked&&!c.count?T0('wird durchgesehen …'):nf(c.have)+' '+T0('von')+' '+nf(c.count)+' · '+fmt(c.have_bytes)+(c.have<c.count?' '+T0('von')+' '+fmt(c.bytes):'')));if(c.have<c.count)tx.appendChild(pnBar({have:c.have_bytes,total:c.bytes}));d.onclick=open;

@@ -1,5 +1,8 @@
-//! Geldrechte für KI-Agenten: zwei Bereiche über `read` und `write` hinaus.
+//! Rechte für KI-Agenten über `read` und `write` hinaus.
 //!
+//! - `prep` (**Vorbereiten**): liest wie `read` und legt Entwürfe an: README, Quellcode, Programme, Dateien. Ohne Wallet, ohne Passwort. Es
+//!   kann nichts veröffentlichen und nichts löschen. Solange eine Veröffentlichung läuft, nimmt die Liste von ihm nichts an, denn der
+//!   Lauf arbeitet mit dem Passwort des Menschen ab, was darin steht.
 //! - `op` (**Betreiber**): arbeitet mit dem Wallet des Menschen. Das Passwort gibt der Mensch einmal in der Oberfläche ein,
 //!   es liegt nur im Arbeitsspeicher und wird erst hier in die Anfrage eingesetzt: der Agent sieht es nie. Ohne Grenze,
 //!   außer der Mensch setzt ein Tagesbudget (`agent_budget`, LBC, UTC-Tag, 0 = keins). Mit Budget sind Kaufen und Auszahlen im
@@ -33,7 +36,22 @@ pub fn is_power(scope: &str) -> bool {
     scope == "op" || scope == "auto"
 }
 
-/// Lesewege beider Bereiche (zusätzlich zu denen von `read`).
+pub fn known(scope: &str) -> bool {
+    matches!(scope, "read" | "write" | "prep") || is_power(scope)
+}
+
+fn prep_get(b: &str) -> bool {
+    matches!(
+        b,
+        "/api/release" | "/api/release/github" | "/api/release/source" | "/api/readme" | "/api/readme/github" | "/api/readme/img" | "/api/git/job" | "/api/git/info" | "/api/upload"
+    )
+}
+
+fn prep_post(b: &str) -> bool {
+    matches!(b, "/api/readme/save" | "/api/readme/img" | "/api/readme/stage" | "/api/git/fetch" | "/api/release/add" | "/api/upload/put")
+}
+
+/// Lesewege beider Geldrechte (zusätzlich zu denen von `read`).
 fn get_ok(b: &str) -> bool {
     matches!(
         b,
@@ -82,8 +100,8 @@ fn auto_post(b: &str) -> bool {
 
 pub fn route_ok(scope: &str, method: &str, base: &str) -> bool {
     match method {
-        "GET" => is_power(scope) && get_ok(base),
-        "POST" => (is_power(scope) && (wallet_post(base) || kdf_post(base) || node_post(base))) || (scope == "auto" && auto_post(base)),
+        "GET" => is_power(scope) && get_ok(base) || scope == "prep" && prep_get(base),
+        "POST" => scope == "prep" && prep_post(base) || (is_power(scope) && (wallet_post(base) || kdf_post(base) || node_post(base))) || (scope == "auto" && auto_post(base)),
         _ => false,
     }
 }
@@ -303,6 +321,19 @@ pub fn json() -> String {
 
 /// Zusätzliche Beschreibung für `/api/agent/help`.
 pub fn help(scope: &str) -> Vec<(&'static str, &'static str, &'static str)> {
+    if scope == "prep" {
+        return vec![
+            ("GET", "/api/release", "What is prepared and waiting for the human (state, title, size)"),
+            ("GET", "/api/readme?project=<name>", "README draft: text, sha384 (use as base), sha256"),
+            ("POST", "/api/readme/save?project=<name>&base=<sha384 of the draft you read>", "Body: the README as plain text. Earlier drafts are kept"),
+            ("POST", "/api/readme/img?project=<name>", "Body: one picture. Returns the name to use in the README"),
+            ("POST", "/api/readme/stage?project=<name>&sha=<sha256 of the draft>", "Turns the draft into a file that can be prepared"),
+            ("GET", "/api/release/github?repo=<owner/name>", "Releases of a GitHub project with their files"),
+            ("POST", "/api/git/fetch?repo=<owner/name>", "Fetch the source code, then poll GET /api/git/job, then GET /api/git/info?file=<name>"),
+            ("POST", "/api/upload/put?name=<file>", "Body: the file. Returns the name on the node"),
+            ("POST", "/api/release/add", "{items:[{id:'rel-...',title,desc,tags,lic,file,ext,url,size,sha}]} puts entries into the list. Publishes nothing"),
+        ];
+    }
     if !is_power(scope) {
         return Vec::new();
     }
@@ -343,6 +374,25 @@ pub fn help(scope: &str) -> Vec<(&'static str, &'static str, &'static str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vorbereiten_ohne_geld_und_ohne_veroeffentlichen() {
+        for p in ["/api/readme/save", "/api/readme/img", "/api/readme/stage", "/api/git/fetch", "/api/release/add", "/api/upload/put"] {
+            assert!(route_ok("prep", "POST", p), "{p}");
+            assert!(!route_ok("read", "POST", p) && !route_ok("write", "POST", p), "{p}");
+        }
+        for p in [
+            "/api/yt/start", "/api/yt/stop", "/api/yt/cost", "/api/yt/drop", "/api/yt/retry", "/api/yt/add", "/api/yt/chunk", "/api/publish/create", "/api/publish/preview", "/api/update/send", "/api/wallet/send",
+            "/api/wallet/unlock", "/api/wallet/preview", "/api/tip/send", "/api/settings", "/api/restart", "/api/readme/del", "/api/upload/del", "/api/upload/discard", "/api/upload/prepare", "/api/streams/del/x", "/api/agent/new",
+            "/api/agent/arm", "/api/feed/post", "/api/git/name", "/api/pins/add", "/api/pins/del", "/api/kdf/trade/order", "/api/channel/create", "/api/abandon/send",
+        ] {
+            assert!(!route_ok("prep", "POST", p), "{p}");
+        }
+        for p in ["/api/wallet/state", "/api/wallet/view", "/api/settings", "/api/agent", "/api/claims/mine", "/api/kdf/balances", "/api/pins"] {
+            assert!(!route_ok("prep", "GET", p), "{p}");
+        }
+        assert!(route_ok("prep", "GET", "/api/release") && known("prep") && !is_power("prep"));
+    }
 
     #[test]
     fn wege_der_beiden_bereiche() {

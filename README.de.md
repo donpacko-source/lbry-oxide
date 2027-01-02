@@ -145,7 +145,7 @@ unverändert.
 
 - **Feed und Livestreams** `im Test`: Beiträge, Antworten und Live-Video gehen von Node zu Node, ohne Server. Deine Identität ist dein LBRY-Kanal.
 - **LBC handeln** `Prototyp`: Atomic Swaps direkt mit einem anderen Menschen. Keine Börse, niemand verwahrt deine Coins.
-- **KI-Agenten** `im Test`: Eigene Schlüssel mit vier Rechten, vom Lesen bis zum selbstständigen Node, auf Wunsch mit Tagesbudget. An deine 12 Wörter
+- **KI-Agenten** `im Test`: Eigene Schlüssel mit fünf Rechten, vom Lesen bis zum selbstständigen Node, auf Wunsch mit Tagesbudget. An deine 12 Wörter
   kommt keiner.
 
 ## Der Node auf einen Blick

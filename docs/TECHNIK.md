@@ -370,7 +370,9 @@ geprüfter Ersatz da ist. Bei vielen Schäden kurz hintereinander hält die Prü
 - Schutz: Volles Limit (`evict_oldest`) und Zuschauer-Modus löschen nichts davon, ebenso wenig eigene Uploads und was „Seltenes sichern“ geholt hat. Über die
   API löscht `POST /api/streams/del/<Hash>` Gesichertes nur mit `?pinned=1`.
 - Laden: Was jemand antippt, sofort, der Rest nacheinander. Bietet gerade niemand ein Stück an, wachsen die Pausen von 10 Minuten bis 3 Tage. Für ganze
-  Kanäle bleiben 5 % des Limits frei (höchstens 20 GB). Einen Kanal sieht der Node alle 6 Stunden auf Neues durch, einmal in der Woche ganz.
+  Kanäle und eingelesene Listen bleiben 5 % des Limits frei (höchstens 20 GB), und dafür wird nie etwas anderes gelöscht. Einen Kanal sieht der Node alle 6 Stunden auf Neues durch, einmal in der Woche ganz.
+- Liste: `GET /api/pins/list?off=&n=&q=&sort=&f=&ch=&art=` gibt Seiten (höchstens 200), auch was „Seltenes sichern“ geholt hat. `GET /api/pins.csv` ist die ganze
+  Liste, `POST /api/pins/add` mit `"list":true` liest eine ein.
 - Prüfen: alle 30 Tage jedes Stück lesen und mit seinem Hash vergleichen, höchstens 10 MB/s. Schäden behebt die Bestandsprüfung. Fehlt das Laufwerk, lädt der
   Node nicht alles neu.
 - Zählen: Die Zahl der anderen kommt aus dem DHT, jede Internet-Adresse zählt einmal. Nicht dabei sind der eigene Anschluss und die Brücken, mit denen der Node

@@ -91,6 +91,12 @@ fn saved() -> Vec<Saved> {
     parse_saved(&t).into_iter().filter(|s| crate::shelf::exists(&s.sd)).collect()
 }
 
+/// Alles je Geholte für die Liste „Gesichert“: Zeit, Hash, Bytes, andere Anbieter damals, Titel. Ob es noch da ist, prüft der Aufrufer.
+pub fn rows() -> Vec<(u64, String, u64, u64, String)> {
+    let t = std::fs::read(FILE).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    parse_saved(&t).into_iter().map(|s| (s.at, s.sd, s.bytes, s.holders, s.title)).collect()
+}
+
 /// Alles, was die Funktion geladen hat. Der Node löscht es nie von selbst (siehe pins.rs).
 pub fn held() -> Vec<String> {
     let t = std::fs::read(FILE).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();

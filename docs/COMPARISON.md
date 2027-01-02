@@ -166,7 +166,7 @@ The lbry-sdk has neither.
 - **Trading [prototype]:** swap LBC directly with another person, for example for LTC, DOGE or BTC. Both payments are locked on their blockchains and released
   together or not at all (atomic swap). With order book, history, portfolio and price alerts. This is real money and your own risk. So far two small swaps between
   LBC and LTC have been tried.
-- **AI agents [in test]:** an AI gets its own key with one of four permissions, from reading only to its own node with its own wallet. It never gets to your 12
+- **AI agents [in test]:** an AI gets its own key with one of five permissions, from reading only to its own node with its own wallet. It never gets to your 12
   words. Everything is off by default.
 
 ## 12. Security and privacy

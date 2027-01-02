@@ -295,8 +295,8 @@ fn sha_mark() -> String {
 }
 
 /// Dateien eines Software-Releases (`rel-`) oder Ordner-Dateien, die schon auf dem Node liegen (`ord-`), anmelden. Jede liegt entweder schon im Upload-Ordner (`file`) oder kommt von GitHub (`url`).
-/// Alles oder nichts: Passt eine Datei nicht, wird keine angemeldet.
-pub fn add_release(body: &str) -> Result<(), String> {
+/// Alles oder nichts: Passt eine Datei nicht, wird keine angemeldet. `agent`: Die Anfrage kommt von einer KI mit dem Recht „Vorbereiten“.
+pub fn add_release(body: &str, agent: bool) -> Result<(), String> {
     let j = crate::hub::parse_json(body).map_err(|_| "Anfrage nicht lesbar".to_string())?;
     let Some(crate::hub::Json::Arr(l)) = j.get("items") else { return Err("Anfrage nicht lesbar".into()) };
     let d = crate::upload_run::Dirs::default();
@@ -306,7 +306,7 @@ pub fn add_release(body: &str) -> Result<(), String> {
         let g = |k: &str| x.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
         let (id, url, raw) = (g("id"), g("url"), g("file"));
         let ord = kind(&id) == "ord";
-        if !id_ok(&id) || kind(&id) == "yt" || (ord && !url.is_empty()) {
+        if !id_ok(&id) || kind(&id) == "yt" || (ord && (agent || !url.is_empty())) {
             return Err("Kennung ungültig".into());
         }
         let name = crate::upload_run::safe_upload_name(&raw)?;
@@ -354,6 +354,10 @@ pub fn add_release(body: &str) -> Result<(), String> {
     }
     let _ = std::fs::create_dir_all(&d.uploads);
     with(|s| {
+        // Ein Lauf veröffentlicht mit dem Passwort des Menschen, was in der Liste steht. Dann kommt von einer KI nichts dazu
+        if agent && (s.run.is_some() || s.busy) {
+            return Err("Gerade läuft eine Veröffentlichung. Versuche es danach noch einmal.".to_string());
+        }
         // Was schon in Arbeit oder fertig ist, bleibt unangetastet
         new.retain(|n| !s.items.iter().any(|i| i.id == n.id && (i.state == "bereit" || i.state == "fertig" || i.tried > 0)));
         s.items.retain(|i| !new.iter().any(|n| n.id == i.id));
@@ -1010,9 +1014,9 @@ mod tests {
         let it = |id: &str, file: &str, url: &str, sha: &str| format!("{{\"id\":\"{id}\",\"file\":\"{file}\",\"url\":\"{url}\",\"sha\":\"{sha}\",\"size\":3000000,\"title\":\"T {id}\",\"desc\":\"x\\n{}\",\"lic\":\"MIT\"}}", sha_mark());
         let u = format!("{base}/a.zip");
         // Alles oder nichts: eine fremde Adresse verhindert die ganze Anmeldung
-        assert!(add_release(&format!("{{\"items\":[{},{}]}}", it("rel-1", "a.zip", &u, &sum), it("rel-2", "b.zip", "https://evil.example/b.zip", ""))).is_err());
+        assert!(add_release(&format!("{{\"items\":[{},{}]}}", it("rel-1", "a.zip", &u, &sum), it("rel-2", "b.zip", "https://evil.example/b.zip", "")), false).is_err());
         assert!(with(|s| s.items.is_empty()));
-        add_release(&format!("{{\"items\":[{},{},{}]}}", it("rel-1", "a.zip", &u, &sum), it("rel-2", "../../b.zip", &format!("{base}/b.zip"), &"0".repeat(64)), it("rel-3", "lokal.deb", "", ""))).unwrap();
+        add_release(&format!("{{\"items\":[{},{},{}]}}", it("rel-1", "a.zip", &u, &sum), it("rel-2", "../../b.zip", &format!("{base}/b.zip"), &"0".repeat(64)), it("rel-3", "lokal.deb", "", "")), false).unwrap();
         let get = |id: &str| with(|s| s.items.iter().find(|i| i.id == id).cloned().unwrap());
         assert_eq!((get("rel-1").state.as_str(), get("rel-2").file.as_str(), get("rel-3").state.as_str()), ("holen", "b.zip", "da"));
         load(&get("rel-1")).unwrap();
@@ -1031,8 +1035,14 @@ mod tests {
         assert!(json("yt").contains("\"items\":[]") && json("ord").contains("\"items\":[]") && json("rel").contains("rel-1"));
         // Ordner: eine Datei liegt schon auf dem Node, zwei gleichnamige kommen vom Gerät
         std::fs::write("uploads/Brief.pdf", b"brief").unwrap();
-        assert!(add_release("{\"items\":[{\"id\":\"ord-x\",\"file\":\"Brief.pdf\",\"url\":\"https://github.com/a/b/releases/download/v/x\",\"title\":\"t\"}]}").is_err());
-        add_release("{\"items\":[{\"id\":\"ord-lok\",\"file\":\"Brief.pdf\",\"title\":\"Brief\",\"lic\":\"by-sa\",\"lang\":\"de\",\"date\":1600000000}]}").unwrap();
+        assert!(add_release("{\"items\":[{\"id\":\"ord-x\",\"file\":\"Brief.pdf\",\"url\":\"https://github.com/a/b/releases/download/v/x\",\"title\":\"t\"}]}", false).is_err());
+        add_release("{\"items\":[{\"id\":\"ord-lok\",\"file\":\"Brief.pdf\",\"title\":\"Brief\",\"lic\":\"by-sa\",\"lang\":\"de\",\"date\":1600000000}]}", false).unwrap();
+        // Eine KI darf nur Software vorbereiten, und während eines Laufs kommt von ihr nichts dazu
+        let one = it("rel-4", "lokal.deb", "", "");
+        assert!(add_release("{\"items\":[{\"id\":\"ord-x\",\"file\":\"Brief.pdf\",\"title\":\"t\"}]}", true).is_err());
+        with(|s| s.busy = true);
+        assert!(add_release(&format!("{{\"items\":[{one}]}}"), true).unwrap_err().contains("läuft"));
+        with(|s| s.busy = false);
         for (id, text) in [("ord-aaa1", "eins"), ("ord-bbb2", "zwei")] {
             add(&format!("{{\"id\":\"{id}\",\"name\":\"Notiz.markdown\",\"ext\":\"markdown\",\"size\":4,\"title\":\"Notiz\",\"lic\":\"cc0\"}}")).unwrap();
             chunk(id, 0, text.as_bytes()).unwrap();

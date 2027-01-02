@@ -551,9 +551,10 @@ async function lcapHint(){const el=document.getElementById('fd_lvcap');if(!el)re
  else{let ld=0;if(!c.auto){try{const se=await J('/api/settings');const x=((se&&se.settings)||[]).find(y=>y.key==='live_direct');ld=parseInt(x&&x.value!==''?x.value:(x?x.default:5))||5}catch(e){ld=5}}
   const nn=n;const n2=(ld&&ld<n)?ld:n;el.textContent=T('Direkt')+': '+T('etwa')+' '+n2+'. '+T('Mit Weitergabe durch Zuschauer')+': '+T('grob')+' '+(n2*2)+' '+T('bis')+' '+(n2*4)+' ('+T('Schätzung, hängt von deren Leitungen ab')+'). '+lcapMbit(c.up)+' Mbit/s.'+(n2<nn?' '+T('Deine Leitung würde mehr tragen, eingestellt sind aber nur')+' '+n2+' '+T('direkte Plätze (Feld darunter).'):'');el.style.color=n2<3?'#c0392b':''}}
 
-const SC={read:'nur Lesen',write:'Lesen und Schreiben',op:'Betreiber',auto:'Autonom'};
+const SC={read:'nur Lesen',write:'Lesen und Schreiben',prep:'Vorbereiten',op:'Betreiber',auto:'Autonom'};
 const EX={read:'Liest Feed, Suche, Kanäle und Status. Kann nichts ändern.',
  write:'Wie Lesen, dazu Beiträge und Antworten im Feed.',
+ prep:'Wie Lesen, dazu Veröffentlichungen vorbereiten: README, Quellcode, Programme und Dateien.\nAlles liegt danach unter Creator → Software bereit. Veröffentlichen kannst nur du.\nDarf nie: an dein Wallet, Einstellungen ändern, löschen, veröffentlichen.',
  op:'Betreiber: arbeitet mit DEINEM Wallet, ohne Rückfrage und ohne Grenze.\nDarf: Einstellungen ändern, laden und seeden, veröffentlichen, LBC senden und unterstützen, über KDF kaufen, verkaufen und auszahlen.\nWenn du möchtest, setzt du unten ein Tagesbudget. Dann sind Kaufen und Auszahlen im Handelskonto gesperrt.\nDas Passwort gibst du unten einmal ein, der Agent sieht es nie. Nach einem Neustart des Nodes gibst du es neu ein.\nDarf nie: Wörter sehen, Passwort ändern, Wallet oder Inhalte löschen.\nWichtig: Fällt der Agent auf einen Trick herein, kann alles Geld weg sein.',
  auto:'Autonom: betreibt den Node mit EIGENEM Geld, ohne Grenze.\nDarf zusätzlich: eigenes Wallet und eigenes Handelskonto anlegen, deren Wörter und Passwort selbst verwahren, eigene Inhalte löschen.\nGeht nur auf einem Node ohne dein Wallet. Ein Wallet, das du angelegt hast, bleibt für diesen Agenten gesperrt.\nWichtig: Die Wörter bekommt nur der Agent. Verliert er sie, kann niemand das Geld zurückholen. Gib ihm nur, was du verlieren kannst.'};
 /*Betreiber: Passwort freischalten, Tagesbudget, Zahlungen*/
@@ -579,7 +580,7 @@ async function agentBlock(b,g){
   box.appendChild(E('b',null,T('Zugang für KI-Agenten')));
   const la=E('label','sm');la.style.cssText='display:block;margin-top:4px';const ca=E('input');ca.type='checkbox';ca.checked=!!c.on;la.appendChild(ca);la.appendChild(document.createTextNode(' '+T('Agenten-Zugang einschalten (Standard: aus)')));
   ca.onchange=async()=>{await J('/api/settings',{agent_on:ca.checked?'1':'0'});paint()};box.appendChild(la);
-  box.appendChild(E('div','sm mut',T('Jeder Agent bekommt einen eigenen Schlüssel mit einem von vier Rechten.'))).style.marginTop='4px';
+  box.appendChild(E('div','sm mut',T('Jeder Agent bekommt einen eigenen Schlüssel mit einem von fünf Rechten.'))).style.marginTop='4px';
   if(newTok){const nb=E('div','sm');nb.style.cssText='margin-top:6px;padding:6px;border:1px dashed var(--bd);word-break:break-all';nb.appendChild(E('div',null,T('Neuer Schlüssel (wird nur jetzt angezeigt, bitte kopieren):')));const tk=E('code',null,newTok);nb.appendChild(tk);
    const cb=E('button','alt',T('Kopieren'));cb.type='button';cb.style.marginLeft='6px';cb.onclick=()=>{try{navigator.clipboard.writeText(newTok);cb.textContent=T('kopiert')}catch(e){const r=document.createRange();r.selectNode(tk);getSelection().removeAllRanges();getSelection().addRange(r)}};nb.appendChild(cb);box.appendChild(nb)}
   (c.keys||[]).forEach(k=>{const r=E('div','sm');r.style.cssText='display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px solid var(--bd)';

@@ -40,6 +40,8 @@ struct Pin {
     chan: bool,
     /// einzeln wieder herausgenommen, obwohl der Kanal gesichert ist
     off: bool,
+    /// kam mit einer ganzen Liste. Dafür wird, wie bei Kanälen, nichts anderes gelöscht
+    list: bool,
     size: u64,
     /// Veröffentlicht am, laut Claim
     rt: u64,
@@ -57,6 +59,13 @@ struct Pin {
     /// Alles da, und wenn nicht: So viele Bytes fehlen. Beides nur im Speicher, siehe `recheck`.
     done: bool,
     left: u64,
+}
+
+impl Pin {
+    /// Von Hand angetippt: kommt zuerst dran und darf Platz schaffen lassen.
+    fn tapped(&self) -> bool {
+        self.hand && !self.list
+    }
 }
 
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -122,6 +131,7 @@ fn parse_pins(t: &str) -> HashMap<String, Pin> {
                 hand: p[2].contains('h'),
                 chan: p[2].contains('c'),
                 off: p[2].contains('x'),
+                list: p[2].contains('l'),
                 size: n(3),
                 rt: n(4),
                 claim: hex40(p[5]),
@@ -146,7 +156,7 @@ fn pins_text(m: &HashMap<String, Pin>) -> String {
     v.sort_by_key(|(sd, p)| (p.at, *sd));
     v.iter()
         .map(|(sd, p)| {
-            let f: String = [(p.hand, 'h'), (p.chan, 'c'), (p.off, 'x')].iter().filter(|x| x.0).map(|x| x.1).collect();
+            let f: String = [(p.hand, 'h'), (p.chan, 'c'), (p.off, 'x'), (p.list, 'l')].iter().filter(|x| x.0).map(|x| x.1).collect();
             format!(
                 "{sd}\t{}\t{f}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                 p.at,
@@ -318,8 +328,8 @@ fn recheck() {
 /// Was als Nächstes zu laden ist: von Hand Gesichertes zuerst, dann das mit den wenigsten Fehlversuchen, dann das Neueste.
 fn next_load(pins: &HashMap<String, Pin>, t: u64, chans_too: bool, fits: impl Fn(u64, bool) -> bool) -> Option<String> {
     pins.iter()
-        .filter(|(_, p)| !p.done && !p.off && p.next <= t && (p.hand || chans_too) && fits(p.left, p.hand))
-        .min_by_key(|(sd, p)| (!p.hand, p.tries, Reverse(p.rt), *sd))
+        .filter(|(_, p)| !p.done && !p.off && p.next <= t && (p.tapped() || chans_too) && fits(p.left, p.tapped()))
+        .min_by_key(|(sd, p)| (!p.tapped(), p.tries, Reverse(p.rt), *sd))
         .map(|x| x.0.clone())
 }
 
@@ -450,8 +460,13 @@ fn put(s: &mut State, sd: &str, new: Pin, hand: bool) -> bool {
     }
     let p = s.pins.entry(sd.to_string()).or_insert_with(|| Pin { at: now(), others: -1, off: true, left: new.size, ..Pin::default() });
     let was = !p.off;
-    if hand {
-        (p.hand, p.off, p.tries, p.next) = (true, false, 0, 0);
+    if new.list {
+        // Was schon gesichert ist, bleibt, wie es ist
+        if !was {
+            (p.hand, p.list, p.off, p.tries, p.next) = (true, true, false, 0, 0);
+        }
+    } else if hand {
+        (p.hand, p.list, p.off, p.tries, p.next) = (true, false, false, 0, 0);
     } else if !p.chan {
         (p.chan, p.off) = (true, false);
     }
@@ -509,9 +524,14 @@ pub fn channel_del(id: &str) -> Result<String, String> {
 // ───────────── einzelne Videos ─────────────
 
 /// `{"items":[{"sd","size","claim","cid","ch","title","rt"}]}`: von Hand sichern. Lädt sofort, was fehlt.
+/// Mit `"list":true` ist es eine fremde oder eigene Liste: Sie lädt nach allem Angetippten, und es wird nie etwas anderes dafür gelöscht.
 pub fn add(body: &str) -> Result<String, String> {
     let j = crate::hub::parse_json(body)?;
     let Some(Json::Arr(v)) = j.get("items") else { return Err("„items“ fehlt".into()) };
+    let many = matches!(j.get("list"), Some(Json::Bool(true)));
+    if many && crate::settings::viewer() {
+        return Err("Im Zuschauer-Modus behält der Node nichts. Schalte ihn zuerst um.".into());
+    }
     let mut list = Vec::new();
     for x in v.iter().take(1000) {
         let t = |k: &str| x.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -519,18 +539,16 @@ pub fn add(body: &str) -> Result<String, String> {
         let sd = t("sd").trim().to_ascii_lowercase();
         if crate::streams::is_hash(&sd) {
             let ch = clean(t("ch").trim().trim_start_matches('@'), 80);
-            list.push((sd, Pin { size: n("size"), rt: n("rt"), claim: hex40(&t("claim")), cid: hex40(&t("cid")), ch, title: clean(&t("title"), 160), ..Pin::default() }));
+            list.push((sd, Pin { size: n("size"), rt: n("rt"), claim: hex40(&t("claim")), cid: hex40(&t("cid")), ch, title: clean(&t("title"), 160), list: many, ..Pin::default() }));
         }
     }
     if list.is_empty() {
         return Err("Hash muss 96 Hex-Zeichen haben".into());
     }
     let sds: Vec<String> = list.iter().map(|x| x.0.clone()).collect();
-    with(|s| {
-        for (sd, p) in list {
-            put(s, &sd, p, true);
-        }
-        save(s)
+    let added = with(|s| {
+        let n = list.into_iter().filter(|(sd, p)| put(s, sd, p.clone(), true)).count();
+        save(s).map(|_| n)
     })?;
     for sd in &sds {
         crate::onramp_cache::forget_stream(sd); // gehört ab jetzt uns und läuft nicht mehr ab
@@ -539,7 +557,7 @@ pub fn add(body: &str) -> Result<String, String> {
     ask_soon(sds.iter().take(20));
     let open: Vec<String> = sds.into_iter().filter(|sd| !complete(sd)).collect();
     // Eins, das jemand antippt, lädt auch im Mobilnetz. Eine ganze Auswahl wartet dort auf WLAN
-    if open.len() == 1 || !crate::droid::hold() {
+    if !many && (open.len() == 1 || !crate::droid::hold()) {
         for sd in open.into_iter().take(3) {
             if fits(with(|s| s.pins.get(&sd).map_or(0, |p| p.left)), true) && crate::stats::job_start(&sd) {
                 crate::thr::spawn(move || load(&sd));
@@ -547,7 +565,7 @@ pub fn add(body: &str) -> Result<String, String> {
         }
     }
     nudge();
-    Ok("{\"ok\":true}".into())
+    Ok(format!("{{\"ok\":true,\"added\":{added}}}"))
 }
 
 /// Dateien (Hash, Größe, Titel), die eine andere Funktion selbst geladen hat: „Alle Versionen sichern“ bei Software.
@@ -736,7 +754,7 @@ pub fn one(sd: &str) -> Result<String, String> {
     if p.asked + 600 <= now() {
         ask_soon(std::iter::once(&sd));
     }
-    let wait = if done { "" } else { waiting(&[(p.left, p.hand)]) };
+    let wait = if done { "" } else { waiting(&[(p.left, p.tapped())]) };
     Ok(format!("{{\"ok\":true,\"now\":{},\"wait\":\"{wait}\",{}", now(), &row(&sd, &p)[1..]))
 }
 
@@ -747,10 +765,11 @@ pub fn json(off: usize, n: usize) -> String {
     }
     let running = crate::stats::running_hashes();
     let old = now().saturating_sub(DAY);
+    let sum = sums();
     let (loading, items, need, chans, sums) = with(|s| {
         let (mut done, mut open): (Vec<_>, Vec<_>) = s.pins.iter().filter(|x| !x.1.off).partition(|x| x.1.done);
         done.sort_unstable_by_key(|(sd, p)| (if p.others < 0 { i64::MAX } else { p.others }, Reverse(p.rt), *sd));
-        open.sort_unstable_by_key(|(sd, p)| (!running.contains(sd), !p.hand, p.tries, Reverse(p.rt), *sd));
+        open.sort_unstable_by_key(|(sd, p)| (!running.contains(sd), !p.tapped(), p.tries, Reverse(p.rt), *sd));
         let own = |v: &[(&String, &Pin)]| v.iter().map(|(sd, p)| (sd.to_string(), (*p).clone())).collect::<Vec<_>>();
         let mut per: HashMap<&str, [u64; 4]> = HashMap::new();
         for (_, p) in done.iter().chain(&open).filter(|x| x.1.chan) {
@@ -768,12 +787,12 @@ pub fn json(off: usize, n: usize) -> String {
             })
             .collect();
         let sums = (done.len(), done.iter().map(|x| x.1.size).sum::<u64>(), open.iter().map(|x| x.1.left).sum::<u64>());
-        (own(&open[..open.len().min(5)]), own(&done[off.min(done.len())..off.saturating_add(n).min(done.len())]), open.iter().map(|x| (x.1.left, x.1.hand)).collect::<Vec<_>>(), chans, sums)
+        (own(&open[..open.len().min(5)]), own(&done[off.min(done.len())..off.saturating_add(n).min(done.len())]), open.iter().map(|x| (x.1.left, x.1.tapped())).collect::<Vec<_>>(), chans, sums)
     });
     ask_soon(items.iter().filter(|x| x.1.asked < old).take(20).map(|x| &x.0));
     let rows = |v: &[(String, Pin)]| v.iter().map(|(sd, p)| row(sd, p)).collect::<Vec<_>>().join(",");
     format!(
-        "{{\"ok\":true,\"now\":{},\"count\":{},\"bytes\":{},\"open\":{},\"open_bytes\":{},\"wait\":\"{}\",\"viewer\":{},\"channels\":[{}],\"loading\":[{}],\"items\":[{}]}}",
+        "{{\"ok\":true,\"now\":{},\"count\":{},\"bytes\":{},\"open\":{},\"open_bytes\":{},{sum},\"wait\":\"{}\",\"viewer\":{},\"channels\":[{}],\"loading\":[{}],\"items\":[{}]}}",
         now(),
         sums.0,
         sums.1,
@@ -784,6 +803,174 @@ pub fn json(off: usize, n: usize) -> String {
         chans.join(","),
         rows(&loading),
         rows(&items)
+    )
+}
+
+/// Ein Eintrag der ganzen Liste: selbst Gesichertes und dazu, was „Seltenes sichern“ geholt hat (`kept`).
+struct Entry {
+    sd: String,
+    pin: Pin,
+    kept: bool,
+    /// Dateiname im Stream, sagt etwas über die Art
+    file: String,
+}
+
+fn entries() -> Vec<Entry> {
+    let list = crate::streams::all();
+    let there: HashMap<&str, &crate::streams::Info> = list.iter().map(|i| (i.sd_hash.as_str(), i)).collect();
+    let mut v: Vec<Entry> = with(|s| s.pins.iter().filter(|x| !x.1.off).map(|(sd, p)| Entry { sd: sd.clone(), pin: p.clone(), kept: false, file: String::new() }).collect());
+    let mine: HashSet<String> = v.iter().map(|e| e.sd.clone()).collect();
+    let mut seen = HashSet::new();
+    for (at, sd, size, holders, title) in crate::keeper::rows() {
+        if let Some(i) = there.get(sd.as_str()).filter(|_| !mine.contains(&sd) && seen.insert(sd.clone())) {
+            let pin = Pin { at, size: size.max(i.size), others: holders as i64, asked: at, title, done: i.complete(), ..Pin::default() };
+            v.push(Entry { sd, pin, kept: true, file: String::new() });
+        }
+    }
+    for e in v.iter_mut() {
+        e.file = there.get(e.sd.as_str()).map(|i| i.title.clone()).unwrap_or_default();
+        if e.pin.title.is_empty() || e.pin.ch.is_empty() {
+            let m = crate::meta_store::get(&e.sd).unwrap_or_default();
+            for (a, b) in [(&mut e.pin.title, m.t), (&mut e.pin.ch, m.ch.trim_start_matches('@').to_string())] {
+                if a.is_empty() {
+                    *a = b;
+                }
+            }
+        }
+        if e.pin.title.is_empty() {
+            e.pin.title = e.file.clone();
+        }
+    }
+    v
+}
+
+/// Beschädigt oder unvollständig geworden: Es war schon einmal ganz geprüft, jetzt fehlt etwas.
+fn broken(p: &Pin) -> bool {
+    !p.done && p.checked > 0
+}
+
+/// Zahlen über alles Gesicherte, als Teil der Antwort von `json`.
+fn sums() -> String {
+    let (t, list, kept) = (now(), crate::streams::all(), crate::keeper::rows());
+    let there: HashMap<&str, u64> = if kept.is_empty() { HashMap::new() } else { list.iter().map(|i| (i.sd_hash.as_str(), i.size)).collect() };
+    with(|s| {
+        let (mut all, mut bytes, mut only, mut rare, mut bad, mut checked) = (0, 0u64, 0, 0, 0, 0);
+        for p in s.pins.values().filter(|p| !p.off) {
+            all += 1;
+            bytes += p.size;
+            only += (p.done && p.others == 0) as usize;
+            rare += (p.done && (0..2).contains(&p.others)) as usize;
+            bad += broken(p) as usize;
+            checked += (p.done && p.checked + CHECK_EVERY > t) as usize;
+        }
+        let mut seen = HashSet::new();
+        for (_, sd, size, ..) in &kept {
+            if let Some(n) = there.get(sd.as_str()).filter(|_| !s.pins.get(sd).is_some_and(|p| !p.off)) {
+                if seen.insert(sd) {
+                    bytes += size.max(n);
+                }
+            }
+        }
+        format!("\"all\":{},\"all_bytes\":{bytes},\"only\":{only},\"rare\":{rare},\"broken\":{bad},\"kept\":{},\"checked\":{checked}", all + seen.len(), seen.len())
+    })
+}
+
+/// Art einer Datei nach ihrer Endung, dieselben Gruppen wie in der Bibliothek.
+fn art(file: &str) -> &'static str {
+    let Some((_, e)) = file.rsplit_once('.') else { return "video" };
+    let e = e.to_ascii_lowercase();
+    match e.as_str() {
+        "mp4" | "m4v" | "webm" | "mkv" | "mov" | "avi" | "ogv" | "mpg" | "mpeg" | "ts" => "video",
+        "jpg" | "jpeg" | "png" | "gif" | "webp" | "avif" | "bmp" => "image",
+        "mp3" | "flac" | "ogg" | "opus" | "m4a" | "aac" | "wav" => "audio",
+        "pdf" | "epub" | "mobi" | "azw" | "azw3" | "txt" | "md" | "doc" | "docx" | "odt" | "cbz" | "cbr" => "doc",
+        x if (2..=12).contains(&x.len()) && x.bytes().all(|b| b.is_ascii_alphanumeric()) => "other",
+        _ => "video",
+    }
+}
+
+/// Was die Liste zeigen soll. Leere Angaben heißen: alles.
+#[derive(Default)]
+pub struct View {
+    pub off: usize,
+    pub n: usize,
+    /// Wörter, die in Titel, Kanal oder Dateiname vorkommen
+    pub q: String,
+    /// rare | new | added | big | name
+    pub sort: String,
+    /// only (niemand sonst) | rare (höchstens einer) | open (lädt noch) | broken
+    pub f: String,
+    pub ch: String,
+    pub art: String,
+}
+
+fn pick(mut v: Vec<Entry>, w: &View) -> Vec<Entry> {
+    let words: Vec<String> = w.q.to_lowercase().split_whitespace().map(|x| x.trim_start_matches('@').to_string()).collect();
+    v.retain(|e| {
+        let p = &e.pin;
+        let hay = if words.is_empty() { String::new() } else { format!("{} {} {}", p.title, p.ch, e.file).to_lowercase() };
+        words.iter().all(|x| hay.contains(x.as_str()) || x.len() >= 8 && e.sd.starts_with(x.as_str()))
+            && (w.ch.is_empty() || p.ch == w.ch)
+            && (w.art.is_empty() || art(&e.file) == w.art)
+            && match w.f.as_str() {
+                "only" => !e.kept && p.done && p.others == 0,
+                "rare" => !e.kept && p.done && (0..2).contains(&p.others),
+                "open" => !p.done,
+                "broken" => broken(p),
+                _ => true,
+            }
+    });
+    match w.sort.as_str() {
+        "new" => v.sort_by_cached_key(|e| (Reverse(e.pin.rt), e.sd.clone())),
+        "added" => v.sort_by_cached_key(|e| (Reverse(e.pin.at), e.sd.clone())),
+        "big" => v.sort_by_cached_key(|e| (Reverse(e.pin.size), e.sd.clone())),
+        "name" => v.sort_by_cached_key(|e| (e.pin.title.to_lowercase(), e.sd.clone())),
+        _ => v.sort_by_cached_key(|e| (!e.pin.done, if e.pin.others < 0 { i64::MAX } else { e.pin.others }, Reverse(e.pin.rt), e.sd.clone())),
+    }
+    v
+}
+
+/// Eine Seite der ganzen Liste, gesucht, gefiltert und sortiert. Auf der ersten Seite stehen auch die Kanäle mit ihrer Zahl.
+pub fn list(w: &View) -> String {
+    if !KNOWN.load(Ordering::Relaxed) {
+        recheck();
+    }
+    let all = entries();
+    let chans = if w.off == 0 {
+        let mut m: HashMap<&str, usize> = HashMap::new();
+        for e in all.iter().filter(|e| !e.pin.ch.is_empty()) {
+            *m.entry(&e.pin.ch).or_default() += 1;
+        }
+        let mut c: Vec<_> = m.into_iter().collect();
+        c.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        c.truncate(300);
+        c.iter().map(|(n, k)| format!("{{\"n\":{},\"k\":{k}}}", json_str(n))).collect::<Vec<_>>().join(",")
+    } else {
+        String::new()
+    };
+    let v = pick(all, w);
+    let page = &v[w.off.min(v.len())..w.off.saturating_add(w.n).min(v.len())];
+    let old = now().saturating_sub(DAY);
+    ask_soon(page.iter().filter(|e| !e.kept && e.pin.done && e.pin.asked < old).take(20).map(|e| &e.sd));
+    let need: Vec<(u64, bool)> = with(|s| s.pins.values().filter(|p| !p.off && !p.done).map(|p| (p.left, p.tapped())).collect());
+    let rows: Vec<String> = page.iter().map(|e| format!("{{\"kept\":{},{}", e.kept, &row(&e.sd, &e.pin)[1..])).collect();
+    format!(
+        "{{\"ok\":true,\"now\":{},\"count\":{},\"bytes\":{},\"wait\":\"{}\",\"chans\":[{chans}],\"items\":[{}]}}",
+        now(),
+        v.len(),
+        v.iter().map(|e| e.pin.size).sum::<u64>(),
+        waiting(&need),
+        rows.join(",")
+    )
+}
+
+/// Alles Gesicherte als Bestandsliste, auch was noch lädt. Auf einem anderen Node lässt sie sich mit einem Tipp wieder sichern.
+pub fn csv() -> String {
+    crate::inventory::build(
+        entries()
+            .into_iter()
+            .map(|e| crate::inventory::Row { sd: e.sd, size: e.pin.size, title: e.pin.title, channel: if e.pin.ch.is_empty() { String::new() } else { format!("@{}", e.pin.ch) }, channel_id: e.pin.cid, claim: e.pin.claim, time: e.pin.rt, complete: e.pin.done })
+            .collect(),
     )
 }
 
@@ -849,6 +1036,58 @@ mod tests {
         assert_eq!(next_load(&m, 0, false, small), None, "Zuschauer: nichts aus Kanälen");
         assert_eq!(next_load(&m, 1000, false, small), Some(sd('c')));
         assert_eq!(next_load(&m, 0, true, |_, _| false), None, "kein Platz");
+    }
+
+    #[test]
+    fn eine_liste_verdraengt_nichts() {
+        let mut s = State::default();
+        let l = |list: bool| Pin { size: 5, list, ..Pin::default() };
+        assert!(put(&mut s, &sd('a'), l(true), true), "neu über eine Liste");
+        assert!(!s.pins[&sd('a')].tapped());
+        // Der Platz wird dafür wie bei Kanälen gerechnet, und Angetipptes kommt vorher dran
+        assert_eq!(next_load(&s.pins, 0, true, |_, hand| !hand), Some(sd('a')));
+        assert_eq!(next_load(&s.pins, 0, false, |_, _| true), None, "Zuschauer");
+        assert!(put(&mut s, &sd('b'), l(false), true));
+        assert_eq!(next_load(&s.pins, 0, true, |_, _| true), Some(sd('b')));
+        // Was jemand selbst gesichert hat, macht eine Liste nicht weniger wichtig, umgekehrt schon wichtiger
+        assert!(!put(&mut s, &sd('b'), l(true), true) && s.pins[&sd('b')].tapped());
+        assert!(!put(&mut s, &sd('a'), l(false), true) && s.pins[&sd('a')].tapped());
+        s.pins.get_mut(&sd('a')).unwrap().list = true;
+        assert_eq!(parse_pins(&pins_text(&s.pins))[&sd('a')].list, true);
+    }
+
+    #[test]
+    fn suchen_filtern_sortieren() {
+        let e = |c: char, title: &str, ch: &str, file: &str, others: i64, size: u64, done: bool| Entry {
+            sd: sd(c),
+            pin: Pin { title: title.into(), ch: ch.into(), others, size, done, rt: size, checked: (c == 'd') as u64, ..Pin::default() },
+            kept: c == 'e',
+            file: file.into(),
+        };
+        let all = || {
+            vec![
+                e('a', "Über den Wald", "nordlicht", "wald.mp4", 4, 10, true),
+                e('b', "Atlas", "karten", "atlas.pdf", 0, 20, true),
+                e('c', "Leuchtturm", "nordlicht", "turm.mkv", 1, 30, true),
+                e('d', "Kaputt", "", "k.mp3", 0, 40, false),
+                e('e', "Geholt", "", "", 0, 50, true),
+            ]
+        };
+        let go = |w: View| pick(all(), &w).iter().map(|e| e.sd.chars().next().unwrap()).collect::<String>();
+        let v = View::default;
+        assert_eq!(go(v()), "ebcad", "Seltenste zuerst, Unfertiges am Ende");
+        assert_eq!(go(View { sort: "big".into(), ..v() }), "edcba");
+        assert_eq!(go(View { sort: "name".into(), ..v() }), "bedca");
+        assert_eq!(go(View { q: "über @nordlicht".into(), ..v() }), "a");
+        assert_eq!(go(View { q: "WALD".into(), ..v() }), "a");
+        assert_eq!(go(View { q: "cccccccc".into(), ..v() }) + &go(View { q: "cc".into(), ..v() }), "c", "ein Hash zählt erst ab acht Zeichen");
+        assert_eq!(go(View { ch: "nordlicht".into(), ..v() }), "ca");
+        assert_eq!(go(View { art: "doc".into(), ..v() }), "b");
+        assert_eq!(go(View { f: "only".into(), ..v() }), "b", "nur was gerade gezählt ist");
+        assert_eq!(go(View { f: "rare".into(), ..v() }), "bc");
+        assert_eq!(go(View { f: "open".into(), ..v() }), "d");
+        assert_eq!(go(View { f: "broken".into(), ..v() }), "d");
+        assert_eq!((art("x.tar.gz"), art("Ein Titel. Mit Punkt"), art("ohne")), ("other", "video", "video"));
     }
 
     #[test]

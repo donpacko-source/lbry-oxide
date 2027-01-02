@@ -8,9 +8,13 @@ New:
 - Uploading to a reflector uses up to four connections. With a server far away it took 2.8 instead of 7.3 seconds in our test. On a slow line nothing changes
 - Downloads need less memory: pieces go to the disk as they arrive
 - For bridge operators: “Show items” lists what a seeder offers, with name, kind and size, whether video, music, picture, document or software. Single items can be blocked right there. Seeders should know that the bridge can see this
+- Preserved videos: the list shows everything now, also what “Save rare content” fetched, with search, sorting and filters by channel and type. At the top: how much is preserved, what only you still have, what was checked and what is being repaired
+- Preserved videos: download the whole list and read it on another node, which then preserves it, too. Nothing else is deleted for that
+- AI agents: a new right “Prepare”. The AI puts README, source code and programs in place for a release, without access to wallet or settings. Only you can publish
 
 Repairs:
 
+- Preserved videos: the list ended after 200 entries without saying so
 - Bridge: the speed limit for a seeder did not hold when several pieces were loaded at once, and some pieces were refused instead of arriving slower. The limit holds now, and the page shows the speed of the last minute
 - A reflector that cannot be reached is a normal line in the list again, not a large box
 - Memory: a node that runs for days as a bridge kept the last pieces it had passed on until the next one came, up to 256 MB. They go after five minutes now

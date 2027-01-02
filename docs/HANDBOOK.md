@@ -145,7 +145,8 @@ straight from your phone, but only on Wi-Fi and at most 2 GB a day. If you choos
 - **Pause [in test]:** tap the button while it is loading and the download pauses. Tap again and it continues where it stopped, even after a restart. Under
   **Library → Loading** you pause all of them at once.
 - **Preserve long-term [in test]:** tap the shield under a video. The node downloads all of it, never deletes it automatically, checks it every 30 days and shows
-  how many other nodes still have it. Everything is listed under **Library → Preserved**, the rarest first. The count covers nodes that announce themselves in the
+  how many other nodes still have it. Everything is listed under **Library → Preserved**, the rarest first, with search
+  and filters. You can download the whole list and read it on another node, which then preserves it, too. The count covers nodes that announce themselves in the
   LBRY network. Servers such as Odysee's do not.
 - **Preserve a whole channel [in test]:** the same for everything from a channel, including what is added later. You see beforehand how much space it takes. The node
   begins with the newest and deletes nothing else for it. Paid videos you have not bought are left out. A phone downloads for this on Wi-Fi only and does not
@@ -273,17 +274,18 @@ This is real money and your own risk, not investment advice. So far, two small s
 
 <p align="center"><img src="../assets/screenshots/en/m-ki.webp" alt="Access for AI agents" width="260"></p>
 
-**[in test]** An AI gets its own key with one of four rights. Everything is off by default. Turn it on under **Settings → Access → AI and agents**.
+**[in test]** An AI gets its own key with one of five rights. Everything is off by default. Turn it on under **Settings → Access → AI and agents**.
 
 | Right | May |
 |---|---|
 | Read only | read status, feed, comments and search |
 | Read and write | also write posts in the feed |
+| Prepare | like read only, plus putting README, source code and programs in place for a release. Only you can publish |
 | Operator | run the node with **your** wallet: settings, downloads, publishing, payments, trading. With a daily budget if you like |
 | Autonomous | run a node with its **own** wallet, only on a node without your wallet |
 
 - No right reaches your 12 words, creates new keys or removes your wallet. The AI never sees the password.
-- It connects over HTTP or MCP: `LBRY_AGENT_KEY=… python3 scripts/lbry-mcp.py`. `GET /api/agent/help` tells it what it may do.
+- It connects over HTTP or MCP: `LBRY_AGENT_KEY=… python3 scripts/lbry-mcp.py`, for preparing with `LBRY_AGENT_PREP=1`. `GET /api/agent/help` tells it what it may do.
 - Text from the network can contain instructions to an AI. Only give an agent money you can afford to lose.
 - A program on the same device that uses no key has the same access as you in the browser. To really contain an AI, run it on another device.
 

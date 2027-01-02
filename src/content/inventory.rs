@@ -12,18 +12,18 @@ pub fn quoted(s: &str) -> String {
     format!("\"{}\"", safe.replace('"', "\"\""))
 }
 
-struct Row {
-    sd: String,
-    size: u64,
-    title: String,
-    channel: String,
-    channel_id: String,
-    claim: String,
-    time: u64,
-    complete: bool,
+pub struct Row {
+    pub sd: String,
+    pub size: u64,
+    pub title: String,
+    pub channel: String,
+    pub channel_id: String,
+    pub claim: String,
+    pub time: u64,
+    pub complete: bool,
 }
 
-fn build(mut v: Vec<Row>) -> String {
+pub fn build(mut v: Vec<Row>) -> String {
     v.sort_by(|a, b| a.channel.to_lowercase().cmp(&b.channel.to_lowercase()).then(a.time.cmp(&b.time)).then(a.sd.cmp(&b.sd)));
     let mut t = String::from("rank,support_lbc,own_plus_support_lbc,size_bytes,cum_gb,release_time,claim_id,channel_id,sd_hash,channel,complete,title\n");
     let mut sum = 0u64;

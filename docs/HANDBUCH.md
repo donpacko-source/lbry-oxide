@@ -149,7 +149,8 @@ Handy, aber nur im WLAN und höchstens 2 GB am Tag. Wählst du dort die Rolle Se
 - **Anhalten [im Test]:** Tippst du auf den Knopf, während es lädt, hält der Download an. Noch ein Tipp, und er geht an derselben Stelle weiter, auch
   nach einem Neustart. Unter **Bibliothek → Lädt** hältst du alle auf einmal an.
 - **Langfristig sichern [im Test]:** Tippe auf das Schild unter einem Video. Der Node lädt es ganz, löscht es nie von selbst, prüft es alle
-  30 Tage und zeigt, wie viele andere Nodes es noch haben. Alles beisammen steht unter **Bibliothek → Gesichert**, das Seltenste zuerst. Gezählt
+  30 Tage und zeigt, wie viele andere Nodes es noch haben. Alles beisammen steht unter **Bibliothek → Gesichert**, das Seltenste zuerst, mit Suche und
+  Filtern. Die ganze Liste lässt sich herunterladen und auf einem anderen Node einlesen, der sie dann auch sichert. Gezählt
   wird, wer sich im LBRY-Netz meldet. Server wie die von Odysee tun das nicht.
 - **Ganzen Kanal sichern [im Test]:** Dasselbe für alles aus einem Kanal, auch was später dazukommt. Vorher siehst du, wie viel Platz das braucht.
   Der Node beginnt mit dem Neuesten und löscht dafür nichts anderes. Bezahlte Videos, die du nicht gekauft hast, bleiben außen vor. Ein Handy lädt
@@ -285,18 +286,19 @@ anderen Paare nicht.
 
 <p align="center"><img src="../assets/screenshots/de/m-ki.webp" alt="Zugang für KI-Agenten" width="260"></p>
 
-**[im Test]** Eine KI bekommt einen eigenen Schlüssel mit einem von vier Rechten. Standardmäßig ist alles aus. Einschalten unter
+**[im Test]** Eine KI bekommt einen eigenen Schlüssel mit einem von fünf Rechten. Standardmäßig ist alles aus. Einschalten unter
 **Einstellungen → Zugriff → KI und Agenten**.
 
 | Recht | Darf |
 |---|---|
 | Nur Lesen | Status, Feed, Kommentare und Suche lesen |
 | Lesen und Schreiben | dazu Beiträge im Feed schreiben |
+| Vorbereiten | wie Nur Lesen, dazu README, Quellcode und Programme für eine Veröffentlichung bereitlegen. Veröffentlichen kannst nur du |
 | Betreiber | den Node mit **deinem** Wallet führen: Einstellungen, Laden, Veröffentlichen, Zahlen, Handeln. Auf Wunsch mit Tagesbudget |
 | Autonom | einen Node mit **eigenem** Wallet führen, nur auf einem Node ohne dein Wallet |
 
 - Kein Recht kommt an deine 12 Wörter, legt neue Schlüssel an oder entfernt dein Wallet. Das Passwort sieht die KI nie.
-- Verbunden wird sie über HTTP oder MCP: `LBRY_AGENT_KEY=… python3 scripts/lbry-mcp.py`. Was sie darf, erklärt ihr `GET /api/agent/help`.
+- Verbunden wird sie über HTTP oder MCP: `LBRY_AGENT_KEY=… python3 scripts/lbry-mcp.py`, zum Vorbereiten mit `LBRY_AGENT_PREP=1`. Was sie darf, erklärt ihr `GET /api/agent/help`.
 - Texte aus dem Netz können Anweisungen an eine KI enthalten. Gib einem Agenten nur Geld, dessen Verlust du verkraftest.
 - Ein Programm auf demselben Gerät, das keinen Schlüssel benutzt, hat denselben Zugriff wie du im Browser. Willst du eine KI wirklich
   einhegen, lass sie auf einem anderen Gerät laufen.

@@ -362,7 +362,9 @@ damage appears in a short time, the check stops, because that points to a dying 
 - Protection: a full limit (`evict_oldest`) and viewer mode delete none of it, nor your own uploads, nor what “Saving rare content” fetched. Through the API,
   `POST /api/streams/del/<hash>` deletes something preserved only with `?pinned=1`.
 - Downloading: whatever someone taps at once, the rest one after the other. If nobody offers a piece right now, the pauses grow from 10 minutes to 3 days. For whole
-  channels 5 % of the limit stays free (at most 20 GB). The node looks through a channel for new items every 6 hours, and completely once a week.
+  channels and lists read in, 5 % of the limit stays free (at most 20 GB), and nothing else is ever deleted for them. The node looks through a channel for new items every 6 hours, and completely once a week.
+- List: `GET /api/pins/list?off=&n=&q=&sort=&f=&ch=&art=` gives pages (at most 200), including what “Saving rare content” fetched. `GET /api/pins.csv` is the whole
+  list, `POST /api/pins/add` with `"list":true` reads one in.
 - Checking: every 30 days it reads every piece and compares it with its hash, at most 10 MB/s. The integrity check repairs damage. If the drive is missing, the node
   does not download everything again.
 - Counting: the number of others comes from the DHT, each internet address counts once. Your own connection is left out, and so are the bridges the node is connected to,

@@ -356,8 +356,8 @@ fun LazyListScope.pinned() {
     if (l.count > 0) {
         item("ph") { PinHead(entries(l.count) + " · " + Fmt.size(l.bytes), "Seltenste zuerst") }
         items(l.items, key = { "g" + it.sd }) { PinRow(it, "") }
-        if (l.count > l.items.size && Pins.max < 200) item("pm") {
-            T(tr("Mehr anzeigen") + " (" + nf(l.count - l.items.size) + ")", 14f, 500, pal.ac, Modifier.tap { Pins.max = minOf(200, Pins.max + 30) }.padding(Side, 12.dp), raw = true)
+        if (l.count > l.items.size && Pins.max < 1000) item("pm") {
+            T(tr("Mehr anzeigen") + " (" + nf(l.count - l.items.size) + ")", 14f, 500, pal.ac, Modifier.tap { Pins.max = minOf(1000, Pins.max + 60) }.padding(Side, 12.dp), raw = true)
         }
         item("pn") { T("Gezählt sind Nodes, die sich im LBRY-Netz melden. Server wie die von Odysee fehlen.", 12f, 400, pal.mut, Modifier.padding(Side, 12.dp, Side, 0.dp), lh = 18f) }
     }

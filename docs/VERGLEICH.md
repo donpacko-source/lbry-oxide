@@ -166,7 +166,7 @@ Beides gibt es im lbry-sdk nicht.
 - **Handel [Prototyp]:** LBC direkt mit einem anderen Menschen tauschen, zum Beispiel gegen LTC, DOGE oder BTC. Beide Zahlungen werden auf ihren Blockchains
   gesperrt und zusammen freigegeben oder gar nicht (Atomic Swap). Dazu Orderbuch, Verlauf, Portfolio und Preisalarme. Das ist echtes Geld und dein eigenes
   Risiko. Erprobt sind bisher zwei kleine Swaps zwischen LBC und LTC.
-- **KI-Agenten [im Test]:** Eine KI bekommt einen eigenen Schlüssel mit einem von vier Rechten, vom bloßen Lesen bis zum eigenen Node mit eigenem Wallet. An deine
+- **KI-Agenten [im Test]:** Eine KI bekommt einen eigenen Schlüssel mit einem von fünf Rechten, vom bloßen Lesen bis zum eigenen Node mit eigenem Wallet. An deine
   12 Wörter kommt sie nie. Ab Werk ist alles aus.
 
 ## 12. Sicherheit und Privatsphäre

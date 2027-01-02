@@ -144,7 +144,7 @@ Cutting, filters, frames, text and subtitles, plus screen and camera recording. 
 
 - **Feed and live streams** `in test`: posts, replies and live video go from node to node, without a server. Your identity is your LBRY channel.
 - **Trading LBC** `prototype`: atomic swaps directly with another person. No exchange, nobody holds your coins.
-- **AI agents** `in test`: their own keys with four rights, from reading to running a node, with a daily budget if you like. None of them gets to your 12
+- **AI agents** `in test`: their own keys with five rights, from reading to running a node, with a daily budget if you like. None of them gets to your 12
   words.
 
 ## Your node at a glance
