@@ -40,6 +40,7 @@ never deletes it by itself, checks it every 30 days and shows how many other nod
 - **One video:** tap the shield, done.
 - **A whole channel,** for example your own one from Odysee (**Creator → Back up**): everything in it, including what is published later. You see beforehand how much space it
   takes. Nothing is deleted for it.
+- **Everything in one list:** search, sort, filter. Download the list and read it on another node, a friend's for example, which then preserves the same.
 - **Rare videos, automatically:** if you like, a fixed share of your storage fills up with videos that hardly anyone else offers.
 
 <p align="center">
@@ -67,7 +68,6 @@ how the network gets by without big servers. The node asks once, at the first st
 
 - **Good to know first:** everything complete on your node is offered then, and your IP address is public next to it.
 - **Without a Yes** the node offers nothing that you only watched.
-- **Everything in one list:** search, sort, filter. Download the list and read it on another node, a friend's for example, which then preserves the same.
 - **A phone** shares on Wi-Fi only, at most 2 GB a day.
 
 ### From home, without an open port
