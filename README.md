@@ -17,11 +17,11 @@
 Written in Rust, used in the browser or as an app. LBRY Oxide speaks the protocols of the LBRY network. Existing wallets, channels and videos keep
 working, and LBRY apps can download from you.
 
-> **Early version (0.8.3).** The node runs every day on the maintainer's server, PC and phone. What is marked `in test` here has not been tried by
+> **Early version (0.8.4).** The node runs every day on the maintainer's server, PC and phone. What is marked `in test` here has not been tried by
 > many people yet. Keep wallet amounts small and keep your 12 words.
 
-**New in 0.8.3:** faster downloads, above all old videos and whole channels · [everything you preserve in one list, to search, take along and pass on](#preserve-long-term) · [AI prepares your releases](docs/HANDBOOK.md#8-ai-agents) · bridges see what their seeders offer<br>
-**Shortly before:** [change or delete entries, playlists and channels](docs/HANDBOOK.md#4-publishing) · [several wallets](docs/HANDBOOK.md#10-wallet-wallet-servers-and-your-own-blockchain) · [NAS, Raspberry Pi and Docker, used from your phone](#nas-raspberry-pi-and-home-server) · [Census: how big is the network?](#how-big-is-the-network) · [Classic look](#also-in-a-classic-look) · [Share what you watch](#share-what-you-watch)
+**New in 0.8.4:** less processor time while downloading · a bridge set to pass-through keeps nothing on the disk · the open video is there again when you come back<br>
+**Shortly before:** faster downloads, above all old videos and whole channels · [everything you preserve in one list, to search, take along and pass on](#preserve-long-term) · [AI prepares your releases](docs/HANDBOOK.md#8-ai-agents) · bridges see what their seeders offer · [change or delete entries, playlists and channels](docs/HANDBOOK.md#4-publishing) · [several wallets](docs/HANDBOOK.md#10-wallet-wallet-servers-and-your-own-blockchain) · [NAS, Raspberry Pi and Docker, used from your phone](#nas-raspberry-pi-and-home-server) · [Census: how big is the network?](#how-big-is-the-network) · [Classic look](#also-in-a-classic-look) · [Share what you watch](#share-what-you-watch)
 
 ## Preserve and share
 

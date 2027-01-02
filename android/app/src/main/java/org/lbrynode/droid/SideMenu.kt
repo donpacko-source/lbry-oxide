@@ -70,6 +70,7 @@ fun openArea(k: String) {
         Lists.show = true
         return
     }
+    val from = if (Shorts.open) "shorts" else Store.area.ifEmpty { "abos" }
     if (Studio.open) Studio.leave()
     Chan.close()
     if (k != "shorts") Shorts.leave()
@@ -78,16 +79,11 @@ fun openArea(k: String) {
     if (k == "upload") Make.home()
     if (k == "kanal") Mine.edit = false
     Pop.close()
+    if (k == "abos" || k == "shorts" || k in NATIVE) Play.move(from, k)
     when (k) {
-        "abos" -> {
-            Play.min = true
-            Store.area = ""
-        }
+        "abos" -> Store.area = ""
         "shorts" -> Shorts.enter()
-        in NATIVE -> {
-            Play.min = true
-            Store.area = k
-        }
+        in NATIVE -> Store.area = k
     }
 }
 

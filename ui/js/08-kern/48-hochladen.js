@@ -52,7 +52,7 @@ async function fileReady(file,name,say){
   return{sd_hash:x.sd_hash,name:n,size:file.size}}}
 async function upLoad(){try{upRender(await (await fetch('/api/upload')).json())}catch(e){}}
 
-function showTab(n){if(loOn()&&['kanal','upload','wallet','subs'].indexOf(n)>=0)n='abos';if(tabNow==='shorts'&&n!=='shorts'){try{shStop();shCloseSheet()}catch(e){}}tabNow=n;document.body.dataset.tab=n;if($('playbox').style.display!=='none')playMini(true);
+function showTab(n){if(loOn()&&['kanal','upload','wallet','subs'].indexOf(n)>=0)n='abos';if(tabNow==='shorts'&&n!=='shorts'){try{shStop();shCloseSheet()}catch(e){}}const war=tabNow,pb=$('playbox');tabNow=n;document.body.dataset.tab=n;if(pb.style.display!=='none'){if(plBig&&plBig===n&&war!==n){playMini(false);setTimeout(()=>window.scrollTo(0,0),0)}else{const big=!pb.classList.contains('mini');playMini(true);if(big&&war!==n)plBig=war}}
  if(n==='abos'&&!GUEST&&modeInit&&feedMode==='abos')loadFeed();
  document.querySelectorAll('section[data-tab]').forEach(s=>{s.hidden=s.dataset.tab!==n});
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===(n==='pc'?'medien':n)));

@@ -29,7 +29,7 @@ function navSync(){
   if(st.t===wt&&sd===wd)return;
   if(st.t!==wt){
    if(sd>0||st.t===null)history.replaceState({t:wt,d:wd},'',navUrl(wt));
-   else history.pushState({t:wt,d:wd},'',navUrl(wt));
+   else for(let d=0;d<=wd;d++)history.pushState({t:wt,d:d},'',navUrl(wt));
   }else if(wd>sd){
    for(let d=sd+1;d<=wd;d++)history.pushState({t:wt,d:d},'',navUrl(wt));
   }else{

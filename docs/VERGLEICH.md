@@ -1,6 +1,6 @@
 # Was ist neu gegenüber dem lbry-sdk?
 
-> Stand: LBRY Oxide 0.8.3, Januar 2027. Verglichen mit dem lbry-sdk 0.113.0 (`lbrynet`, letzter Stand auf GitHub: 2. August 2024). Das ist der Dienst,
+> Stand: LBRY Oxide 0.8.4, Januar 2027. Verglichen mit dem lbry-sdk 0.113.0 (`lbrynet`, letzter Stand auf GitHub: 2. August 2024). Das ist der Dienst,
 > der auch in LBRY Desktop die Arbeit macht. [English](COMPARISON.md)
 
 LBRY Oxide ist neu geschrieben und spricht dieselben Protokolle: Wallets, Kanäle und Videos bleiben dieselben, und beide Programme laden voneinander.

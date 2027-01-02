@@ -17,11 +17,11 @@
 Geschrieben in Rust, bedient im Browser oder als App. LBRY Oxide spricht die Protokolle des LBRY-Netzes. Vorhandene Wallets, Kanäle und Videos
 bleiben nutzbar, und LBRY-Apps können bei dir laden.
 
-> **Frühe Version (0.8.3).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
+> **Frühe Version (0.8.4).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
 > Menschen ausprobiert. Halte Wallet-Beträge klein und hebe die 12 Wörter auf.
 
-**Neu in 0.8.3:** schneller laden, vor allem alte Videos und ganze Kanäle · [alles Gesicherte in einer Liste, zum Suchen, Mitnehmen und Weitergeben](#langfristig-sichern) · [KI bereitet Veröffentlichungen vor](docs/HANDBUCH.md#8-ki-agenten) · Brücken sehen, was ihre Seeder anbieten<br>
-**Kurz davor:** [Einträge, Playlists und Kanäle ändern oder löschen](docs/HANDBUCH.md#4-veröffentlichen) · [mehrere Wallets](docs/HANDBUCH.md#10-wallet-wallet-server-und-eigene-blockchain) · [NAS, Raspberry Pi und Docker, bedient vom Handy](#nas-raspberry-pi-und-heimserver) · [Zensus: Wie groß ist das Netz?](#wie-groß-ist-das-netz) · [Klassischer Look](#auch-im-klassischen-look) · [Weitergeben, was du schaust](#weitergeben-was-du-schaust)
+**Neu in 0.8.4:** weniger Prozessorlast beim Laden · eine Brücke auf „Durchreichen“ behält nichts auf der Platte · das geöffnete Video ist wieder da, wenn du zurückkommst<br>
+**Kurz davor:** schneller laden, vor allem alte Videos und ganze Kanäle · [alles Gesicherte in einer Liste, zum Suchen, Mitnehmen und Weitergeben](#langfristig-sichern) · [KI bereitet Veröffentlichungen vor](docs/HANDBUCH.md#8-ki-agenten) · Brücken sehen, was ihre Seeder anbieten · [Einträge, Playlists und Kanäle ändern oder löschen](docs/HANDBUCH.md#4-veröffentlichen) · [mehrere Wallets](docs/HANDBUCH.md#10-wallet-wallet-server-und-eigene-blockchain) · [NAS, Raspberry Pi und Docker, bedient vom Handy](#nas-raspberry-pi-und-heimserver) · [Zensus: Wie groß ist das Netz?](#wie-groß-ist-das-netz) · [Klassischer Look](#auch-im-klassischen-look) · [Weitergeben, was du schaust](#weitergeben-was-du-schaust)
 
 ## Sichern und weitergeben
 

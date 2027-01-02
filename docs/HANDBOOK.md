@@ -3,7 +3,7 @@
 How to set up LBRY Oxide and use it. How it works inside is described in [TECHNICAL.md](TECHNICAL.md). Deutsche Fassung:
 [HANDBUCH.md](HANDBUCH.md).
 
-As of version 0.8.3, January 2027. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
+As of version 0.8.4, January 2027. **[in test]** means: it runs on the maintainer's devices (server, PC, phone) but has not yet been
 tried with many independent people. Everything without a mark is in everyday use.
 
 ## Contents

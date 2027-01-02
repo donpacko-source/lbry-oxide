@@ -1970,13 +1970,18 @@ fn onramp_count(n: u64) {
 }
 
 /// Nachlauf: eine zu langsame Übertragung darf noch bis zu NACHLAUF_MAX weiterlaufen.
-/// Kommt der Blob mit richtigem Hash an, wird er gespeichert (mit Ablauf im Onramp-Zwischenspeicher),
-/// damit der nächste Versuch des Clients ihn sofort bekommt.
+/// Kommt der Blob mit richtigem Hash an, bekommt ihn der nächste Versuch des Clients sofort: Beim Durchreichen liegt er so lange ein paar
+/// Minuten im Arbeitsspeicher, sonst mit Ablauf im Onramp-Zwischenspeicher auf der Platte.
 const NACHLAUF_MAX: Duration = Duration::from_secs(90);
 fn nachlauf(mut task: tokio::task::JoinHandle<Result<Vec<u8>, String>>, hash: String, id: String) {
     tokio::spawn(async move {
         match tokio::time::timeout(NACHLAUF_MAX, &mut task).await {
             Ok(Ok(Ok(data))) if crate::blob::hash_hex(&data) == hash => {
+                if !crate::onramp_cache::keep() {
+                    info!("bridge: {} im Nachlauf über {} geholt ({} B)", short(&hash), short(&id), data.len());
+                    prebuf_put(&hash, data);
+                    return;
+                }
                 let limit_gb = crate::config::NodeConfig::limit_gb();
                 let had = crate::network::Network::have(&hash);
                 match crate::network::Network::save_blob(limit_gb, &hash, &data) {

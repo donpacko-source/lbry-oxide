@@ -68,7 +68,7 @@ fn proc_ticks() -> Option<u64> {
     Some(ut + st)
 }
 
-/// Beendete Threads: Name -> (Anzahl, CPU-Ticks). Ein Abtaster liest alle 2 Sekunden /proc/self/task und merkt sich je Thread-Nummer
+/// Beendete Threads: Name -> (Anzahl, CPU-Ticks). Ein Abtaster liest alle 5 Sekunden /proc/self/task und merkt sich je Thread-Nummer
 /// Name und CPU-Ticks; ist die Nummer beim nächsten Mal weg, wird der letzte Stand verbucht. Was zwischen zwei Abtastungen kommt
 /// und geht, wird nicht erfasst und bleibt in der Differenz zur Prozess-Summe sichtbar.
 static EXITED: Mutex<Option<HashMap<String, (u64, u64)>>> = Mutex::new(None);
@@ -102,7 +102,7 @@ fn account_exits(seen: HashMap<u32, (String, u64)>, now: &HashMap<u32, (String, 
     }
 }
 
-/// Startet den Abtaster (nur dort, wo /proc/self/task existiert). Kostet etwa ein Promille CPU.
+/// Startet den Abtaster (nur dort, wo /proc/self/task existiert). Kostet je nach Gerät ein Promille bis ein halbes Prozent CPU.
 pub fn start_sampler() {
     if !std::path::Path::new("/proc/self/task").exists() {
         return;
@@ -110,7 +110,7 @@ pub fn start_sampler() {
     let _ = std::thread::Builder::new().name("thr-sample".into()).spawn(|| {
         let mut seen = task_list();
         loop {
-            std::thread::sleep(std::time::Duration::from_secs(2));
+            std::thread::sleep(std::time::Duration::from_secs(5));
             let now = task_list();
             account_exits(std::mem::replace(&mut seen, now.clone()), &now);
         }

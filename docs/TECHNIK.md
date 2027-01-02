@@ -3,7 +3,7 @@
 Für alle, die den Node verstehen, mit ihm sprechen oder an ihm bauen wollen. Die Bedienung steht im [HANDBUCH.md](HANDBUCH.md). English
 version: [TECHNICAL.md](TECHNICAL.md).
 
-Stand: Version 0.8.3, Januar 2027. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
+Stand: Version 0.8.4, Januar 2027. **[im Test]** heißt: gebaut und auf den Geräten des Betreuers in Betrieb, aber noch nicht mit vielen
 unabhängigen Nodes erprobt. Was gemessen ist und was nicht, steht in Abschnitt 11.
 
 ## Inhalt
@@ -574,7 +574,7 @@ Reiner Text, UTF-8, höchstens 64 KiB, je Zeile ein `key=value` nach einer erste
 
 ```
 lbry-census 1
-ver=lbry-oxide-0.8.3
+ver=lbry-oxide-0.8.4
 at=1796375100
 up=86400
 streams=300
@@ -590,7 +590,7 @@ days=20789:12:9,20790:13:10
 
 | Schlüssel | Bedeutung |
 |---|---|
-| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.8.3`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
+| `ver` | Name und Version des Clients, höchstens 24 Zeichen aus `A-Z a-z 0-9 . - _`, zum Beispiel `lbry-oxide-0.8.4`. Den eigenen Clientnamen nehmen, damit sich gemischte Netze unterscheiden lassen |
 | `at` | Zeitpunkt der Messung, Sekunden seit 1970 |
 | `up` | Laufzeit in Sekunden |
 | `streams` | Bekannte Streams (vollständig oder nicht), die der Node anbietet |
@@ -999,7 +999,7 @@ Vor der Veröffentlichung wurde die öffentliche Geschichte des LBRY-SDK (`lbryn
 439 Fix-Commits seit v0.30, 187 ältere Commits, alle 1.806 Issues und die Nachbarprojekte (reflector.go, lbry.go, hub, herald.go, lbry-desktop, lbry-android,
 lbcd). Das ist eine Durchsicht, kein Benchmark. Diese Lücken fanden sich bei uns:
 
-| Lücke | Altes Problem | Stand in 0.8.3 |
+| Lücke | Altes Problem | Stand in 0.8.4 |
 |---|---|---|
 | Ein Client, der nicht liest, blockiert eine Sitzung für immer | #950 | behoben: 30 s ohne Fortschritt beenden sie |
 | Ein tröpfelnder Peer hält einen Lader fest | #2070, #701 | behoben: mindestens 64 KB je 20 s, höchstens 5 Minuten je Blob |

@@ -1156,13 +1156,16 @@ pub fn wait_ready(max: Duration) -> bool {
         return false; // kein DHT im Anonym-Modus: gar nicht erst warten
     }
     let t0 = std::time::Instant::now();
-    while t0.elapsed() < max {
+    // Auch ohne Wartezeit einmal nachsehen
+    loop {
         if NODE.get().map(|n| n.listed() || n.routing_len() > 0).unwrap_or(false) {
             return true;
         }
+        if t0.elapsed() >= max {
+            return false;
+        }
         std::thread::sleep(Duration::from_millis(200));
     }
-    false
 }
 
 /// Kennzahlen für die UI: (Kontakte in der Routing-Tabelle, ob die Node läuft).
@@ -1282,7 +1285,7 @@ fn ring_pos(id: &[u8]) -> f64 {
 }
 
 /// Ort einer Adresse für die Netz-Ansicht: auf 0,25 Grad (etwa 28 km) gerundet, Ergebnis gemerkt.
-fn geo_of(ip: std::net::Ipv4Addr) -> Option<(f32, f32)> {
+pub fn geo_of(ip: std::net::Ipv4Addr) -> Option<(f32, f32)> {
     static CACHE: std::sync::Mutex<Option<std::collections::HashMap<u32, Option<(f32, f32)>>>> = std::sync::Mutex::new(None);
     let k = u32::from(ip);
     if let Ok(g) = CACHE.lock() {

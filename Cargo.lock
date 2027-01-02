@@ -1666,7 +1666,7 @@ version = "0.1.0"
 
 [[package]]
 name = "lbry-oxide"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "aes",
  "bytes",

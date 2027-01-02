@@ -144,13 +144,36 @@ pub fn keep() -> bool {
     crate::settings::get("onramp_keep").as_deref() == Some("1")
 }
 
+/// Was davon zu einem Video gehört, das der Nutzer selbst hat (dessen Beschreibung also nicht aus dem Zwischenspeicher kommt). Das wird
+/// nie gelöscht, egal wer es geholt hat.
+fn owned(entries: &[(String, Entry)]) -> std::collections::HashSet<String> {
+    let ours: std::collections::HashSet<[u8; 48]> = entries.iter().filter_map(|x| crate::streams::h48(&x.0)).collect();
+    let mut out = std::collections::HashSet::new();
+    for s in crate::streams::all().iter() {
+        if !crate::streams::h48(&s.sd_hash).is_some_and(|h| ours.contains(&h)) {
+            out.extend(crate::streams::blobs_of(&s.sd_hash).unwrap_or_default().iter().filter(|h| ours.contains(*h)).map(hex::encode));
+        }
+    }
+    out
+}
+
 /// Aufräumen: gibt (Anzahl gelöschter Blobs, freigegebene Bytes) zurück.
 pub fn sweep() -> (usize, u64) {
     let entries: Vec<(String, Entry)> = with(|m| m.iter().map(|(h, e)| (h.clone(), e.clone())).collect());
-    let drop_list = plan(&entries, now(), days().saturating_mul(86_400), gb().saturating_mul(1_073_741_824));
+    // Beim Durchreichen bleibt nichts liegen, auch nicht, was noch von früher da ist
+    let mut drop_list = if keep() { plan(&entries, now(), days().saturating_mul(86_400), gb().saturating_mul(1_073_741_824)) } else { entries.iter().map(|x| x.0.clone()).collect() };
+    if !drop_list.is_empty() {
+        let own = owned(&entries);
+        drop_list.retain(|h| !own.contains(h));
+        with(|m| own.iter().for_each(|h| drop(m.remove(h))));
+        if !own.is_empty() {
+            DIRTY.store(true, Ordering::Relaxed);
+        }
+    }
     let (mut n, mut bytes) = (0usize, 0u64);
     for h in &drop_list {
         if let Some(size) = crate::shelf::remove(h) {
+            crate::blobindex::removed(h);
             n += 1;
             bytes += size;
         }

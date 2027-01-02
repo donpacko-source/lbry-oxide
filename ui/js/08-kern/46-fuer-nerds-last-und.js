@@ -47,8 +47,8 @@ async function loadRes(){
   else w.style.display='none';
   if(window.nodePaint)nodePaint();
   /*Die Spitzen einmal laden: Sie sollen auch in der Diagnose stehen, wenn der Bereich zu ist*/
-  if(!pfOnce&&tabNow==='node'){pfOnce=true;pfLoad()}
+  if(Date.now()-pfAt>60000&&tabNow==='node'){pfAt=Date.now();pfLoad()}
  }catch(e){}
 }
-let limDirty=false,pfOnce=false;
+let limDirty=false,pfAt=0;
 

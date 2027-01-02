@@ -19,6 +19,17 @@ mod pull;
 /// So viel eines Stücks liegt höchstens im Speicher, bevor es auf die Platte geht.
 const CHUNK: usize = 128 * 1024;
 
+/// So lange schlafen, bis etwa 64 KB oder der Rest da sind, 4 bis 40 ms. Jedes Aufwachen kostet auf einem gemieteten Server viel mehr als
+/// auf eigener Hardware: Mit festen 4 ms brauchten acht langsame Leitungen dort ein Viertel eines Kerns.
+fn nap(run: Duration, got: usize, rest: usize) -> Duration {
+    // Am Anfang wird eine Leitung erst schnell. Wer da lange schläft, bremst sie
+    if run < Duration::from_millis(250) {
+        return Duration::from_millis(4);
+    }
+    let want = rest.min(64 * 1024) as f64;
+    Duration::from_secs_f64((want * run.as_secs_f64() / got.max(1) as f64).clamp(0.004, 0.04))
+}
+
 /// Blob-Körper lesen mit Fortschritts-Frist statt fester Gesamtfrist: In jedem Zeitfenster `window` müssen
 /// mindestens `min_bytes` ankommen, sonst Abbruch (hängender oder tröpfelnder Peer, z. B. nach WLAN-/Mobilfunk-Wechsel).
 /// Ein langsamer, aber stetiger Peer wird nicht abgewürgt; `max_total` ist nur die Obergrenze. `put` bekommt die Daten, wie sie kommen.
@@ -35,6 +46,7 @@ fn read_body<R: Read + ?Sized>(
     let mut win_start = start;
     let mut win_bytes = 0usize;
     let (mut got, mut fill) = (0usize, 0usize);
+    let mut first = None;
     let mut buf = vec![0u8; len.min(CHUNK)];
     while got < len {
         if start.elapsed() > max_total {
@@ -51,9 +63,9 @@ fn read_body<R: Read + ?Sized>(
                     put(&buf[..fill])?;
                     fill = 0;
                 }
-                // Langsame Leitung: kurz sammeln, statt für jedes Netzpaket aufzuwachen (der Kern puffert weiter).
+                // Langsame Leitung: sammeln, statt für jedes Netzpaket aufzuwachen (der Kern puffert weiter).
                 if n < room && n < 32 * 1024 && got < len {
-                    std::thread::sleep(Duration::from_millis(4));
+                    std::thread::sleep(nap(first.get_or_insert_with(std::time::Instant::now).elapsed(), got, len - got));
                 }
             }
             Err(e) if matches!(e.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
@@ -324,6 +336,10 @@ impl Network {
     /// Anzahl und Bytes in `blobs/`. Eine Zählung liest das ganze Verzeichnis, deshalb gilt sie 10 Minuten, wächst beim Speichern
     /// mit und wird nach jedem Löschen verworfen. Es zählt immer nur einer, alle anderen warten auf dasselbe Ergebnis.
     pub(crate) fn usage() -> (usize, u64) {
+        // Der Blob-Index kennt die Zahl schon. Den Ordner zu zählen hieße, jede Datei einmal anzusehen
+        if let Some(u) = crate::blobindex::usage() {
+            return u;
+        }
         static SCAN: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let cached = || {
             let g = USED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -1524,6 +1540,16 @@ mod progress_tests {
     use super::*;
     use std::io::{Error, ErrorKind};
 
+    #[test]
+    fn schlaeft_so_lange_wie_noetig() {
+        let ms = |run, got, rest| nap(Duration::from_millis(run), got, rest).as_millis();
+        assert_eq!(ms(0, 1400, 1 << 20), 4, "am Anfang kurz");
+        assert_eq!(ms(200, 1400, 1 << 20), 4, "am Anfang kurz");
+        assert_eq!(ms(1000, 8 << 20, 1 << 20), 7, "64 MBit/s: 64 KB sind nach 7 ms da");
+        assert_eq!(ms(1000, 100 << 10, 1 << 20), 40, "langsam: höchstens 40 ms");
+        assert_eq!(ms(1000, 2 << 20, 20 << 10), 9, "am Ende nur bis zum Rest");
+    }
+
     /// Liefert `chunk` Byte je Aufruf, dazwischen `pause` Schlaf.
     struct Slow { left: usize, chunk: usize, pause: Duration }
     impl Read for Slow {
@@ -1569,10 +1595,22 @@ mod progress_tests {
     }
     #[test]
     fn langsamer_aber_stetiger_peer_wird_nicht_abgewuergt() {
-        // 100 Byte je 10 ms = 10 KB/s, Fenster 100 ms verlangt 500 Byte
-        let mut r = Slow { left: 5_000, chunk: 100, pause: Duration::from_millis(10) };
+        // 100 Byte je 10 ms = 10 KB/s, Fenster 200 ms verlangt 500 Byte. Über eine echte Leitung, denn nur dort sammelt sich, was
+        // ankommt, während der Leser schläft
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut c = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let _ = c.set_nodelay(true);
+        let (mut s, _) = l.accept().unwrap();
+        let t = std::thread::spawn(move || {
+            for _ in 0..50 {
+                std::io::Write::write_all(&mut c, &[7u8; 100]).unwrap();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        });
         let mut buf = vec![0u8; 5_000];
-        read_progress(&mut r, &mut buf, Duration::from_millis(100), 500, Duration::from_secs(5)).unwrap();
+        read_progress(&mut s, &mut buf, Duration::from_millis(200), 500, Duration::from_secs(5)).unwrap();
+        assert!(buf.iter().all(|x| *x == 7));
+        t.join().unwrap();
     }
     #[test]
     fn gesamtfrist_gilt() {

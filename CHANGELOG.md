@@ -1,5 +1,16 @@
 # Changes
 
+## 0.8.4
+
+Repairs:
+
+- A bridge set to pass-through left pieces on the disk when they arrived too late. Now it keeps nothing. Leftovers from earlier are removed about 90 seconds after the start, your own videos stay. Recommended for everybody who runs a bridge
+- Downloading uses less processor time, mostly on rented servers. Slow connections wake the program far less often, and the page no longer looks up the country of every source again and again. On a rented server it was about a third less for the same amount of data
+- Leave the page while a video is open and come back: the large player is there again, in the app and in the browser. Made small by yourself, it stays small
+- The small player in the browser always stays on the screen, even after turning the phone, and shows the preview picture while the video loads
+- The self check said the network was not ready when it was
+- The peaks for memory and processor in the diagnosis are kept up to date
+
 ## 0.8.3
 
 New:

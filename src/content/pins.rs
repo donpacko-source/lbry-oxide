@@ -358,7 +358,7 @@ fn load_one() -> bool {
 fn load_loop() {
     let (mut checked, mut idle) = (Instant::now(), 0);
     loop {
-        if nudged(Duration::from_secs(idle)) || checked.elapsed() > Duration::from_secs(600) {
+        if nudged(Duration::from_secs(idle)) || checked.elapsed() > Duration::from_secs(3600) {
             recheck();
             checked = Instant::now();
         }

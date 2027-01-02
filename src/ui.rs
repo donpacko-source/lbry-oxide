@@ -3215,7 +3215,7 @@ fn blob_sources(sd: &str) -> String {
     for e in events.iter().filter(|e| e.ok && e.sd == sd && now.saturating_sub(e.at) <= 30).take(40) {
         let host = e.peer.rsplit_once(':').map(|x| x.0).unwrap_or(&e.peer);
         if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
-            if let Some((la, lo)) = crate::geoip::locate(ip, 0.25) {
+            if let Some((la, lo)) = crate::dht::geo_of(ip) {
                 out.push(format!("[{},{:.2},{:.2},{}]", e.num, la, lo, now.saturating_sub(e.at)));
             }
         }

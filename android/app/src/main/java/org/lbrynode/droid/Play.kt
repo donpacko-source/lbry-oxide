@@ -33,8 +33,29 @@ object Play {
     var exo by mutableStateOf<ExoPlayer?>(null)
         private set
 
+    private var tiny by mutableStateOf(false)
+
+    /** In diesem Bereich stand der große Player, als man woanders hinging */
+    private var big = ""
+
     /** Verkleinert unten, die Liste ist wieder frei. */
-    var min by mutableStateOf(false)
+    var min: Boolean
+        get() = tiny
+        set(v) {
+            if (v != tiny) big = ""
+            tiny = v
+        }
+
+    /** In einen anderen Bereich: Das Video läuft klein weiter. Kommt man dorthin zurück, wo es groß war, ist es wieder groß. */
+    fun move(from: String, to: String) {
+        if (item != null && min && from != to && big == to) {
+            min = false
+            return
+        }
+        val was = !min
+        min = true
+        if (was && item != null && from != to) big = from
+    }
     var full by mutableStateOf(false)
     var ratio by mutableFloatStateOf(16 / 9f)
     var line by mutableStateOf("")
@@ -211,8 +232,10 @@ object Play {
     fun jump() {
         val x = soon?.first ?: return
         val small = min
+        val at = big
         open(x, true)
         min = small
+        if (small) big = at
     }
 
     fun stay() {
@@ -254,6 +277,7 @@ object Play {
         busy(false)
         tick?.cancel()
         full = false
+        big = ""
         item = null
         exo?.release()
         exo = null

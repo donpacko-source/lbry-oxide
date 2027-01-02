@@ -1,6 +1,6 @@
 # What is new compared to the lbry-sdk?
 
-> As of LBRY Oxide 0.8.3, January 2027. Compared with the lbry-sdk 0.113.0 (`lbrynet`, last change on GitHub: 2 August 2024). That is the service that also
+> As of LBRY Oxide 0.8.4, January 2027. Compared with the lbry-sdk 0.113.0 (`lbrynet`, last change on GitHub: 2 August 2024). That is the service that also
 > does the work inside LBRY Desktop. [Deutsch](VERGLEICH.md)
 
 LBRY Oxide is written from scratch and speaks the same protocols: wallets, channels and videos stay the same, and both programs download from each other. This
