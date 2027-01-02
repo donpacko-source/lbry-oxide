@@ -17,11 +17,11 @@
 Written in Rust, used in the browser or as an app. LBRY Oxide speaks the protocols of the LBRY network. Existing wallets, channels and videos keep
 working, and LBRY apps can download from you.
 
-> **Early version (0.8.2).** The node runs every day on the maintainer's server, PC and phone. What is marked `in test` here has not been tried by
+> **Early version (0.8.3).** The node runs every day on the maintainer's server, PC and phone. What is marked `in test` here has not been tried by
 > many people yet. Keep wallet amounts small and keep your 12 words.
 
-**New in 0.8.2:** [change or delete](docs/HANDBOOK.md#4-publishing) entries, playlists and channels later · pause downloads · [several wallets, all payments as a table](docs/HANDBOOK.md#10-wallet-wallet-servers-and-your-own-blockchain) · new notifications<br>
-**Shortly before:** [NAS, Raspberry Pi and Docker, used from your phone](#nas-raspberry-pi-and-home-server) · [Census: how big is the network?](#how-big-is-the-network) · [Classic look](#also-in-a-classic-look) · [Share what you watch](#share-what-you-watch) · [Preserve long-term](#preserve-long-term)
+**New in 0.8.3:** faster downloads, above all old videos and whole channels · [everything you preserve in one list, to search, take along and pass on](#preserve-long-term) · [AI prepares your releases](docs/HANDBOOK.md#8-ai-agents) · bridges see what their seeders offer<br>
+**Shortly before:** [change or delete entries, playlists and channels](docs/HANDBOOK.md#4-publishing) · [several wallets](docs/HANDBOOK.md#10-wallet-wallet-servers-and-your-own-blockchain) · [NAS, Raspberry Pi and Docker, used from your phone](#nas-raspberry-pi-and-home-server) · [Census: how big is the network?](#how-big-is-the-network) · [Classic look](#also-in-a-classic-look) · [Share what you watch](#share-what-you-watch)
 
 ## Preserve and share
 
@@ -67,6 +67,7 @@ how the network gets by without big servers. The node asks once, at the first st
 
 - **Good to know first:** everything complete on your node is offered then, and your IP address is public next to it.
 - **Without a Yes** the node offers nothing that you only watched.
+- **Everything in one list:** search, sort, filter. Download the list and read it on another node, a friend's for example, which then preserves the same.
 - **A phone** shares on Wi-Fi only, at most 2 GB a day.
 
 ### From home, without an open port

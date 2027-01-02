@@ -17,11 +17,11 @@
 Geschrieben in Rust, bedient im Browser oder als App. LBRY Oxide spricht die Protokolle des LBRY-Netzes. Vorhandene Wallets, Kanäle und Videos
 bleiben nutzbar, und LBRY-Apps können bei dir laden.
 
-> **Frühe Version (0.8.2).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
+> **Frühe Version (0.8.3).** Der Node läuft täglich auf Server, PC und Handy des Betreuers. Was hier `im Test` heißt, haben noch nicht viele
 > Menschen ausprobiert. Halte Wallet-Beträge klein und hebe die 12 Wörter auf.
 
-**Neu in 0.8.2:** Einträge, Playlists und Kanäle [später ändern oder löschen](docs/HANDBUCH.md#4-veröffentlichen) · Downloads anhalten · [mehrere Wallets, alle Zahlungen als Tabelle](docs/HANDBUCH.md#10-wallet-wallet-server-und-eigene-blockchain) · neue Benachrichtigungen<br>
-**Kurz davor:** [NAS, Raspberry Pi und Docker, bedient vom Handy](#nas-raspberry-pi-und-heimserver) · [Zensus: Wie groß ist das Netz?](#wie-groß-ist-das-netz) · [Klassischer Look](#auch-im-klassischen-look) · [Weitergeben, was du schaust](#weitergeben-was-du-schaust) · [Langfristig sichern](#langfristig-sichern)
+**Neu in 0.8.3:** schneller laden, vor allem alte Videos und ganze Kanäle · [alles Gesicherte in einer Liste, zum Suchen, Mitnehmen und Weitergeben](#langfristig-sichern) · [KI bereitet Veröffentlichungen vor](docs/HANDBUCH.md#8-ki-agenten) · Brücken sehen, was ihre Seeder anbieten<br>
+**Kurz davor:** [Einträge, Playlists und Kanäle ändern oder löschen](docs/HANDBUCH.md#4-veröffentlichen) · [mehrere Wallets](docs/HANDBUCH.md#10-wallet-wallet-server-und-eigene-blockchain) · [NAS, Raspberry Pi und Docker, bedient vom Handy](#nas-raspberry-pi-und-heimserver) · [Zensus: Wie groß ist das Netz?](#wie-groß-ist-das-netz) · [Klassischer Look](#auch-im-klassischen-look) · [Weitergeben, was du schaust](#weitergeben-was-du-schaust)
 
 ## Sichern und weitergeben
 
@@ -40,6 +40,7 @@ löscht es nie von selbst, prüft es alle 30 Tage und zeigt, wie viele andere No
 - **Ein Video:** Schild antippen, fertig.
 - **Ein ganzer Kanal,** zum Beispiel dein eigener von Odysee (**Creator → Sichern**): alles daraus, auch was später dazukommt. Vorher siehst du, wie viel Platz das braucht.
   Gelöscht wird dafür nichts.
+- **Alles in einer Liste:** suchen, sortieren, filtern. Die Liste lässt sich herunterladen und auf einem anderen Node einlesen, zum Beispiel bei einem Freund. Der sichert dann dasselbe.
 - **Seltenes von selbst:** Auf Wunsch füllt sich ein fester Teil deines Speichers mit Videos, die sonst kaum jemand anbietet.
 
 <p align="center">
